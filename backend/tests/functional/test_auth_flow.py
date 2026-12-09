@@ -8,7 +8,6 @@ import os
 
 import pytest
 
-
 needs_db = pytest.mark.skipif(
     os.getenv("RUN_FUNCTIONAL_TESTS") != "1",
     reason="Set RUN_FUNCTIONAL_TESTS=1 with a live Postgres to run.",

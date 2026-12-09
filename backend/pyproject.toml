@@ -69,3 +69,7 @@ markers = [
     "unit: isolated unit tests",
     "functional: end-to-end functional tests",
 ]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency-injection markers are meant to be used as defaults.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Query"]

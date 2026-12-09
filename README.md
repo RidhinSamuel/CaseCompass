@@ -1,252 +1,391 @@
 # Case Compass
 
-> A judicial AI platform that turns legal documents into a searchable, user-scoped knowledge base using Retrieval-Augmented Generation (RAG) and hybrid search.
+> Ask plain-English questions about your own legal documents and get answers grounded in, and cited from, those documents only.
 
 [![CI](https://github.com/RidhinSamuel/CaseCompass/actions/workflows/ci.yml/badge.svg)](https://github.com/RidhinSamuel/CaseCompass/actions)
 ![Python](https://img.shields.io/badge/python-3.11+-blue)
-![React](https://img.shields.io/badge/react-19-61dafb)
-![License](https://img.shields.io/badge/license-MIT-green)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688)
+![React](https://img.shields.io/badge/react-18-61dafb)
+![Postgres](https://img.shields.io/badge/postgres-16%20%2B%20pgvector-336791)
+
+**📄 Project walkthrough (PDF with screenshots):** [`docs/CaseCompass_Project_Overview.pdf`](docs/CaseCompass_Project_Overview.pdf)
 
 ---
 
-## 📖 Overview
+## Table of contents
 
-**Case Compass** helps legal professionals, judicial officers, and law students upload case files, judgements, and legal documents, then ask natural-language questions and get accurate, cited answers grounded in *their own* documents.
-
-Each uploaded document is chunked, embedded via open-source Hugging Face models, and stored with strict per-user metadata so that **User A can never retrieve User B's chunks** — even when semantic similarity is high. Retrieval combines vector similarity, keyword filters, and case-scoped metadata for high-quality, high-precision search.
+1. [What it is](#1-what-it-is)
+2. [The problem](#2-the-problem)
+3. [How it works (approach)](#3-how-it-works-approach)
+4. [Screenshots](#4-screenshots)
+5. [Architecture](#5-architecture)
+6. [The AI/ML pipeline in detail](#6-the-aiml-pipeline-in-detail)
+7. [Data model](#7-data-model)
+8. [API reference](#8-api-reference)
+9. [Frontend](#9-frontend)
+10. [Security and privacy](#10-security-and-privacy)
+11. [How I measured whether it works](#11-how-i-measured-whether-it-works)
+12. [Getting started](#12-getting-started)
+13. [Configuration reference](#13-configuration-reference)
+14. [Project structure](#14-project-structure)
+15. [Known limitations and what I'd improve](#15-known-limitations-and-what-id-improve)
+16. [License](#16-license)
 
 ---
 
-## ✨ Features
+## 1. What it is
 
-- 🔐 **User-scoped RAG** — every chunk carries `user_id`, `case_id`, and `permissions` metadata
-- 🔍 **Hybrid search** — vector similarity (pgvector) + full-text search + metadata filtering
-- 🤖 **Open-source models** — Hugging Face embeddings and LLMs, no paid API required
-- 📨 **Producer/Consumer architecture** — RabbitMQ decouples ingestion from API
-- ⚡ **Multiple workers** — scale ingestion horizontally to handle high upload volume
-- 🗄️ **Postgres + Redis** — relational persistence + non-relational cache/session state
-- 🎨 **Modern UI** — React + Vite + TypeScript + Redux Toolkit, minimal dark/light theme
-- 🐳 **Fully dockerized** — one command to run the entire stack
-- ✅ **CI/CD** — GitHub Actions runs smoke, unit, and functional tests on every push
+**Case Compass** is a full-stack **Retrieval-Augmented Generation (RAG)** application for legal research.
 
----
+A lawyer, judicial officer or law student:
 
-## 🏛️ System Design
+1. **uploads** judgments, case files or notes (PDF or pasted text), optionally tagged with a case ID;
+2. the system **reads, splits and embeds** each document in the background;
+3. the user **asks a question** in plain English ("What compensation did the court award for the delay?");
+4. Case Compass **finds the most relevant passages in that user's own documents** using hybrid search (meaning + keywords), and an LLM (Google Gemini) **writes an answer using only those passages**, returned together with the source passages and their scores.
 
-### High-Level Architecture
+Every user's documents are **private by construction**: each stored passage carries its owner's id, and every search is filtered by it in SQL, so one user's question can never retrieve another user's text, however similar it is.
+
+## 2. The problem
+
+Legal work is document-heavy. A single matter can involve dozens of long judgments, pleadings and contracts, and the answer to a question ("Was force majeure accepted?", "What interest rate was awarded?") is often one paragraph buried in one of them.
+
+- **Keyword search** misses paraphrases ("compensation" vs. "interest for the delay").
+- **A general chatbot** answers from its training data, may invent case law, and cannot see the user's private files.
+- **Pasting files into a chatbot** doesn't scale past a few documents, and sends confidential material to a third party in full every time.
+
+**Goal:** a tool that searches *your* documents by meaning as well as by exact terms, answers only from what it finds, shows where the answer came from, keeps each user's data isolated, and stays responsive when many large files are uploaded at once.
+
+## 3. How it works (approach)
+
+| Problem | Design choice |
+|---|---|
+| Find relevant passages by meaning | Split documents into ~800-character overlapping chunks, embed each with `all-MiniLM-L6-v2` (384-dim), store vectors in **PostgreSQL + pgvector** |
+| Don't miss exact legal terms, names, section numbers | **Hybrid search**: combine vector cosine similarity with Postgres full-text rank (`ts_rank_cd`), weighted by `HYBRID_ALPHA` |
+| Avoid made-up answers | LLM prompt restricts it to the retrieved passages and tells it to say *"I could not find that in your documents"* otherwise; the passages are returned to the UI as citations |
+| Keep users' data separate | `user_id` copied onto every chunk; **every** retrieval query has `WHERE user_id = :current_user` |
+| Uploads must stay fast | API saves the document and publishes a job to **RabbitMQ**; separate **worker** processes do the slow chunk + embed work and can be scaled horizontally |
+| Run without paid embedding APIs | Embeddings run **locally** via `fastembed` (ONNX Runtime, CPU or GPU); a Hugging Face Inference API backend is available as an alternative |
+| PDFs | Text extracted with **PyMuPDF**; size, type and "is this really a PDF" checks; scanned and password-protected files are rejected with clear errors |
+
+## 4. Screenshots
+
+These were captured from the app running locally (FastAPI + worker + Postgres/pgvector + RabbitMQ + Vite dev server) with the included fictional sample judgment [`samples/Meera_Raghavan_v_Coastline_Builders.pdf`](samples/Meera_Raghavan_v_Coastline_Builders.pdf).
+
+| Login | Register |
+|---|---|
+| ![Login](docs/screenshots/01-login.jpg) | ![Register](docs/screenshots/02-register.jpg) |
+
+| Dashboard | Documents (upload + ingestion status) |
+|---|---|
+| ![Dashboard](docs/screenshots/04-dashboard.jpg) | ![Documents](docs/screenshots/03-documents.jpg) |
+
+**AI Search**
+
+![Search](docs/screenshots/05-search.jpg)
+
+> The screenshots show documents as `PENDING` / `PROCESSING` because the environment they were captured in had no network access to download the embedding model, so ingestion could not complete there. With the model available (it is baked into the Docker image), documents move to `READY` and the search page shows the generated answer plus the cited source passages and their scores.
+
+## 5. Architecture
+
+```mermaid
+flowchart LR
+    UI["React + Redux Toolkit<br/>(Vite, TypeScript)"] -- "/api (JWT)" --> API["FastAPI<br/>(stateless)"]
+    API -- "save document<br/>status = pending" --> PG[("PostgreSQL 16<br/>+ pgvector")]
+    API -- "publish {document_id}" --> MQ[["RabbitMQ<br/>durable queue"]]
+    MQ -- consume --> W1["Ingest worker 1"]
+    MQ -- consume --> W2["Ingest worker N"]
+    W1 & W2 -- "chunks + 384-d vectors<br/>status = ready" --> PG
+    API -- "hybrid search<br/>WHERE user_id = me" --> PG
+    API -- "question + top passages" --> LLM["Google Gemini<br/>(OpenAI-compatible API)"]
+```
+
+**Upload path:** browser → `POST /api/documents/upload` → PDF text extracted → `documents` row saved as `pending` → job published to RabbitMQ → API returns `201` immediately.
+
+**Ingestion path:** worker consumes the job → marks document `processing` → chunks text → embeds all chunks in batches of 32 → writes all chunks in one transaction → marks document `ready` (or `failed`, which the user can retry from the UI).
+
+**Query path:** browser → `POST /api/search` → embed question → one SQL query does vector + keyword search restricted to the user (and optionally a case) → top-k passages put into the prompt → Gemini answers → API returns `{answer, hits[]}`.
+
+**Why a queue?** Embedding is CPU-heavy. Doing it inside the request would make uploads slow and let a burst of uploads starve the API. With a queue, the API stays fast, messages survive restarts (durable queue + persistent messages), and throughput scales by adding worker containers. `prefetch=4` stops one worker hoarding jobs.
+
+## 6. The AI/ML pipeline in detail
+
+### 6.1 Text extraction — `backend/app/services/pdf_extract.py`
+- PyMuPDF reads each page with `sort=True` (natural reading order).
+- Rejects: non-PDF content (checked by the `%PDF-` magic bytes, not just the extension), password-protected files, files with no text layer (scanned images), files over 10 MB.
+- Strips NUL bytes (Postgres `TEXT` rejects them; some PDFs contain them).
+
+### 6.2 Chunking — `backend/app/services/chunker.py`
+- LangChain `RecursiveCharacterTextSplitter`, **800 characters with 120 overlap**.
+- Tries to split on paragraph → line → sentence → word boundaries, in that order, so chunks stay readable.
+- The overlap keeps a sentence that straddles two chunks retrievable from either.
+- Example: the 1-page sample judgment (≈2,300 characters) becomes **4 chunks**.
+
+### 6.3 Embeddings — `backend/app/services/embeddings.py`
+- Model: `sentence-transformers/all-MiniLM-L6-v2` → **384-dimensional** vectors. Small, fast on CPU, good general-purpose semantic quality.
+- `EMBEDDING_BACKEND=local` (default): `fastembed` on ONNX Runtime — no PyTorch, no API cost; `EMBEDDING_DEVICE=cuda` uses an NVIDIA GPU.
+- `EMBEDDING_BACKEND=hf`: Hugging Face Inference API (needs `HF_TOKEN`).
+- Both produce the same vectors, so you can switch without re-indexing. The model is loaded once per process and cached; the Docker image bakes it in so containers never download it at startup.
+
+### 6.4 Hybrid retrieval — `backend/app/services/hybrid_search.py`
+One SQL statement with two CTEs:
+
+1. **`vec`** — top `TOP_K_VECTOR` (10) chunks by cosine distance (`embedding <=> query`), converted to a similarity `1 - distance`.
+2. **`kw`** — top 10 chunks by Postgres full-text rank: `ts_rank_cd(to_tsvector('english', content), plainto_tsquery('english', question))`.
+3. Final score = `α · vector_score + (1 − α) · keyword_score` with `α = HYBRID_ALPHA` (default 0.6), sorted, `LIMIT top_k`.
+
+Both CTEs filter `WHERE c.user_id = :user_id` (and `case_id` if given). That filter is the isolation guarantee. An IVFFlat index (`vector_cosine_ops`, 100 lists) and a `(user_id, case_id)` index support the query.
+
+### 6.5 Answer generation — `backend/app/services/rag.py`
+- Retrieved passages are numbered `[1] … [k]` and inserted into a system prompt that says: *use ONLY the retrieved documents; if the answer isn't there, say "I could not find that in your documents."*
+- If retrieval returns nothing, the LLM is **not called** at all; the fixed "not found" answer is returned.
+- LLM: Google **Gemini** via its OpenAI-compatible endpoint (`openai` Python SDK with a custom `base_url`), so swapping to another OpenAI-compatible provider is a config change.
+- The response includes every hit (`document_title`, `content`, `score`, `case_id`, `chunk_index`) so the UI can show citations.
+
+## 7. Data model
 
 ```
-                    ┌─────────────────┐
-                    │  React + Vite   │
-                    │  (Redux + TS)   │
-                    └────────┬────────┘
-                             │ HTTPS
-                             ▼
-                    ┌─────────────────┐
-                    │   FastAPI API   │◄──────┐
-                    │   (stateless)   │       │ Cache /
-                    └────────┬────────┘       │ Sessions
-                             │                │
-              ┌──────────────┼──────────────┐ │
-              │ publish      │ query        │ │
-              ▼              │              ▼ │
-      ┌──────────────┐       │        ┌─────────┐
-      │   RabbitMQ   │       │        │  Redis  │
-      │ (durable Q)  │       │        └─────────┘
-      └──────┬───────┘       │
-             │ consume       │
-    ┌────────┴────────┐      │
-    ▼        ▼        ▼      │
- ┌────┐  ┌────┐  ┌────┐      │
- │ W1 │  │ W2 │  │ Wn │      │
- └─┬──┘  └─┬──┘  └─┬──┘      │
-   └───────┼───────┘         │
-           ▼                 ▼
-      ┌────────────────────────┐
-      │ PostgreSQL + pgvector  │
-      │ (docs, chunks, users)  │
-      └────────────────────────┘
+users ──< documents ──< document_chunks
 ```
 
-### Design Goals
+| Table | Key columns |
+|---|---|
+| `users` | `id` (UUID), `email` (unique), `full_name`, `hashed_password` (bcrypt), `is_active` |
+| `documents` | `id`, `user_id` → users (cascade), `case_id`, `title`, `source_filename`, `mime_type`, `raw_text`, `status` (`pending → processing → ready / failed`), `chunk_count`, `doc_metadata` (JSONB, e.g. `page_count`) |
+| `document_chunks` | `id`, `document_id` → documents (cascade), **`user_id`** and `case_id` (denormalised for filtering), `chunk_index`, `content`, `embedding vector(384)`, `chunk_metadata` (JSONB) |
 
-| Goal | How It's Achieved |
-|------|-------------------|
-| **High Availability** | Stateless FastAPI replicas behind a load balancer; RabbitMQ durable queues; Postgres persistent volumes |
-| **High Throughput** | Producer/consumer decoupling; horizontally scalable workers; Redis query caching |
-| **Consistency** | Postgres ACID transactions for documents and chunks; atomic ingestion status |
-| **Persistence** | Postgres for source of truth; RabbitMQ durable/persistent messages |
-| **Security** | User-scoped metadata on every chunk; `.env` for secrets; never commit keys |
-| **Scalability** | Add workers, add API replicas, Redis cluster, Postgres read replicas |
+All tables have `created_at` / `updated_at`. Schema is managed with **Alembic** (`backend/alembic/versions/0001_initial.py`), which also enables the `vector` extension and creates the IVFFlat index.
 
-### Data Flow
+Deleting a document deletes its chunks (`ON DELETE CASCADE`). `raw_text` is kept so a failed ingestion can be retried without re-uploading.
 
-1. **Upload** — User uploads a document → API stores raw file + metadata in Postgres → publishes ingestion event to RabbitMQ.
-2. **Ingest** — Worker consumes event → chunks document → generates embeddings (HuggingFace) → writes chunks + vectors to Postgres with `user_id`/`case_id` metadata.
-3. **Query** — User asks a question → API embeds query → hybrid search in Postgres (vector + BM25 + metadata filter WHERE `user_id = current_user`) → LangChain LLM synthesizes an answer with citations → Redis caches the response.
+## 8. API reference
 
----
+Base path `/api`. All routes except register, login and health need `Authorization: Bearer <JWT>`. Interactive docs at `http://localhost:8000/docs` (disabled when `APP_ENV=production`).
 
-## 🧰 Tech Stack
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/auth/register` | Create account `{email, password (≥8), full_name?}` → `201` user |
+| `POST` | `/api/auth/login` | Form fields `username`, `password` → `{access_token, token_type}` |
+| `GET` | `/api/auth/me` | Current user |
+| `POST` | `/api/documents` | Create from text `{title, raw_text, case_id?, metadata?}` → `201`, queued |
+| `POST` | `/api/documents/upload` | Multipart `title`, `case_id?`, `file` (PDF ≤10 MB) → `201`, queued. Errors: `413` too big, `415` not a PDF, `422` no extractable text / encrypted |
+| `GET` | `/api/documents` | Your documents, newest first |
+| `GET` | `/api/documents/{id}` | One of your documents (`404` if it isn't yours) |
+| `DELETE` | `/api/documents/{id}` | Delete document and its chunks → `204` |
+| `POST` | `/api/documents/{id}/retry` | Re-queue a `failed` document (`409` otherwise) |
+| `POST` | `/api/search` | `{query, case_id?, top_k (1–20, default 5)}` → `{query, answer, hits[]}` |
+| `GET` | `/health` | Liveness (process up) |
+| `GET` | `/ready` | Readiness (database reachable) → `200` / `503` |
 
-### Backend
-- **FastAPI** — async Python web framework
-- **SQLAlchemy 2.0** — ORM
-- **PostgreSQL 16 + pgvector** — relational + vector store
-- **Redis 7** — cache, sessions, worker coordination
-- **RabbitMQ 3** — message broker
-- **LangChain** — RAG orchestration
-- **Hugging Face Transformers / Sentence-Transformers** — open-source embeddings & LLMs
-- **Alembic** — DB migrations
-- **uv** — fast Python package & environment manager
+Example:
 
-### Frontend
-- **React 19** + **Vite** (TypeScript only, no plain JS)
-- **Redux Toolkit** + **RTK Query**
-- **Tailwind CSS** — minimal, responsive, dark/light theme
-- **Vitest** + **React Testing Library**
+```bash
+TOKEN=$(curl -s -X POST localhost:8000/api/auth/login \
+  -d 'username=me@example.com&password=supersecret' | jq -r .access_token)
 
-### DevOps
-- **Docker + docker-compose**
-- **GitHub Actions** — CI (lint, test, build) on every push
+curl -X POST localhost:8000/api/documents/upload -H "Authorization: Bearer $TOKEN" \
+  -F title="Meera Raghavan v. Coastline Builders" -F case_id=CASE-2026-014 \
+  -F file=@samples/Meera_Raghavan_v_Coastline_Builders.pdf
 
----
+curl -X POST localhost:8000/api/search -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"Did the pandemic excuse the whole delay?","top_k":5}'
+```
 
-## 🚀 Quick Start
+## 9. Frontend
 
-### Prerequisites
-- Docker & Docker Compose
-- (For local dev) [`uv`](https://github.com/astral-sh/uv) and Node.js 20+
+React 18 + TypeScript + Vite, state with **Redux Toolkit**, API calls with **RTK Query** (`frontend/src/api/apiSlice.ts`), icons from `lucide-react`, routing with `react-router-dom`.
 
-### Run everything with Docker
+| Page | What it does |
+|---|---|
+| **Login / Register** | Create an account and sign in; the JWT is kept in Redux and `localStorage` |
+| **Dashboard** | Totals (documents, embedded chunks, documents still in the queue) and recent documents |
+| **Documents** | Upload a PDF or paste text, with title and optional case ID; list with live status, chunk count, **Retry** for failed and **Delete** |
+| **AI Search** | Ask a question, optionally filter by case ID and choose top-k; shows the generated answer and the cited passages with scores |
+| **Settings** | Account and system settings |
+
+Protected routes redirect to `/login`. If any request returns `401` (expired token), the user is logged out automatically. In development Vite proxies `/api` to `localhost:8000`; in Docker, nginx serves the build and proxies `/api` to the backend.
+
+## 10. Security and privacy
+
+- **Per-user isolation:** enforced in SQL on every retrieval query and on every document route (other users' documents return `404`, not `403`, so their existence isn't revealed).
+- **Auth:** bcrypt password hashes; HS256 JWTs carrying the user id, default 24 h expiry.
+- **Production guard:** with `APP_ENV=production` the app refuses to start if `JWT_SECRET_KEY` is a known placeholder or shorter than 32 characters, if `DEBUG` is on, or if CORS allows `*`; API docs are disabled.
+- **Errors:** unhandled exceptions are logged server-side and returned as a generic `500` (no stack traces to clients); credentials in broker URLs are redacted from logs.
+- **Uploads:** extension + magic-byte check, 10 MB cap (matches nginx), parsing off the event loop.
+- **Containers:** backend image runs as a non-root user.
+- Secrets live in `.env` (git-ignored); `.env.example` documents every variable.
+
+## 11. How I measured whether it works
+
+**Automated tests** (pytest + Vitest), run in GitHub Actions on every push and pull request to `main`:
+
+| Tier | What it checks | Count | Result (local run, Dec 2026) |
+|---|---|---|---|
+| Smoke | App boots, `/health`, `/ready` (up and DB-down cases), OpenAPI served | 4 | ✅ all pass |
+| Unit | Chunker, config validation (incl. production safety rules), JWT + bcrypt, password redaction in logged URLs, embeddings backend selection (with a fake embedder), PDF extraction (valid / blank / random bytes), upload route (valid, wrong extension, non-PDF content, too large, blank PDF), delete/retry ownership rules (incl. "other user's document is 404") | 24 | ✅ all pass |
+| Functional | Register → login → `/me` against a real Postgres + pgvector after running Alembic migrations | 1 | ✅ pass |
+| Frontend | App renders; auth slice reducers | 2 | ✅ pass |
+
+Backend unit-test line coverage: **71 %** (`pytest -m unit --cov=app`). The lowest-covered parts are the ingestion worker and the RabbitMQ client, which need live services.
+
+**CI pipeline** (`.github/workflows/ci.yml`): `ruff` lint → smoke → unit with coverage; then functional tests against a `pgvector/pgvector:pg16` service container with migrations applied; in parallel the frontend type-checks (`tsc --noEmit`), runs Vitest, and does a production build.
+
+**Manual end-to-end checks** with the included fictional judgment (*Meera Raghavan v. Coastline Builders*): upload → status reaches `ready` → ask questions whose answers are in specific paragraphs (force majeure, rate of compensation, the car-parking charge) → check the answer matches the judgment and the cited passages are the right ones; ask something not in the document and check it answers "I could not find that in your documents"; log in as a second user and check the first user's document is never returned.
+
+**What isn't measured yet:** there is no labelled retrieval benchmark, so I can't yet quote recall@k / MRR or answer-faithfulness numbers. Building one is the first item in the improvements below.
+
+## 12. Getting started
+
+### Option A — Docker (whole stack)
+
+Requirements: Docker with Compose v2.
 
 ```bash
 git clone https://github.com/RidhinSamuel/CaseCompass.git
 cd CaseCompass
-cp .env.example .env       # then edit .env with your HF token
+cp .env.example backend/.env      # then set GEMINI_API_KEY (https://aistudio.google.com/apikey)
 docker compose up --build
+docker compose exec backend alembic upgrade head   # first run: create tables
 ```
 
-- Frontend → http://localhost:5173
-- Backend API → http://localhost:8000/docs
-- RabbitMQ UI → http://localhost:15672 (guest / guest)
+| Service | URL |
+|---|---|
+| Web app | http://localhost:5173 |
+| API + Swagger docs | http://localhost:8000/docs |
+| RabbitMQ management | http://localhost:15672 (guest / guest) |
 
-### Local backend dev (with uv)
+Compose runs Postgres (pgvector), Redis, RabbitMQ, the API, one ingest worker and the nginx-served frontend. Values in `docker-compose.yml`'s `environment:` override `backend/.env` (so local Docker runs in development mode). Scale workers with `docker compose up --scale worker=3` (remove the worker's `container_name` first).
+
+### Option B — local development
+
+Requirements: Python 3.11+, [`uv`](https://github.com/astral-sh/uv), Node.js 20+, and Postgres 16 with pgvector + RabbitMQ (easiest: `docker compose up postgres rabbitmq redis`).
 
 ```bash
+# Backend API
 cd backend
-uv sync
-uv run uvicorn app.main:app --reload
-```
+uv sync --extra dev
+export GEMINI_API_KEY=...            # or put it in backend/.env
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload # http://localhost:8000
 
-### Local frontend dev
+# Ingest worker (second terminal)
+cd backend && uv run python -m app.workers.ingest_worker
 
-```bash
+# Frontend (third terminal)
 cd frontend
 npm install
-npm run dev
+npm run dev                          # http://localhost:5173, proxies /api to :8000
 ```
 
-### Uploading documents
-
-On the Documents page you can upload a **PDF** (or paste text). The API extracts the text with PyMuPDF (`POST /api/documents/upload`, multipart: `title`, optional `case_id`, `file`), then the usual chunk and embed pipeline runs.
-
-- Maximum size is 10 MB, matching the nginx limit.
-- Scanned or image-only PDFs, and password-protected PDFs, are rejected (422). OCR is not supported yet.
-- Licensing: PyMuPDF is AGPL-3.0 licensed. That is fine for open-source or personal use, but closed-source commercial deployments need an Artifex commercial license (or swap to `pypdf`).
-
----
-
-## 🧪 Testing
-
-The project follows industry-standard testing tiers:
-
-| Tier | Purpose | Tools |
-|------|---------|-------|
-| **Smoke** | "Does it start?" — boot API, connect DB | pytest, TestClient |
-| **Unit** | Isolated function/module tests | pytest, pytest-mock |
-| **Functional / Integration** | End-to-end request → DB → response | pytest, testcontainers |
-| **Frontend** | Component & Redux slice tests | Vitest, RTL |
-
-Run all backend tests:
+### Running the tests
 
 ```bash
 cd backend
-uv run pytest
+uv run ruff check app tests
+uv run pytest -m smoke
+uv run pytest -m unit --cov=app
+# functional tests need a live Postgres with migrations applied:
+RUN_FUNCTIONAL_TESTS=1 DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/case_compass_test \
+  uv run pytest -m functional
+
+cd ../frontend
+npm run lint && npm test -- --run && npm run build
 ```
 
-Run frontend tests:
+## 13. Configuration reference
 
-```bash
-cd frontend
-npm test
-```
+All settings are environment variables (or `backend/.env`), defined in `backend/app/core/config.py`.
 
-All tests run automatically in **GitHub Actions** on every push and PR.
+| Variable | Default | Meaning |
+|---|---|---|
+| `APP_ENV` | `development` | `production` enables the safety checks and hides API docs |
+| `DEBUG`, `LOG_LEVEL` | `false`, `INFO` | |
+| `DATABASE_URL` | `postgresql+psycopg://postgres:postgres@localhost:5432/case_compass` | |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `10`, `20` | SQLAlchemy pool |
+| `RABBITMQ_URL` | `amqp://guest:guest@localhost:5672/` | |
+| `RABBITMQ_INGEST_QUEUE` | `case_compass.ingest` | |
+| `REDIS_URL` | `redis://localhost:6379/0` | Reserved for caching (not used by the code yet) |
+| `HF_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | |
+| `EMBEDDING_BACKEND` | `local` | `local` (fastembed) or `hf` (Inference API) |
+| `EMBEDDING_DEVICE` | `cpu` | `cuda` needs `fastembed-gpu` |
+| `EMBEDDING_CACHE_DIR` | fastembed default | Where model files are stored |
+| `EMBEDDING_DIM` | `384` | Must match the model and the migration |
+| `HF_TOKEN` | — | Only for `EMBEDDING_BACKEND=hf` |
+| `GEMINI_API_KEY` | — | **Required** for answers |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | |
+| `GEMINI_BASE_URL` | Google's OpenAI-compatible endpoint | Point at any OpenAI-compatible API |
+| `TOP_K_VECTOR` | `10` | Candidates per retrieval branch |
+| `TOP_K_FINAL` | `5` | |
+| `HYBRID_ALPHA` | `0.6` | Weight of vector score vs keyword score (0–1) |
+| `JWT_SECRET_KEY` | placeholder | **Set a random ≥32-char value in production** |
+| `JWT_ALGORITHM`, `JWT_EXPIRE_MINUTES` | `HS256`, `1440` | |
+| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | JSON list or comma-separated |
+| `VITE_API_BASE_URL` (frontend build) | `/api` | Set if the API is on another domain |
 
----
-
-## 📁 Project Structure
+## 14. Project structure
 
 ```
 CaseCompass/
 ├── backend/
 │   ├── app/
-│   │   ├── api/routes/       # FastAPI endpoints
-│   │   ├── core/             # config, security
-│   │   ├── db/               # session, base
-│   │   ├── models/           # SQLAlchemy models
-│   │   ├── schemas/          # Pydantic schemas
-│   │   ├── services/         # RAG, hybrid search, embeddings
-│   │   ├── workers/          # ingestion workers
-│   │   ├── queue/            # RabbitMQ producer/consumer
-│   │   └── main.py           # FastAPI entry
-│   ├── tests/{unit,functional,smoke}/
-│   ├── alembic/              # DB migrations
-│   ├── pyproject.toml        # uv-managed deps
-│   └── Dockerfile
+│   │   ├── main.py                # FastAPI app: CORS, error handler, routers, RabbitMQ lifespan
+│   │   ├── api/
+│   │   │   ├── deps.py            # get_current_user (JWT → User)
+│   │   │   └── routes/            # auth.py, documents.py, search.py, health.py
+│   │   ├── core/                  # config.py (settings), security.py (bcrypt, JWT), logging.py
+│   │   ├── db/                    # base.py (declarative base, timestamps), session.py (engine, get_db)
+│   │   ├── models/                # user.py, document.py, chunk.py
+│   │   ├── schemas/               # Pydantic request/response models
+│   │   ├── services/              # pdf_extract, chunker, embeddings, hybrid_search, rag
+│   │   ├── queue/rabbitmq.py      # aio-pika publish/consume client
+│   │   └── workers/ingest_worker.py
+│   ├── alembic/                   # migrations (0001_initial)
+│   ├── tests/{smoke,unit,functional}/
+│   ├── pyproject.toml, uv.lock
+│   └── Dockerfile                 # multi-stage, model baked in, non-root
 ├── frontend/
 │   ├── src/
-│   │   ├── app/              # Redux store
-│   │   ├── features/         # feature slices
-│   │   ├── pages/            # route pages
-│   │   ├── components/       # shared UI
-│   │   └── api/              # RTK Query
-│   ├── tests/
-│   ├── vite.config.ts
-│   └── Dockerfile
-├── documents/                # architecture & module docs (MD)
-├── docker/                   # extra Dockerfiles / init scripts
-├── .github/workflows/        # CI pipelines
+│   │   ├── api/apiSlice.ts        # RTK Query endpoints
+│   │   ├── app/                   # Redux store + typed hooks
+│   │   ├── features/authSlice.ts
+│   │   ├── components/Navbar.tsx
+│   │   └── pages/                 # Login, Register, Dashboard, Documents, Search, Settings
+│   ├── tests/                     # Vitest
+│   ├── nginx.conf, Dockerfile
+│   └── vite.config.ts
+├── docs/
+│   ├── CaseCompass_Project_Overview.pdf   # project walkthrough with screenshots
+│   └── screenshots/
+├── samples/                       # fictional judgment for testing
+├── graphify-out/                  # generated code knowledge graph (navigation aid)
+├── .github/workflows/ci.yml
 ├── docker-compose.yml
-└── README.md
+└── .env.example
 ```
 
----
+## 15. Known limitations and what I'd improve
 
-## 📚 Documentation
+**Measure retrieval quality properly (first priority)**
+- Build a labelled set of ~50–100 questions over a few public judgments, each with the chunk(s) that contain the answer.
+- Report recall@5 and MRR for vector-only, keyword-only and hybrid, and tune `HYBRID_ALPHA`, chunk size and overlap against it.
+- Add an answer-faithfulness check (does every claim appear in a cited chunk?) and run the whole suite in CI.
 
-See the [`/documents`](./documents) folder for deep-dive docs on every part of the system:
+**Retrieval quality**
+- Normalise the keyword score before mixing (vector similarity is 0–1, `ts_rank_cd` is unbounded), or switch to Reciprocal Rank Fusion.
+- Let keyword-only matches through (today a chunk must also be in the vector top-10).
+- Add a cross-encoder re-ranker on the top ~20.
+- Chunk judgments and statutes by their structure (numbered paragraphs, sections) and store paragraph/page numbers for precise citations.
+- Try a legal-domain or larger embedding model.
 
-- [`architecture.md`](./documents/architecture.md) — full system design
-- [`backend.md`](./documents/backend.md) — API, DB, workers
-- [`frontend.md`](./documents/frontend.md) — React app structure
-- [`rag-pipeline.md`](./documents/rag-pipeline.md) — how RAG + hybrid search work
-- [`devops.md`](./documents/devops.md) — Docker, CI, deployment
-- [`testing.md`](./documents/testing.md) — testing strategy
+**Performance and robustness**
+- A GIN index on `to_tsvector(content)` (currently computed per query) and an HNSW vector index (IVFFlat built on an empty table performs poorly).
+- Make the ingest worker idempotent (clear old chunks first) so a redelivered job can't duplicate chunks.
+- Let documents stuck in `pending` (queue was down at upload) be re-queued; move blocking DB calls out of `async` routes.
 
----
+**Features**
+- OCR for scanned PDFs; DOCX support; streaming answers; Redis caching of repeated questions; shared public-law corpus alongside private documents; team workspaces.
 
-## 🗺️ Roadmap
+## 16. License
 
-- [ ] Multi-tenant workspaces (law firms)
-- [ ] PDF & DOCX ingestion (currently plain text first)
-- [ ] Reranking with cross-encoder models
-- [ ] Streaming LLM responses
-- [ ] Kubernetes deployment charts
-
----
-
-## 📄 License
-
-MIT © Ridhin Samuel
+MIT (as declared in `backend/pyproject.toml`). PyMuPDF is AGPL-3.0: fine for open-source and personal use; closed-source commercial use needs an Artifex licence or a switch to `pypdf`.
