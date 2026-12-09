@@ -8,6 +8,7 @@
 ![React](https://img.shields.io/badge/react-18-61dafb)
 ![Postgres](https://img.shields.io/badge/postgres-16%20%2B%20pgvector-336791)
 
+**🎬 Video walkthrough (2:49, narrated):** [`docs/CaseCompass_Walkthrough.mp4`](docs/CaseCompass_Walkthrough.mp4)  
 **📄 Project walkthrough (PDF with screenshots):** [`docs/CaseCompass_Project_Overview.pdf`](docs/CaseCompass_Project_Overview.pdf)
 
 ---
@@ -70,21 +71,21 @@ Legal work is document-heavy. A single matter can involve dozens of long judgmen
 
 ## 4. Screenshots
 
-These were captured from the app running locally (FastAPI + worker + Postgres/pgvector + RabbitMQ + Vite dev server) with the included fictional sample judgment [`samples/Meera_Raghavan_v_Coastline_Builders.pdf`](samples/Meera_Raghavan_v_Coastline_Builders.pdf).
+Captured from a real, fully local run: FastAPI + ingest worker + PostgreSQL/pgvector + RabbitMQ + the Vite dev server, with MiniLM embeddings and an open-source **Qwen2.5-3B-Instruct** model served locally (see [Run fully offline](#run-fully-offline-with-an-open-source-llm)). The document is the included fictional judgment [`samples/Meera_Raghavan_v_Coastline_Builders.pdf`](samples/Meera_Raghavan_v_Coastline_Builders.pdf).
 
-| Login | Register |
+**Asking a question:** the answer, followed by the exact passages it was built from and their hybrid scores.
+
+![Search answer](docs/screenshots/05-search-answer.jpg)
+
+| Documents: uploaded PDF, ingested into 5 chunks | Dashboard |
 |---|---|
-| ![Login](docs/screenshots/01-login.jpg) | ![Register](docs/screenshots/02-register.jpg) |
+| ![Documents](docs/screenshots/03-documents.jpg) | ![Dashboard](docs/screenshots/04-dashboard.jpg) |
 
-| Dashboard | Documents (upload + ingestion status) |
+| Privacy: a second user asks the same question and gets nothing | Register |
 |---|---|
-| ![Dashboard](docs/screenshots/04-dashboard.jpg) | ![Documents](docs/screenshots/03-documents.jpg) |
+| ![Isolation](docs/screenshots/07-isolation.jpg) | ![Register](docs/screenshots/02-register.jpg) |
 
-**AI Search**
-
-![Search](docs/screenshots/05-search.jpg)
-
-> The screenshots show documents as `PENDING` / `PROCESSING` because the environment they were captured in had no network access to download the embedding model, so ingestion could not complete there. With the model available (it is baked into the Docker image), documents move to `READY` and the search page shows the generated answer plus the cited source passages and their scores.
+All retrieved passages: [`docs/screenshots/06-search-citations.jpg`](docs/screenshots/06-search-citations.jpg)
 
 ## 5. Architecture
 
@@ -119,7 +120,7 @@ flowchart LR
 - LangChain `RecursiveCharacterTextSplitter`, **800 characters with 120 overlap**.
 - Tries to split on paragraph → line → sentence → word boundaries, in that order, so chunks stay readable.
 - The overlap keeps a sentence that straddles two chunks retrievable from either.
-- Example: the 1-page sample judgment (≈2,300 characters) becomes **4 chunks**.
+- Example: the 1-page sample judgment becomes **5 chunks**.
 
 ### 6.3 Embeddings — `backend/app/services/embeddings.py`
 - Model: `sentence-transformers/all-MiniLM-L6-v2` → **384-dimensional** vectors. Small, fast on CPU, good general-purpose semantic quality.
@@ -231,7 +232,16 @@ Backend unit-test line coverage: **71 %** (`pytest -m unit --cov=app`). The lowe
 
 **CI pipeline** (`.github/workflows/ci.yml`): `ruff` lint → smoke → unit with coverage; then functional tests against a `pgvector/pgvector:pg16` service container with migrations applied; in parallel the frontend type-checks (`tsc --noEmit`), runs Vitest, and does a production build.
 
-**Manual end-to-end checks** with the included fictional judgment (*Meera Raghavan v. Coastline Builders*): upload → status reaches `ready` → ask questions whose answers are in specific paragraphs (force majeure, rate of compensation, the car-parking charge) → check the answer matches the judgment and the cited passages are the right ones; ask something not in the document and check it answers "I could not find that in your documents"; log in as a second user and check the first user's document is never returned.
+**End-to-end checks** with the included fictional judgment (*Meera Raghavan v. Coastline Builders*): upload → status reaches `ready` → ask questions whose answers are in specific paragraphs (force majeure, rate of compensation, the car-parking charge) → check the answer matches the judgment and the cited passages are the right ones; ask something not in the document and check it answers "I could not find that in your documents"; log in as a second user and check the first user's document is never returned.
+
+Recorded result of a real local run (December 2026, Qwen2.5-3B-Instruct, top-k 5), shown in the screenshots and video:
+
+| Check | Result |
+|---|---|
+| Upload sample PDF → ingestion | ✅ `ready` in a few seconds, 5 chunks |
+| *"Did the COVID-19 pandemic excuse the whole delay in handing over possession?"* | ✅ "No … only an extension of 6 months (25 March 2020 to 25 September 2020) is covered by the force majeure clause", citing the HELD paragraph |
+| Ranking | The ISSUES and HELD passages, which hold the question and the answer, were both retrieved, ranked 1st and 3rd |
+| Same question from a second account | ✅ "I could not find that in your documents", 0 passages retrieved |
 
 **What isn't measured yet:** there is no labelled retrieval benchmark, so I can't yet quote recall@k / MRR or answer-faithfulness numbers. Building one is the first item in the improvements below.
 
@@ -278,6 +288,26 @@ npm install
 npm run dev                          # http://localhost:5173, proxies /api to :8000
 ```
 
+### Run fully offline with an open-source LLM
+
+The answer step only needs an **OpenAI-compatible** chat endpoint, so no code change is needed to swap Gemini for a local model. The screenshots and video were made this way, on a 4-core CPU with no GPU:
+
+```bash
+# 1. Serve a small open model (Qwen2.5-3B-Instruct, ~2 GB, 4-bit GGUF) with llama.cpp
+python -m venv llm && . llm/bin/activate
+pip install "llama-cpp-python[server]" huggingface_hub
+python -c "from huggingface_hub import hf_hub_download as d; d('Qwen/Qwen2.5-3B-Instruct-GGUF','qwen2.5-3b-instruct-q4_k_m.gguf',local_dir='models')"
+python -m llama_cpp.server --model models/qwen2.5-3b-instruct-q4_k_m.gguf \
+  --model_alias qwen2.5-3b-instruct --n_ctx 4096 --port 8081
+
+# 2. Point the backend and worker at it
+export GEMINI_BASE_URL=http://127.0.0.1:8081/v1
+export GEMINI_MODEL=qwen2.5-3b-instruct
+export GEMINI_API_KEY=local          # any non-empty value
+```
+
+The embedding model (MiniLM) already runs locally. On that CPU, ingesting the sample judgment takes a few seconds and an answer takes about 15–30 seconds. Any other OpenAI-compatible server works the same way, e.g. Ollama at `http://localhost:11434/v1` or vLLM.
+
 ### Running the tests
 
 ```bash
@@ -314,7 +344,7 @@ All settings are environment variables (or `backend/.env`), defined in `backend/
 | `HF_TOKEN` | — | Only for `EMBEDDING_BACKEND=hf` |
 | `GEMINI_API_KEY` | — | **Required** for answers |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | |
-| `GEMINI_BASE_URL` | Google's OpenAI-compatible endpoint | Point at any OpenAI-compatible API |
+| `GEMINI_BASE_URL` | Google's OpenAI-compatible endpoint | Point at any OpenAI-compatible API, including a local model (see [Run fully offline](#run-fully-offline-with-an-open-source-llm)) |
 | `TOP_K_VECTOR` | `10` | Candidates per retrieval branch |
 | `TOP_K_FINAL` | `5` | |
 | `HYBRID_ALPHA` | `0.6` | Weight of vector score vs keyword score (0–1) |
@@ -355,6 +385,7 @@ CaseCompass/
 │   ├── nginx.conf, Dockerfile
 │   └── vite.config.ts
 ├── docs/
+│   ├── CaseCompass_Walkthrough.mp4        # narrated video walkthrough
 │   ├── CaseCompass_Project_Overview.pdf   # project walkthrough with screenshots
 │   └── screenshots/
 ├── samples/                       # fictional judgment for testing
