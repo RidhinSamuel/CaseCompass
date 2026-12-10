@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     )
     db_pool_size: int = Field(default=10, alias="DB_POOL_SIZE")
     db_max_overflow: int = Field(default=20, alias="DB_MAX_OVERFLOW")
+    # Serverless Postgres (e.g. Neon) can take a few seconds to wake from idle.
+    db_connect_timeout: int = Field(default=15, gt=0, alias="DB_CONNECT_TIMEOUT")
 
     # --- Redis ---
     redis_url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
@@ -66,6 +68,14 @@ class Settings(BaseSettings):
         default="https://generativelanguage.googleapis.com/v1beta/openai/",
         alias="GEMINI_BASE_URL",
     )
+    # Resilience for the answer-generation call. The OpenAI SDK retries
+    # 408/409/429/5xx and connection errors with exponential backoff and
+    # honours the server's Retry-After header.
+    llm_timeout_seconds: float = Field(default=30.0, gt=0, alias="LLM_TIMEOUT_SECONDS")
+    llm_max_retries: int = Field(default=2, ge=0, alias="LLM_MAX_RETRIES")
+    # Cap on outgoing LLM calls per API process (0 = no cap). Keep it at or
+    # below your Gemini quota divided by the number of API processes.
+    llm_requests_per_minute: int = Field(default=10, ge=0, alias="LLM_REQUESTS_PER_MINUTE")
     hf_token: str | None = Field(default=None, alias="HF_TOKEN")
     embedding_dim: int = Field(default=384, alias="EMBEDDING_DIM")
 
@@ -76,6 +86,12 @@ class Settings(BaseSettings):
         default=0.6, alias="HYBRID_ALPHA", ge=0, le=1,
         description="Weight for vector score vs BM25 in hybrid ranking (0..1)",
     )
+
+    # --- Per-user search limits (0 = no limit) ---
+    search_rate_limit_per_minute: int = Field(
+        default=6, ge=0, alias="SEARCH_RATE_LIMIT_PER_MINUTE"
+    )
+    search_rate_limit_per_day: int = Field(default=200, ge=0, alias="SEARCH_RATE_LIMIT_PER_DAY")
 
     # --- Auth ---
     jwt_secret_key: str = Field(default="change-me-in-prod", alias="JWT_SECRET_KEY")
@@ -105,6 +121,17 @@ class Settings(BaseSettings):
             if value.startswith("["):
                 return json.loads(value)
             return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _use_psycopg_driver(cls, value: Any) -> Any:
+        """Accept plain `postgres://` / `postgresql://` URLs, as hosts like Neon
+        hand them out, and select the psycopg (v3) driver SQLAlchemy needs."""
+        if isinstance(value, str):
+            for prefix in ("postgres://", "postgresql://"):
+                if value.startswith(prefix):
+                    return "postgresql+psycopg://" + value[len(prefix):]
         return value
 
     @property

@@ -135,12 +135,14 @@ One SQL statement with two CTEs:
 2. **`kw`** — top 10 chunks by Postgres full-text rank: `ts_rank_cd(to_tsvector('english', content), plainto_tsquery('english', question))`.
 3. Final score = `α · vector_score + (1 − α) · keyword_score` with `α = HYBRID_ALPHA` (default 0.6), sorted, `LIMIT top_k`.
 
-Both CTEs filter `WHERE c.user_id = :user_id` (and `case_id` if given). That filter is the isolation guarantee. An IVFFlat index (`vector_cosine_ops`, 100 lists) and a `(user_id, case_id)` index support the query.
+Both CTEs filter `WHERE c.user_id = :user_id` (and `case_id` if given). That filter is the isolation guarantee. An HNSW vector index (`vector_cosine_ops`), a GIN full-text index on `to_tsvector('english', content)` and a `(user_id, case_id)` index support the query.
 
 ### 6.5 Answer generation — `backend/app/services/rag.py`
 - Retrieved passages are numbered `[1] … [k]` and inserted into a system prompt that says: *use ONLY the retrieved documents; if the answer isn't there, say "I could not find that in your documents."*
 - If retrieval returns nothing, the LLM is **not called** at all; the fixed "not found" answer is returned.
 - LLM: Google **Gemini** via its OpenAI-compatible endpoint (`openai` Python SDK with a custom `base_url`), so swapping to another OpenAI-compatible provider is a config change.
+- **Resilience:** every call has a timeout (`LLM_TIMEOUT_SECONDS`, 30 s) and is retried up to `LLM_MAX_RETRIES` (2) times on rate limits (429), server errors (5xx), timeouts and connection errors, with exponential backoff that honours the provider's `Retry-After` header. If it still fails, the API returns a clear `503` (or `502` for a bad key or model name) with a `Retry-After` header instead of a generic `500`.
+- **Rate limits:** each user may run `SEARCH_RATE_LIMIT_PER_MINUTE` (6) searches a minute and `SEARCH_RATE_LIMIT_PER_DAY` (200) a day (`429` beyond that), and each API process makes at most `LLM_REQUESTS_PER_MINUTE` (10) LLM calls a minute so a burst of users cannot exhaust the Gemini quota. The counters are in memory, so each API process enforces them separately.
 - The response includes every hit (`document_title`, `content`, `score`, `case_id`, `chunk_index`) so the UI can show citations.
 
 ## 7. Data model
@@ -155,7 +157,7 @@ users ──< documents ──< document_chunks
 | `documents` | `id`, `user_id` → users (cascade), `case_id`, `title`, `source_filename`, `mime_type`, `raw_text`, `status` (`pending → processing → ready / failed`), `chunk_count`, `doc_metadata` (JSONB, e.g. `page_count`) |
 | `document_chunks` | `id`, `document_id` → documents (cascade), **`user_id`** and `case_id` (denormalised for filtering), `chunk_index`, `content`, `embedding vector(384)`, `chunk_metadata` (JSONB) |
 
-All tables have `created_at` / `updated_at`. Schema is managed with **Alembic** (`backend/alembic/versions/0001_initial.py`), which also enables the `vector` extension and creates the IVFFlat index.
+All tables have `created_at` / `updated_at`. Schema is managed with **Alembic** (`backend/alembic/versions/`): `0001_initial` creates the tables, enables the `vector` extension and adds the indexes; `0002_hnsw_vector_index` replaces the original IVFFlat vector index with HNSW, which stays accurate as data grows.
 
 Deleting a document deletes its chunks (`ON DELETE CASCADE`). `raw_text` is kept so a failed ingestion can be retried without re-uploading.
 
@@ -288,6 +290,22 @@ npm install
 npm run dev                          # http://localhost:5173, proxies /api to :8000
 ```
 
+### Deploying with Neon (database) and a container host
+
+Neon is managed Postgres with the **pgvector** extension, so it holds everything: users, documents and chunk vectors, in one database. Nothing else needs a separate vector database.
+
+1. **Neon:** create a project. Copy both connection strings: the **pooled** one (host contains `-pooler`) for the app, and the **direct** one for migrations. A `postgresql://…` URL is accepted as-is; the app switches it to the psycopg driver.
+2. **Create the tables** once, and again after each schema change, using the direct URL:
+   ```bash
+   cd backend
+   DATABASE_URL='postgresql://…direct…/neondb?sslmode=require' uv run alembic upgrade head
+   ```
+3. **API service:** build `backend/Dockerfile`. Set `APP_ENV=production`, `DATABASE_URL` (pooled), `JWT_SECRET_KEY`, `GEMINI_API_KEY`, `RABBITMQ_URL` and `CORS_ORIGINS` (your frontend URL). Health check: `/ready`.
+4. **Worker service:** same image, start command `python -m app.workers.ingest_worker`, same variables.
+5. **Frontend:** e.g. Vercel, building `frontend/` with `VITE_API_BASE_URL=https://<your-api-host>/api`.
+
+Memory: each API or worker process uses about **580 MB** with the embedding model loaded. Give the worker 1 GB, and the API 1 GB with `WEB_CONCURRENCY=1` or 2 GB with the default two processes.
+
 ### Run fully offline with an open-source LLM
 
 The answer step only needs an **OpenAI-compatible** chat endpoint, so no code change is needed to swap Gemini for a local model. The screenshots and video were made this way, on a 4-core CPU with no GPU:
@@ -333,6 +351,7 @@ All settings are environment variables (or `backend/.env`), defined in `backend/
 | `DEBUG`, `LOG_LEVEL` | `false`, `INFO` | |
 | `DATABASE_URL` | `postgresql+psycopg://postgres:postgres@localhost:5432/case_compass` | |
 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `10`, `20` | SQLAlchemy pool |
+| `DB_CONNECT_TIMEOUT` | `15` | Seconds; serverless Postgres such as Neon can take a few seconds to wake |
 | `RABBITMQ_URL` | `amqp://guest:guest@localhost:5672/` | |
 | `RABBITMQ_INGEST_QUEUE` | `case_compass.ingest` | |
 | `REDIS_URL` | `redis://localhost:6379/0` | Reserved for caching (not used by the code yet) |
@@ -347,6 +366,11 @@ All settings are environment variables (or `backend/.env`), defined in `backend/
 | `GEMINI_BASE_URL` | Google's OpenAI-compatible endpoint | Point at any OpenAI-compatible API, including a local model (see [Run fully offline](#run-fully-offline-with-an-open-source-llm)) |
 | `TOP_K_VECTOR` | `10` | Candidates per retrieval branch |
 | `TOP_K_FINAL` | `5` | |
+| `LLM_TIMEOUT_SECONDS` | `30` | Per attempt |
+| `LLM_MAX_RETRIES` | `2` | Retries on 429 / 5xx / timeouts, with backoff |
+| `LLM_REQUESTS_PER_MINUTE` | `10` | Cap on LLM calls per API process (`0` = off) |
+| `SEARCH_RATE_LIMIT_PER_MINUTE` | `6` | Per user (`0` = off) |
+| `SEARCH_RATE_LIMIT_PER_DAY` | `200` | Per user (`0` = off) |
 | `HYBRID_ALPHA` | `0.6` | Weight of vector score vs keyword score (0–1) |
 | `JWT_SECRET_KEY` | placeholder | **Set a random ≥32-char value in production** |
 | `JWT_ALGORITHM`, `JWT_EXPIRE_MINUTES` | `HS256`, `1440` | |
@@ -410,7 +434,7 @@ CaseCompass/
 - Try a legal-domain or larger embedding model.
 
 **Performance and robustness**
-- A GIN index on `to_tsvector(content)` (currently computed per query) and an HNSW vector index (IVFFlat built on an empty table performs poorly).
+- Move rate-limit counters to a shared store so limits hold across many API replicas.
 - Make the ingest worker idempotent (clear old chunks first) so a redelivered job can't duplicate chunks.
 - Let documents stuck in `pending` (queue was down at upload) be re-queued; move blocking DB calls out of `async` routes.
 

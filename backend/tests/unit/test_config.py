@@ -71,3 +71,17 @@ def test_production_accepts_safe_config(monkeypatch):
     monkeypatch.setenv("CORS_ORIGINS", "https://casecompass.example.com")
     s = Settings()
     assert s.is_production
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgres://u:p@ep-x.neon.tech/db?sslmode=require",
+        "postgresql://u:p@ep-x.neon.tech/db?sslmode=require",
+        "postgresql+psycopg://u:p@ep-x.neon.tech/db?sslmode=require",
+    ],
+)
+def test_database_url_uses_psycopg_driver(monkeypatch, url):
+    monkeypatch.setenv("DATABASE_URL", url)
+    assert Settings().database_url == "postgresql+psycopg://u:p@ep-x.neon.tech/db?sslmode=require"
