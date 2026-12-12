@@ -84,7 +84,7 @@ class Settings(BaseSettings):
     top_k_final: int = Field(default=5, alias="TOP_K_FINAL")
     hybrid_alpha: float = Field(
         default=0.6, alias="HYBRID_ALPHA", ge=0, le=1,
-        description="Weight for vector score vs BM25 in hybrid ranking (0..1)",
+        description="Weight for vector score vs keyword (ts_rank_cd) score in hybrid ranking (0..1)",
     )
 
     # --- Per-user search limits (0 = no limit) ---

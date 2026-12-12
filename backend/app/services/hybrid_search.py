@@ -7,8 +7,14 @@ Isolation contract:
 
 Ranking:
     We fetch the top-N by vector cosine distance and the top-N by
-    Postgres ts_rank, then combine them with a weighted sum
-    (alpha * vector_score + (1-alpha) * bm25_score).
+    Postgres full-text rank (`ts_rank_cd`, cover-density ranking), then
+    combine them with a weighted sum
+    (alpha * vector_score + (1-alpha) * keyword_score).
+
+    Note: the keyword score is NOT BM25. `ts_rank_cd` scores a chunk by how
+    often and how close together the query terms appear in it; unlike BM25
+    it uses no corpus-wide term rarity (IDF) and no document-length
+    normalisation by default, and its scale is unbounded.
 """
 import logging
 import uuid

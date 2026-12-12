@@ -147,6 +147,17 @@ One SQL statement with two CTEs:
 2. **`kw`** — top 10 chunks by Postgres full-text rank: `ts_rank_cd(to_tsvector('english', content), plainto_tsquery('english', question))`.
 3. Final score = `α · vector_score + (1 − α) · keyword_score` with `α = HYBRID_ALPHA` (default 0.6), sorted, `LIMIT top_k`.
 
+**The keyword score is not BM25.** It is PostgreSQL's built-in `ts_rank_cd` (*cover-density* ranking), which scores a chunk by how many query terms it contains and how close together they appear. Differences from BM25:
+
+| | `ts_rank_cd` (what Case Compass uses) | BM25 |
+|---|---|---|
+| Term rarity across all documents (IDF) | Not used; a common word counts as much as a rare one | Used; rare terms weigh more |
+| Document length | Ignored by default (optional normalisation flag) | Normalised |
+| Term proximity | Rewarded (terms close together score higher) | Not considered |
+| Where it runs | Built into Postgres, uses the GIN index | Needs an extension (e.g. ParadeDB `pg_search`) or a search engine |
+
+We chose it because it needs nothing beyond Postgres. Replacing it with real BM25 (or fusing ranks with Reciprocal Rank Fusion) is listed under improvements.
+
 Both CTEs filter `WHERE c.user_id = :user_id` (and `case_id` if given). That filter is the isolation guarantee. An HNSW vector index (`vector_cosine_ops`), a GIN full-text index on `to_tsvector('english', content)` and a `(user_id, case_id)` index support the query.
 
 ### 6.5 Answer generation — `backend/app/services/rag.py`
@@ -439,7 +450,7 @@ CaseCompass/
 - Add an answer-faithfulness check (does every claim appear in a cited chunk?) and run the whole suite in CI.
 
 **Retrieval quality**
-- Normalise the keyword score before mixing (vector similarity is 0–1, `ts_rank_cd` is unbounded), or switch to Reciprocal Rank Fusion.
+- Normalise the keyword score before mixing (vector similarity is 0–1, `ts_rank_cd` is unbounded), or switch to Reciprocal Rank Fusion; evaluate true BM25 (e.g. ParadeDB `pg_search`) against `ts_rank_cd`.
 - Let keyword-only matches through (today a chunk must also be in the vector top-10).
 - Add a cross-encoder re-ranker on the top ~20.
 - Chunk judgments and statutes by their structure (numbered paragraphs, sections) and store paragraph/page numbers for precise citations.

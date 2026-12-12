@@ -79,3 +79,6 @@ graphify-out/.needs_update
 graphify-out/.rebuild.lock
 graphify-out/.graphify_*.json.tmp
 graphify-out/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+graphify-out/.graphify_build_state.json
+graphify-out/.graphify_labels.pending.json
+graphify-out/.graphify_partition_cache.json
