@@ -12,6 +12,16 @@ class DocumentCreate(BaseModel):
     metadata: dict = Field(default_factory=dict)
 
 
+class ExtractionReport(BaseModel):
+    """Which pages of an uploaded PDF were read. Page numbers are 1-based."""
+
+    page_count: int
+    text_page_count: int
+    scanned_pages: list[int] = Field(default_factory=list)
+    blank_pages: list[int] = Field(default_factory=list)
+    pages_with_unread_images: list[int] = Field(default_factory=list)
+
+
 class DocumentRead(BaseModel):
     id: uuid.UUID
     user_id: uuid.UUID
@@ -21,6 +31,7 @@ class DocumentRead(BaseModel):
     status: str
     chunk_count: int
     created_at: datetime
+    extraction: ExtractionReport | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

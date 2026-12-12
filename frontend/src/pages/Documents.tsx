@@ -5,8 +5,10 @@ import {
   useUploadDocumentMutation,
   useDeleteDocumentMutation,
   useRetryDocumentMutation,
+  type ExtractionReport,
 } from '../api/apiSlice';
-import { Upload, FileText, Plus, RefreshCw, Trash2, RotateCcw } from 'lucide-react';
+import { Upload, FileText, Plus, RefreshCw, Trash2, RotateCcw, AlertTriangle } from 'lucide-react';
+import { describeSkippedPages, formatPageList } from '../utils/extraction';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -53,10 +55,14 @@ export const Documents: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  // Set when an uploaded PDF had pages that could not be read.
+  const [warningMsg, setWarningMsg] = useState<string | null>(null);
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     setSuccessMsg(null);
+    setWarningMsg(null);
+    let report: ExtractionReport | null | undefined;
     try {
       if (mode === 'pdf') {
         if (!file) {
@@ -67,7 +73,7 @@ export const Documents: React.FC = () => {
         formData.append('title', title);
         if (caseId) formData.append('case_id', caseId);
         formData.append('file', file);
-        await uploadDocument(formData).unwrap();
+        report = (await uploadDocument(formData).unwrap()).extraction;
         setFile(null);
         setFileError(null);
         const input = (e.target as HTMLFormElement).querySelector<HTMLInputElement>('input[type="file"]');
@@ -82,7 +88,19 @@ export const Documents: React.FC = () => {
       }
       setTitle('');
       setCaseId('');
-      setSuccessMsg('Document uploaded! RabbitMQ worker will chunk and embed it asynchronously.');
+      const skipped = report ? describeSkippedPages(report) : null;
+      if (report && skipped) {
+        setWarningMsg(
+          `Uploaded, but text was read from only ${report.text_page_count} of ${report.page_count} pages. ` +
+            `${skipped} Answers cannot come from those pages. Run OCR on the PDF and upload it again to include them.`,
+        );
+      } else {
+        setSuccessMsg(
+          report
+            ? `Document uploaded: text read from all ${report.page_count} pages. It will be chunked and embedded shortly.`
+            : 'Document uploaded! It will be chunked and embedded shortly.',
+        );
+      }
     } catch (err: any) {
       alert('Upload failed: ' + (err.data?.detail || 'Unknown error'));
     }
@@ -104,6 +122,13 @@ export const Documents: React.FC = () => {
             {successMsg && (
               <div style={{ background: 'rgba(34, 197, 94, 0.15)', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: '#4ade80', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
                 {successMsg}
+              </div>
+            )}
+
+            {warningMsg && (
+              <div role="alert" style={{ display: 'flex', gap: '0.6rem', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', borderRadius: '8px', padding: '0.75rem 1rem', color: '#fbbf24', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+                <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                <span>{warningMsg}</span>
               </div>
             )}
 
@@ -240,8 +265,28 @@ export const Documents: React.FC = () => {
                       </span>
                     </div>
 
+                    {doc.extraction && describeSkippedPages(doc.extraction) && (
+                      <p style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: '#fbbf24' }}>
+                        <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                        <span>{describeSkippedPages(doc.extraction)} Not searchable.</span>
+                      </p>
+                    )}
+                    {doc.extraction && doc.extraction.pages_with_unread_images.length > 0 && (
+                      <p style={{ marginTop: '0.4rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        Images on {formatPageList(doc.extraction.pages_with_unread_images)} were not read (their text, if any, is not searchable).
+                      </p>
+                    )}
+
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1.5rem', marginTop: '0.75rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                       <span>Chunks: <strong style={{ color: '#fff' }}>{doc.chunk_count}</strong></span>
+                      {doc.extraction && (
+                        <span>
+                          Pages read:{' '}
+                          <strong style={{ color: doc.extraction.text_page_count < doc.extraction.page_count ? '#fbbf24' : '#fff' }}>
+                            {doc.extraction.text_page_count} / {doc.extraction.page_count}
+                          </strong>
+                        </span>
+                      )}
                       <span>Created: {new Date(doc.created_at).toLocaleDateString()}</span>
                       <div style={{ display: 'flex', gap: '0.5rem', marginLeft: 'auto' }}>
                         {doc.status === 'failed' && (

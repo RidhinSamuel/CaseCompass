@@ -8,6 +8,15 @@ import {
 import type { RootState } from '../app/store';
 import { logout, type User } from '../features/authSlice';
 
+// Which pages of an uploaded PDF were read (page numbers are 1-based).
+export interface ExtractionReport {
+  page_count: number;
+  text_page_count: number;
+  scanned_pages: number[];
+  blank_pages: number[];
+  pages_with_unread_images: number[];
+}
+
 export interface Document {
   id: string;
   user_id: string;
@@ -17,6 +26,7 @@ export interface Document {
   status: string;
   chunk_count: number;
   created_at: string;
+  extraction?: ExtractionReport | null;
 }
 
 export interface SearchHit {

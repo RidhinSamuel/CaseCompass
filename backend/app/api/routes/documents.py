@@ -100,7 +100,11 @@ async def upload_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Document:
-    """Accept a PDF, extract its text, then queue ingestion like a text upload."""
+    """Accept a PDF, extract its text, then queue ingestion like a text upload.
+
+    The response's `extraction` field reports pages that could not be read
+    (scanned or blank), so a partly scanned PDF is not mistaken for complete.
+    """
     filename = file.filename or ""
     if not filename.lower().endswith(".pdf"):
         raise HTTPException(
@@ -118,9 +122,17 @@ async def upload_document(
         )
 
     try:
-        text, pages = await asyncio.to_thread(extract_pdf_text, data)
+        text, report = await asyncio.to_thread(extract_pdf_text, data)
     except PdfExtractionError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    if report.skipped_pages:
+        log.info(
+            "PDF %r: text read from %d of %d pages; skipped pages %s (scanned or blank)",
+            filename,
+            report.text_page_count,
+            report.page_count,
+            report.skipped_pages,
+        )
 
     return await _save_and_queue(
         db,
@@ -128,7 +140,9 @@ async def upload_document(
         title=title,
         case_id=case_id or None,
         raw_text=text,
-        metadata={"page_count": pages},
+        # The extraction report is returned to the client so the user can see
+        # which pages were not read, instead of assuming the whole file was.
+        metadata={"page_count": report.page_count, "extraction": report.to_dict()},
         source_filename=filename[:512],
         mime_type="application/pdf",
     )

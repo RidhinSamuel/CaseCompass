@@ -73,8 +73,30 @@ def test_upload_valid_pdf(upload):
     doc = upload.db.added[0]
     assert "Some legal text" in doc.raw_text
     assert doc.mime_type == "application/pdf"
-    assert doc.doc_metadata == {"page_count": 1}
+    assert doc.doc_metadata["page_count"] == 1
+    assert body["extraction"]["page_count"] == 1
+    assert body["extraction"]["text_page_count"] == 1
+    assert body["extraction"]["scanned_pages"] == []
     assert len(upload.published) == 1
+
+
+@pytest.mark.unit
+def test_upload_partly_scanned_pdf_reports_skipped_pages(upload):
+    doc = fitz.open()
+    doc.new_page().insert_text((72, 72), "A digital page of the judgment with real text.")
+    pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 60, 80), False)
+    pix.clear_with(230)
+    scanned = doc.new_page()
+    scanned.insert_image(scanned.rect, pixmap=pix)
+    data = doc.tobytes()
+    doc.close()
+
+    r = upload(data)
+    assert r.status_code == 201, r.text
+    report = r.json()["extraction"]
+    assert report["page_count"] == 2
+    assert report["text_page_count"] == 1
+    assert report["scanned_pages"] == [2]
 
 
 @pytest.mark.unit

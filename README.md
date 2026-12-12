@@ -113,7 +113,19 @@ flowchart LR
 
 ### 6.1 Text extraction — `backend/app/services/pdf_extract.py`
 - PyMuPDF reads each page with `sort=True` (natural reading order).
-- Rejects: non-PDF content (checked by the `%PDF-` magic bytes, not just the extension), password-protected files, files with no text layer (scanned images), files over 10 MB.
+- Rejects: non-PDF content (checked by the `%PDF-` magic bytes, not just the extension), password-protected files, files where **no** page has text (fully scanned or blank), files over 10 MB.
+- **Per-page extraction report.** A PDF can mix digital pages with scanned ones (e.g. a judgment followed by scanned annexures). Without OCR the scanned pages add nothing to search, so instead of silently dropping them every page is classified:
+
+  | Page kind | Rule | Searchable? |
+  |---|---|---|
+  | Text | Has a text layer | ✅ |
+  | Scanned | No text but has images, or an image covering ≥ 50 % of the page with < 200 characters of text (a header, page number or stamp) | ❌ |
+  | Blank | No text, no images | ❌ |
+  | Text with unread images | Text read, but images cover ≥ 25 % of the page | Partly |
+
+  The report is saved in `doc_metadata.extraction` and returned in the upload response and document list. The UI warns immediately, e.g. *"Uploaded, but text was read from only 30 of 60 pages. Pages 31–60 look scanned…"*, and each document shows "Pages read: 30 / 60".
+
+  ![Partly scanned PDF warning](docs/screenshots/08-partial-scan-warning.jpg)
 - Strips NUL bytes (Postgres `TEXT` rejects them; some PDFs contain them).
 
 ### 6.2 Chunking — `backend/app/services/chunker.py`
@@ -171,7 +183,7 @@ Base path `/api`. All routes except register, login and health need `Authorizati
 | `POST` | `/api/auth/login` | Form fields `username`, `password` → `{access_token, token_type}` |
 | `GET` | `/api/auth/me` | Current user |
 | `POST` | `/api/documents` | Create from text `{title, raw_text, case_id?, metadata?}` → `201`, queued |
-| `POST` | `/api/documents/upload` | Multipart `title`, `case_id?`, `file` (PDF ≤10 MB) → `201`, queued. Errors: `413` too big, `415` not a PDF, `422` no extractable text / encrypted |
+| `POST` | `/api/documents/upload` | Multipart `title`, `case_id?`, `file` (PDF ≤10 MB) → `201`, queued; the response's `extraction` field lists pages that were not read (scanned / blank). Errors: `413` too big, `415` not a PDF, `422` no page with extractable text / encrypted |
 | `GET` | `/api/documents` | Your documents, newest first |
 | `GET` | `/api/documents/{id}` | One of your documents (`404` if it isn't yours) |
 | `DELETE` | `/api/documents/{id}` | Delete document and its chunks → `204` |
@@ -439,7 +451,7 @@ CaseCompass/
 - Let documents stuck in `pending` (queue was down at upload) be re-queued; move blocking DB calls out of `async` routes.
 
 **Features**
-- OCR for scanned PDFs; DOCX support; streaming answers; Redis caching of repeated questions; shared public-law corpus alongside private documents; team workspaces.
+- OCR for scanned pages (today they are detected and reported, not read); store page numbers on chunks so citations can say "page 34"; DOCX support; streaming answers; Redis caching of repeated questions; shared public-law corpus alongside private documents; team workspaces.
 
 ## 16. License
 

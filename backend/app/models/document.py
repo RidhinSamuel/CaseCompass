@@ -35,6 +35,12 @@ class Document(Base, TimestampMixin):
     doc_metadata: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
 
     owner = relationship("User", back_populates="documents")
+
     chunks = relationship(
         "DocumentChunk", back_populates="document", cascade="all, delete-orphan"
     )
+
+    @property
+    def extraction(self) -> dict | None:
+        """Per-page PDF extraction report, if this document came from a PDF."""
+        return (self.doc_metadata or {}).get("extraction")
