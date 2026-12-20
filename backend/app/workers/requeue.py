@@ -111,7 +111,7 @@ async def sweep_once(
                     return
                 _handle_doc(doc)
                 db.commit()
-        except (ValueError, TypeError) as exc:  # e.g. JSONB decode error: permanent
+        except (ValueError, TypeError, RecursionError) as exc:  # e.g. JSONB decode error: permanent
             log.error("Requeue sweep: document %s is unreadable (%s); marking it failed",
                       doc_id, type(exc).__name__)
             mark_failed_raw(session_factory, doc_id, "stored document data could not be read")

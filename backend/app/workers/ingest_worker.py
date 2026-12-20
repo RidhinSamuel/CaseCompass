@@ -292,7 +292,7 @@ def process_document(
             claim = _claim(db, document_id)
     except _DB_DOWN as exc:
         raise TransientError(_reason(exc)) from exc
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, RecursionError) as exc:
         # The row cannot be decoded (for example a corrupt JSONB value): retrying cannot
         # help, so fail this one document without reading it again (N1).
         log.error("Document %s cannot be read (%s); marking it failed", document_id, type(exc).__name__)

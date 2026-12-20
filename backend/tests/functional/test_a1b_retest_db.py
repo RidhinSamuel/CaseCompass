@@ -3,7 +3,6 @@ Postgres. New defects found here are `xfail(strict=True)` with their T-A1b id
 (docs/REQUIREMENTS.md), so the test turns red once the defect is fixed.
 """
 import asyncio
-import contextlib
 import os
 import time
 import uuid
@@ -161,8 +160,6 @@ def test_fallback_keeps_a_valid_extraction_report(client, users, session_factory
 DEEP = "[" * 10000 + "]" * 10000  # Postgres 16 stores it; Python's json.loads raises RecursionError
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A1b-07: deeply nested JSONB raises RecursionError, which is not caught")
 def test_deeply_nested_metadata_does_not_break_the_list(client, users, session_factory):
     uid = users()
     _insert(session_factory, uid, "ready")
@@ -171,16 +168,13 @@ def test_deeply_nested_metadata_does_not_break_the_list(client, users, session_f
     assert client.delete(f"/api/documents/{bad}", headers=_auth(uid)).status_code == 204
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A1b-07: a deeply nested pending row is never failed by the worker or sweeper")
 def test_deeply_nested_pending_row_is_failed_not_left_pending(users, session_factory):
     from app.workers import ingest_worker as w
     from app.workers.requeue import sweep_once
 
     uid = users()
     doc = _insert(session_factory, uid, "pending", meta=f'{{"x": {DEEP}}}', age="1 day")
-    with contextlib.suppress(RecursionError):  # today it escapes; the consumer dead-letters it
-        w.process_document(doc)
+    w.process_document(doc)
 
     async def publish(_msg):
         return None
@@ -191,7 +185,6 @@ def test_deeply_nested_pending_row_is_failed_not_left_pending(users, session_fac
     assert status == "failed"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="T-A1b-08: retry of an undecodable failed row returns 500")
 def test_retry_of_an_undecodable_failed_row_is_not_a_500(client, users, session_factory):
     uid = users()
     doc = _insert(session_factory, uid, "failed", meta=f'{{"n": {HUGE}, "ingest": {{"code": "unreadable"}}}}')

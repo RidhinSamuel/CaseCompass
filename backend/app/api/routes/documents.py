@@ -6,7 +6,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from sqlalchemy import Text, case, cast, delete, func, select
+from sqlalchemy import Text, case, cast, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -187,7 +187,7 @@ def _safe_read_rows(db: Session, *where: Any) -> list[DocumentRead]:
     for row in db.execute(stmt):
         try:
             report = valid_extraction(json.loads(row.extraction)) if row.extraction else None
-        except ValueError:
+        except (ValueError, RecursionError):
             report = None
         reason = public_failure_reason(row.status, {"ingest": {"code": row.code}})
         out.append(
@@ -217,7 +217,7 @@ def list_documents(
             .scalars()
             .all()
         )
-    except (ValueError, TypeError):  # a stored JSONB value the driver cannot decode
+    except (ValueError, TypeError, RecursionError):  # a stored JSONB value the driver cannot decode
         log.exception("Document list: a stored value could not be decoded; using the safe read")
         db.rollback()
         return _safe_read_rows(db, Document.user_id == current_user.id)
@@ -231,7 +231,7 @@ def get_document(
 ) -> Any:
     try:
         return _get_owned(db, current_user, document_id)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         log.exception("Document %s: a stored value could not be decoded; using the safe read",
                       document_id)
         db.rollback()
@@ -252,7 +252,7 @@ def delete_document(
         doc = _get_owned(db, current_user, document_id)
         db.delete(doc)
         db.commit()
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         # The row cannot be loaded; delete it by id without decoding it.
         db.rollback()
         result = db.execute(
@@ -269,8 +269,18 @@ async def retry_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Document:
-    """Re-queue a failed document using its stored text (no re-upload needed)."""
-    doc = _get_owned(db, current_user, document_id)
+    """Re-queue a failed document using its stored text (no re-upload needed).
+
+    A row whose stored metadata cannot be decoded (the sweeper/worker mark these
+    `corrupt`) is repaired with plain SQL: only that user's own failed row is touched,
+    its metadata is reset to `{}` (the raw text and chunks are unaffected) and it is
+    queued again (T-A1b-08).
+    """
+    try:
+        doc = _get_owned(db, current_user, document_id)
+    except (ValueError, TypeError, RecursionError):
+        db.rollback()
+        return await _retry_undecodable(db, current_user, document_id)
     if doc.status != "failed":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -281,3 +291,25 @@ async def retry_document(
     db.refresh(doc)
     await _queue(doc.id)
     return doc
+
+
+async def _retry_undecodable(db: Session, user: User, document_id: uuid.UUID) -> Any:
+    current = db.execute(
+        select(Document.status).where(Document.id == document_id, Document.user_id == user.id)
+    ).scalar_one_or_none()
+    if current is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    if current != "failed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Only failed documents can be retried (status is '{current}')",
+        )
+    db.execute(
+        update(Document)
+        .where(Document.id == document_id, Document.user_id == user.id)
+        .values(status="pending", doc_metadata={})
+    )
+    db.commit()
+    await _queue(document_id)
+    rows = _safe_read_rows(db, Document.id == document_id, Document.user_id == user.id)
+    return rows[0]
