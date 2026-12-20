@@ -32,3 +32,9 @@ def test_every_env_example_variable_is_a_setting():
     aliases = {f.alias for f in Settings.model_fields.values() if f.alias}
     unknown = _listed_vars() - aliases - EXTRA_ALLOWED
     assert not unknown, f"not read by config.py: {sorted(unknown)}"
+
+
+def test_every_setting_is_documented_in_env_example():
+    aliases = {f.alias for f in Settings.model_fields.values() if f.alias}
+    missing = aliases - _listed_vars()
+    assert not missing, f"missing from .env.example: {sorted(missing)}"

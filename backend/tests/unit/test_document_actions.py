@@ -9,6 +9,8 @@ from app.api.deps import get_current_user
 from app.api.routes import documents as documents_route
 from app.db.session import get_db
 
+pytestmark = pytest.mark.unit
+
 OWNER = uuid.uuid4()
 
 

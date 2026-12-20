@@ -20,7 +20,7 @@ Eval DB: `case_compass_eval` (start Postgres with `service postgresql start`, pa
 1. Tuning agent died on a usage limit (reset 17:00 UTC). It should tune ONLY on the dev split; any architecture proposal goes to the user first. If settings change: re-run test split once, update README s11/s13, `.env.example`, PDF, graphify.
 2. User must spot-check ~20% (about 30) of the 150 questions (`backend/eval/dataset/questions/*.jsonl`).
 3. Merge `main-9v676o` -> `main`: awaiting approval.
-4. Leftovers: Redis still configured but unused (CI, REDIS_URL, root requirements.txt); stale torch/transformers line in root requirements.txt; offered features: OCR for scanned PDFs, page numbers on chunks, Postgres job queue.
+4. Leftovers: Redis still configured but unused (CI, REDIS_URL) until the Redis tickets land; the stale root requirements.txt was deleted (dependencies live in backend/pyproject.toml); offered features: OCR for scanned PDFs, page numbers on chunks, Postgres job queue.
 5. Pre-existing test non-idempotence: functional `test_register_login_me` fails with 409 if user `alice` is left in the DB.
 
 ## Environment notes

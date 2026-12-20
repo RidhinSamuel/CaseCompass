@@ -751,9 +751,9 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Cleanup. **Role:** Developer.
 - **Source:** `docs/SESSION_HANDOFF.md` open item 4.
-- **Status:** Done-Untested
+- **Status:** Done-Tested
 - **Evidence:** `/requirements.txt` lists `torch>=2.1.0`, `transformers`, `sentence-transformers`, `psycopg2-binary`, `langchain>=0.1.0` - none match `backend/pyproject.toml` (which uses `fastembed`, `psycopg[binary]`, no torch). It is not used by the Dockerfile or CI.
-- **Result:** Removed `torch`, `transformers`, `sentence-transformers` from root `requirements.txt`; `redis` kept for the Redis tickets. The file still differs from `backend/pyproject.toml` (`psycopg2-binary`, `langchain`); it is unused by Docker and CI.
+- **Result:** Root `requirements.txt` deleted after the tester found it still diverged from `backend/pyproject.toml` and nothing used it (dependencies live in `pyproject.toml` / `uv.lock`). Handoff note updated; no stale mention remains in README or CI.
 - **Acceptance criteria:** file deleted (or generated from `uv export` with a header saying so); README project structure and any docs no longer mention it; grep for `requirements.txt` finds no stale claim.
 - **Test plan:** none beyond grep; CI still green.
 - **Dependencies:** none.

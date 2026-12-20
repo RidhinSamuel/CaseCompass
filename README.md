@@ -275,11 +275,11 @@ Protected routes redirect to `/login`. If any request returns `401` (expired tok
 | Tier | What it checks | Count | Result (local run, Dec 2026) |
 |---|---|---|---|
 | Smoke | App boots, `/health`, `/ready` (up and DB-down cases), OpenAPI served | 4 | ✅ all pass |
-| Unit | Chunker; config validation (incl. production safety rules and URL normalisation); JWT + bcrypt; password redaction in logged URLs; embeddings backend selection (with a fake embedder); PDF extraction and per-page report (text / scanned / blank / mixed pages, random bytes); upload route; delete/retry ownership rules (incl. "other user's document is 404"); rate limiter; LLM error handling and retries; search-route limits; **RRF fusion, re-rank ordering and re-ranker failure fallback** | 58 | ✅ all pass |
+| Unit | Chunker; config validation (incl. production safety rules and URL normalisation); JWT + bcrypt; password redaction in logged URLs; embeddings backend selection (with a fake embedder); PDF extraction and per-page report (text / scanned / blank / mixed pages, random bytes); upload route; delete/retry ownership rules (incl. "other user's document is 404"); rate limiter; LLM error handling and retries; search-route limits; **RRF fusion, re-rank ordering and re-ranker failure fallback** | 72 | ✅ all pass |
 | Functional | Against a real Postgres + pgvector after Alembic migrations: register → login → `/me`; **BM25 ranking matches an independent Python BM25 over the same lexemes, and another user's chunks change neither results nor statistics; long questions match on any term; keyword-only hits survive fusion; `case_id` scoping** | 5 | ✅ all pass |
 | Frontend | App renders; auth slice reducers; page-range formatting for the extraction report | 5 | ✅ pass |
 
-Backend unit-test line coverage: **78 %** (`pytest -m unit --cov=app`). The lowest-covered parts are the ingestion worker and the RabbitMQ client, which need live services.
+Backend unit-test line coverage: **81 %** (`pytest -m unit --cov=app`). The lowest-covered parts are the ingestion worker and the RabbitMQ client, which need live services.
 
 **CI pipeline** (`.github/workflows/ci.yml`): `ruff` lint → smoke → unit with coverage; then functional tests against a `pgvector/pgvector:pg16` service container with migrations applied; in parallel the frontend type-checks (`tsc --noEmit`), runs Vitest, and does a production build.
 
