@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, documents, health, search
+from app.api.routes import auth, cases, documents, health, search, system
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.queue.rabbitmq import rabbitmq
@@ -71,6 +71,8 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(documents.router)
     app.include_router(search.router)
+    app.include_router(cases.router)
+    app.include_router(system.router)
     return app
 
 

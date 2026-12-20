@@ -2,14 +2,22 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { logout } from '../features/authSlice';
+import { saveTheme, toggleTheme } from '../features/themeSlice';
 import { apiSlice, useLogoutUserMutation } from '../api/apiSlice';
-import { Compass, FileText, Search, LayoutDashboard, LogOut, User, Settings, Menu, X } from 'lucide-react';
+import { Compass, FileText, Search, LayoutDashboard, LogOut, User, Settings, Menu, X, Sun, Moon } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, user } = useAppSelector((state) => state.auth);
+
+  const themeMode = useAppSelector((state) => state.theme.mode);
+  const nextTheme = themeMode === 'dark' ? 'light' : 'dark';
+  const handleTheme = () => {
+    dispatch(toggleTheme());
+    saveTheme(nextTheme);
+  };
 
   const [logoutUser] = useLogoutUserMutation();
 
@@ -31,12 +39,12 @@ export const Navbar: React.FC = () => {
   return (
     <nav className="glass-panel navbar">
       <div className="navbar-inner">
-        <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', textDecoration: 'none', color: '#fff' }}>
+        <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', textDecoration: 'none', color: 'var(--text-strong)' }}>
           <div style={{ background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)', padding: '0.5rem', borderRadius: '10px', display: 'flex' }}>
             <Compass size={24} color="#fff" />
           </div>
           <span style={{ fontFamily: 'var(--font-heading)', fontSize: '1.4rem', fontWeight: 700, letterSpacing: '-0.02em' }}>
-            Case<span style={{ color: '#60a5fa' }}>Compass</span>
+            Case<span style={{ color: 'var(--link)' }}>Compass</span>
           </span>
         </Link>
 
@@ -75,6 +83,9 @@ export const Navbar: React.FC = () => {
                 <User size={16} color="#60a5fa" />
                 <span>{user?.full_name || user?.email || 'User'}</span>
               </div>
+              <button type="button" onClick={handleTheme} className="btn-secondary" style={{ padding: '0.5rem 0.75rem' }} aria-label={`Switch to ${nextTheme} theme`} title={`Switch to ${nextTheme} theme`}>
+                {themeMode === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+              </button>
               <button onClick={handleLogout} className="btn-secondary" style={{ padding: '0.5rem 0.75rem', fontSize: '0.85rem' }} title="Logout">
                 <LogOut size={16} />
               </button>

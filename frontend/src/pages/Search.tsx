@@ -95,7 +95,7 @@ export const Search: React.FC = () => {
 
       {/* Error state */}
       {error && (
-        <div role="alert" className="glass-panel" style={{ padding: '1.5rem', borderColor: 'rgba(239, 68, 68, 0.4)', color: '#fca5a5', marginBottom: '2rem' }}>
+        <div role="alert" className="glass-panel" style={{ padding: '1.5rem', borderColor: 'rgba(239, 68, 68, 0.4)', color: 'var(--danger-text)', marginBottom: '2rem' }}>
           {errorDetail(error, 'Failed to connect to backend RAG pipeline')}
         </div>
       )}
@@ -111,7 +111,7 @@ export const Search: React.FC = () => {
               </div>
               <h2 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Synthesized RAG Answer</h2>
             </div>
-            <p style={{ lineHeight: 1.7, fontSize: '1.05rem', color: '#e2e8f0', whiteSpace: 'pre-line' }}>
+            <p style={{ lineHeight: 1.7, fontSize: '1.05rem', color: 'var(--text-main)', whiteSpace: 'pre-line' }}>
               {searchResult.answer}
             </p>
           </div>
@@ -125,9 +125,9 @@ export const Search: React.FC = () => {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               {searchResult.hits.map((hit, idx) => (
-                <div key={hit.chunk_id} className="glass-panel" style={{ padding: '1.25rem', background: 'rgba(15, 23, 42, 0.5)', borderRadius: '8px' }}>
+                <div key={hit.chunk_id} className="glass-panel" style={{ padding: '1.25rem', background: 'var(--surface-inset)', borderRadius: '8px' }}>
                   <div className="hit-header">
-                    <span style={{ fontWeight: 600, color: '#60a5fa' }}>
+                    <span style={{ fontWeight: 600, color: 'var(--link)' }}>
                       [{idx + 1}] {hit.document_title}
                     </span>
                     <span
@@ -137,7 +137,7 @@ export const Search: React.FC = () => {
                       Relevance: {(hit.score * 100).toFixed(1)}%
                     </span>
                   </div>
-                  <p style={{ fontSize: '0.92rem', color: '#cbd5e1', lineHeight: 1.5, background: 'rgba(0, 0, 0, 0.2)', padding: '0.75rem', borderRadius: '6px' }}>
+                  <p style={{ fontSize: '0.92rem', color: 'var(--text-main)', lineHeight: 1.5, background: 'var(--surface-inset)', padding: '0.75rem', borderRadius: '6px' }}>
                     "{hit.content}"
                   </p>
                 </div>

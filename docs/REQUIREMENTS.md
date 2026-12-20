@@ -660,8 +660,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR (plan item b). **Role:** Developer, Tester.
 - **Source:** README section 9; plan step 3.
-- **Status:** Partial
-- **Evidence:** `Dashboard.tsx` shows totals (documents, chunks, queue count) and the five latest documents. Gaps: card text is hard-coded marketing ("100% Enforced", "384-dim HuggingFace vectors", "RabbitMQ workers processing") rather than data; counts are computed client-side from the full document list; no test; depends on manual refresh (CC-071).
+- **Status:** Done-Tested (developer on branch `ticket/B2-cases-and-pages`; independent tester pending)
+- **Evidence:** `Dashboard.tsx` shows counts by status (total, ready, in progress, failed with a link to Documents for retry) from the document list, case cards from `GET /api/cases` linking to `/cases/<encoded id>`, and the five newest documents; the hard-coded marketing text is gone (a test asserts it); loading, empty and error-with-Retry states; polls every 3 s while a document is pending or processing. All four criteria met. Failed documents are retried on the Documents page (linked), not inline. `tests/Dashboard.test.tsx` (5 tests); screenshots in `docs/test-evidence/B2/`.
 - **Acceptance criteria:**
   1. Counts by status (`ready`, `pending`/`processing`, `failed`) from data, with failed documents linked to retry.
   2. Case list (distinct `case_id` with document counts) linking to Case detail (CC-074).
@@ -674,8 +674,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR (plan item b). **Role:** Developer, Tester.
 - **Source:** plan step 3 ("Case detail").
-- **Status:** Not built
-- **Evidence:** no route or page for a case. `case_id` is a free-text string column on `documents` and `document_chunks`; there is no `cases` table or endpoint.
+- **Status:** Done-Tested (developer on branch `ticket/B2-cases-and-pages`; independent tester pending)
+- **Evidence:** `backend/app/api/routes/cases.py`: `GET /api/cases` (document count, chunk count, counts per status, last activity) and `GET /api/cases/{case_id}` (documents), both filtered by the caller's `user_id`; no `cases` table (Q4 answered: derived). Unit tests (`tests/unit/test_cases_route.py`) and functional tests on real Postgres (`tests/functional/test_cases_db.py`): a second user with the same `case_id` sees and counts only their own documents, another user's case gives `404`, ids with `/ ? % # space` round-trip. Frontend `/cases/:caseId` (`CaseDetail.tsx`): documents with status, upload of a PDF into the case, search sending `case_id`, not-found and retryable-error states, id encoded with `encodeURIComponent`. All four criteria met. Text upload into a case is not offered on this page (PDF only; pasted text stays on Documents).
 - **Acceptance criteria:** (assuming Q4: cases derived from `case_id`)
   1. `GET /api/cases` returns the caller's distinct `case_id` with document count and chunk count; `GET /api/cases/{case_id}` returns its documents; another user's `case_id` returns `404` (isolation test).
   2. Route `/cases/:caseId` shows the case's documents with status and a search box pre-filtered to that case.
@@ -688,8 +688,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR (plan item b). **Role:** Developer, Tester.
 - **Source:** plan step 3 ("Settings/theme toggle", "responsive minimal dark/light theme").
-- **Status:** Partial
-- **Evidence:** `Settings.tsx` shows profile and static text. The embedding and LLM model names are hard-coded strings (`gemini-3.8-flash` etc.), so they can drift from the real config. `index.css` defines one dark palette in `:root`, with no light theme and no toggle.
+- **Status:** Done-Tested (developer on branch `ticket/B2-cases-and-pages`; independent tester pending)
+- **Evidence:** `themeSlice` (reducer tests, guarded `localStorage` key `casecompass.theme`, default from `prefers-color-scheme`), `ThemeToggle` on Settings and a navbar button, `data-theme` on `<html>`, colours in `index.css` and the pages moved to CSS variables (only decorative icon colours and the logo gradient remain literal). `tests/theme-contrast.test.ts` computes WCAG contrast of text, link, button and badge pairs in both themes from the CSS (4.5:1; it caught a light-theme green at 4.49 and the old primary button at 3.7, both fixed); no axe run on rendered pages. Model names now come from `GET /api/system/info` (`routes/system.py`, login needed, no secrets). Screenshots in `docs/test-evidence/B2/`.
 - **Acceptance criteria:**
   1. Toggle between light and dark, stored in `localStorage` (guarded like the token) and defaulting to `prefers-color-scheme`; all colours come from CSS variables (no hard-coded hex in pages that break contrast in light mode).
   2. Both themes meet WCAG AA contrast for body text and buttons (checked with a script or axe).
@@ -703,7 +703,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Type:** NFR. **Role:** Developer, Tester.
 - **Source:** plan step 3 ("responsive").
 - **Status:** Done-Tested (developer + merged; independent tester pending)
-- **Evidence:** `index.css` has `@media` rules at 900 px and 640 px; navbar collapses to a menu button (`tests/Navbar.test.tsx`); Documents grid and search row stack. Playwright check: `scrollWidth == innerWidth` on Login, Register, Documents, Search at 360, 390, 768 and 1280 px; screenshots in `docs/test-evidence/A7/`. The pages use cards, not tables, so there are no tables to scroll. Dashboard and Settings not checked (B2 owns them).
+- **Evidence:** `index.css` has `@media` rules at 900 px and 640 px; navbar collapses to a menu button (`tests/Navbar.test.tsx`); Documents grid and search row stack. Playwright check: `scrollWidth == innerWidth` on Login, Register, Documents, Search at 360, 390, 768 and 1280 px; screenshots in `docs/test-evidence/A7/`. The pages use cards, not tables, so there are no tables to scroll. B2 check at 390 px: Dashboard, Case detail and Settings have `scrollWidth == innerWidth` (`docs/test-evidence/B2/`).
 - **Acceptance criteria:** no horizontal scroll at 360 px width on every page; nav collapses to a menu; tables scroll inside their container.
 - **Test plan:** Playwright (or visual) check at 360, 768, 1280 px.
 - **Dependencies:** none.
@@ -1050,7 +1050,7 @@ Recommended order if the owner approves any: P1, then P3, then P4 (all measurabl
 6. **Production deployment:** `.env.example` mentions `docker-compose.prod.yml`, Caddy, `DOMAIN` and `WORKER_REPLICAS`, none of which exist; the README describes Neon plus a container host. Do you want a production compose file with Caddy built and tested, or should those references be removed? (CC-082, CC-103)
 7. **Which tuning knobs are in bounds?** I plan to tune only existing settings (RRF constant, candidate counts, BM25 k1 and b). Are chunk size and overlap (800/120) also allowed? They are parameters, but changing them re-chunks and re-embeds the corpus. Embedding or re-ranker model changes are in the proposals table, not in scope. (CC-114)
 8. **If tuning plus the single test run misses 0.85 / 0.90, what then?** I will record the result honestly and stop; proposals P1, P3, P4 would be the next approval request. Is that right, or do you want the target treated as a hard gate for release? (CC-115)
-9. **Gemini model name.** The default `gemini-3.8-flash` (config, `.env.example`, Settings page) could not be checked without a key. When the key arrives I will check it against the provider's model list and correct the default if it is wrong. Okay to change the default then? (CC-043)
+9. **Gemini model name.** The default `gemini-3.8-flash` (config and `.env.example`; the Settings page now reads it from the API) could not be checked without a key. When the key arrives I will check it against the provider's model list and correct the default if it is wrong. Okay to change the default then? (CC-043)
 10. **Auth behaviour choices:** (a) is it acceptable that register reveals whether an email exists (`409`), or should it return a generic response? (b) Do you want to move the token from `localStorage` to an `httpOnly` cookie (needs CSRF handling) or accept the XSS trade-off and document it? (c) Approve replacing `python-jose` with PyJWT because of the open advisory? (CC-004, CC-005)
 11. **Quotas:** what limits do you want per user on documents, total stored characters and PDF pages? I suggested 500 pages and 2,000,000 characters per document; document-count and total-size caps need your numbers. (CC-014)
 12. **Human review of the evaluation questions** (about 30 of 150). Until then every number carries the README's caveat, and a question changed after the final test run would invalidate it. Can you do this before Batch D? (CC-112)
