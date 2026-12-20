@@ -43,7 +43,7 @@ A lawyer, judicial officer or law student:
 1. **uploads** judgments, case files or notes (PDF or pasted text), optionally tagged with a case ID;
 2. the system **reads, splits and embeds** each document in the background;
 3. the user **asks a question** in plain English ("What compensation did the court award for the delay?");
-4. Case Compass **finds the most relevant passages in that user's own documents** using hybrid search (meaning + keywords), and an LLM (Google Gemini) **writes an answer using only those passages**, returned together with the source passages and their scores.
+4. Case Compass **finds the most relevant passages in that user's own documents** using hybrid search (meaning + BM25 keywords, fused and re-ranked), and an LLM (Google Gemini) **writes an answer using only those passages**, returned together with the source passages and their scores.
 
 Every user's documents are **private by construction**: each stored passage carries its owner's id, and every search is filtered by it in SQL, so one user's question can never retrieve another user's text, however similar it is.
 
@@ -62,7 +62,8 @@ Legal work is document-heavy. A single matter can involve dozens of long judgmen
 | Problem | Design choice |
 |---|---|
 | Find relevant passages by meaning | Split documents into ~800-character overlapping chunks, embed each with `all-MiniLM-L6-v2` (384-dim), store vectors in **PostgreSQL + pgvector** |
-| Don't miss exact legal terms, names, section numbers | **Hybrid search**: combine vector cosine similarity with Postgres full-text rank (`ts_rank_cd`), weighted by `HYBRID_ALPHA` |
+| Don't miss exact legal terms, names, section numbers | **Hybrid search**: dense vector search + **BM25** keyword search (computed in SQL), merged with **Reciprocal Rank Fusion**, then a **cross-encoder re-ranker** picks the final 5 |
+| Know whether retrieval actually works | **RAGAS evaluation** on 150 labelled questions over 13 judgments; old vs new pipeline compared on a held-out test split ([§11](#11-how-i-measured-whether-it-works)) |
 | Avoid made-up answers | LLM prompt restricts it to the retrieved passages and tells it to say *"I could not find that in your documents"* otherwise; the passages are returned to the UI as citations |
 | Keep users' data separate | `user_id` copied onto every chunk; **every** retrieval query has `WHERE user_id = :current_user` |
 | Uploads must stay fast | API saves the document and publishes a job to **RabbitMQ**; separate **worker** processes do the slow chunk + embed work and can be scaled horizontally |
@@ -73,7 +74,7 @@ Legal work is document-heavy. A single matter can involve dozens of long judgmen
 
 Captured from a real, fully local run: FastAPI + ingest worker + PostgreSQL/pgvector + RabbitMQ + the Vite dev server, with MiniLM embeddings and an open-source **Qwen2.5-3B-Instruct** model served locally (see [Run fully offline](#run-fully-offline-with-an-open-source-llm)). The document is the included fictional judgment [`samples/Meera_Raghavan_v_Coastline_Builders.pdf`](samples/Meera_Raghavan_v_Coastline_Builders.pdf).
 
-**Asking a question:** the answer, followed by the exact passages it was built from and their hybrid scores.
+**Asking a question:** the answer, followed by the exact passages it was built from and their relevance scores.
 
 ![Search answer](docs/screenshots/05-search-answer.jpg)
 
@@ -141,24 +142,49 @@ flowchart LR
 - Both produce the same vectors, so you can switch without re-indexing. The model is loaded once per process and cached; the Docker image bakes it in so containers never download it at startup.
 
 ### 6.4 Hybrid retrieval — `backend/app/services/hybrid_search.py`
-One SQL statement with two CTEs:
+Four stages. The first two run in **one SQL statement**:
 
-1. **`vec`** — top `TOP_K_VECTOR` (10) chunks by cosine distance (`embedding <=> query`), converted to a similarity `1 - distance`.
-2. **`kw`** — top 10 chunks by Postgres full-text rank: `ts_rank_cd(to_tsvector('english', content), plainto_tsquery('english', question))`.
-3. Final score = `α · vector_score + (1 − α) · keyword_score` with `α = HYBRID_ALPHA` (default 0.6), sorted, `LIMIT top_k`.
+```
+question ─┬─► dense: pgvector cosine, top 50 ──┐
+          └─► BM25 (SQL), top 50 ─────────────┴─► RRF fusion (union, ≤100) ─► top 30 ─► cross-encoder re-rank ─► top 5
+```
 
-**The keyword score is not BM25.** It is PostgreSQL's built-in `ts_rank_cd` (*cover-density* ranking), which scores a chunk by how many query terms it contains and how close together they appear. Differences from BM25:
+1. **Dense branch:** the top `RETRIEVAL_CANDIDATES` (50) chunks by cosine distance (`embedding <=> query`), using the HNSW index. The `user_id` filter is applied after the index scan, so the query raises `hnsw.ef_search` (`HNSW_EF_SEARCH`, 200) for its transaction. Otherwise a user could get back fewer than 50 rows when many users share the table.
+2. **BM25 branch:** real **Okapi BM25**, computed in SQL over PostgreSQL `english` lexemes (stemmed, stop words removed).
+   - Each chunk stores its `to_tsvector` in a generated column `content_tsv` (GIN-indexed) and its lexeme count in `content_len` (migration `0003`).
+   - A chunk is a candidate if it contains **any** query lexeme (OR).
+   - Scoring:
+     - `idf(t) = ln(1 + (N − df + 0.5) / (df + 0.5))`
+     - `score = Σ idf(t) · tf·(k1+1) / (tf + k1·(1 − b + b·len/avglen))`
+     - `k1 = BM25_K1` (1.2), `b = BM25_B` (0.75).
+   - The corpus statistics (N, average length, document frequency) are computed **at query time, over that user's own chunks** (and the case, if one is selected). So other users' documents can't affect anyone's scores, and nothing needs updating when documents are added or deleted.
+3. **Reciprocal Rank Fusion** (`services/fusion.py`): `score = Σ 1 / (RRF_K + rank)` over the two lists, with `RRF_K` = 60.
+   - It uses ranks only, so the branches' incompatible score scales never meet.
+   - A chunk found by only one branch is **kept**. The old version dropped keyword-only hits.
+   - A chunk ranked well by both rises to the top.
+4. **Cross-encoder re-rank** (`services/reranker.py`):
+   - **What it does:** the top `RERANK_CANDIDATES` (30) fused chunks are scored by `Xenova/ms-marco-MiniLM-L-6-v2` (fastembed, ONNX, ~22M parameters), which reads the question and the chunk together. The best `top_k` (5) are returned.
+   - **Settings:** it can be turned off with `RERANK_ENABLED=false`. If it fails to load or run, the fused order is used.
+   - **Measured cost:**
+     - about +170 MB of memory per API process with `RERANK_BATCH_SIZE=8` (about +390 MB with batch 64);
+     - p50 ≈ 0.67 s added per search for 30 chunks on 4 CPU cores.
 
-| | `ts_rank_cd` (what Case Compass uses) | BM25 |
-|---|---|---|
-| Term rarity across all documents (IDF) | Not used; a common word counts as much as a rare one | Used; rare terms weigh more |
-| Document length | Ignored by default (optional normalisation flag) | Normalised |
-| Term proximity | Rewarded (terms close together score higher) | Not considered |
-| Where it runs | Built into Postgres, uses the GIN index | Needs an extension (e.g. ParadeDB `pg_search`) or a search engine |
+Each hit's `score` is in [0, 1]. It is the sigmoid of the cross-encoder logit, or the normalised RRF score if re-ranking did not run. Hits also carry `vector_rank`, `bm25_rank` and `rerank_score` for debugging.
 
-We chose it because it needs nothing beyond Postgres. Replacing it with real BM25 (or fusing ranks with Reciprocal Rank Fusion) is listed under improvements.
+**Why BM25 in SQL rather than an extension:**
+- ParadeDB `pg_search` keeps one set of statistics for the whole index (all users).
+- Its availability on Neon for new projects was uncertain.
+- Computing BM25 in plain SQL works on any Postgres with pgvector, Neon included.
+- The cost is O(chunks in scope) per query, fine up to tens of thousands of chunks per user. Past that, keep the term statistics in their own tables.
 
-Both CTEs filter `WHERE c.user_id = :user_id` (and `case_id` if given). That filter is the isolation guarantee. An HNSW vector index (`vector_cosine_ops`), a GIN full-text index on `to_tsvector('english', content)` and a `(user_id, case_id)` index support the query.
+**History:** the first version combined `0.6 × cosine + 0.4 × ts_rank_cd`. `ts_rank_cd` is Postgres's cover-density ranking: it has no IDF or length normalisation, so it is *not* BM25. That version had three flaws:
+- it ANDed all query terms;
+- it dropped keyword-only hits;
+- it mixed incompatible score scales.
+
+The RAGAS evaluation in [§11](#11-how-i-measured-whether-it-works) compares it with the new pipeline.
+
+Both branches filter `WHERE c.user_id = :user_id` (and `case_id` if given). That filter is the isolation guarantee.
 
 ### 6.5 Answer generation — `backend/app/services/rag.py`
 - Retrieved passages are numbered `[1] … [k]` and inserted into a system prompt that says: *use ONLY the retrieved documents; if the answer isn't there, say "I could not find that in your documents."*
@@ -166,7 +192,7 @@ Both CTEs filter `WHERE c.user_id = :user_id` (and `case_id` if given). That fil
 - LLM: Google **Gemini** via its OpenAI-compatible endpoint (`openai` Python SDK with a custom `base_url`), so swapping to another OpenAI-compatible provider is a config change.
 - **Resilience:** every call has a timeout (`LLM_TIMEOUT_SECONDS`, 30 s) and is retried up to `LLM_MAX_RETRIES` (2) times on rate limits (429), server errors (5xx), timeouts and connection errors, with exponential backoff that honours the provider's `Retry-After` header. If it still fails, the API returns a clear `503` (or `502` for a bad key or model name) with a `Retry-After` header instead of a generic `500`.
 - **Rate limits:** each user may run `SEARCH_RATE_LIMIT_PER_MINUTE` (6) searches a minute and `SEARCH_RATE_LIMIT_PER_DAY` (200) a day (`429` beyond that), and each API process makes at most `LLM_REQUESTS_PER_MINUTE` (10) LLM calls a minute so a burst of users cannot exhaust the Gemini quota. The counters are in memory, so each API process enforces them separately.
-- The response includes every hit (`document_title`, `content`, `score`, `case_id`, `chunk_index`) so the UI can show citations.
+- The response includes every hit (`document_title`, `content`, `score`, `case_id`, `chunk_index`, plus `vector_rank`, `bm25_rank`, `rerank_score`) so the UI can show citations.
 
 ## 7. Data model
 
@@ -178,9 +204,9 @@ users ──< documents ──< document_chunks
 |---|---|
 | `users` | `id` (UUID), `email` (unique), `full_name`, `hashed_password` (bcrypt), `is_active` |
 | `documents` | `id`, `user_id` → users (cascade), `case_id`, `title`, `source_filename`, `mime_type`, `raw_text`, `status` (`pending → processing → ready / failed`), `chunk_count`, `doc_metadata` (JSONB, e.g. `page_count`) |
-| `document_chunks` | `id`, `document_id` → documents (cascade), **`user_id`** and `case_id` (denormalised for filtering), `chunk_index`, `content`, `embedding vector(384)`, `chunk_metadata` (JSONB) |
+| `document_chunks` | `id`, `document_id` → documents (cascade), **`user_id`** and `case_id` (denormalised for filtering), `chunk_index`, `content`, `embedding vector(384)`, `content_tsv` (generated `tsvector`), `content_len` (generated lexeme count, for BM25), `chunk_metadata` (JSONB) |
 
-All tables have `created_at` / `updated_at`. Schema is managed with **Alembic** (`backend/alembic/versions/`): `0001_initial` creates the tables, enables the `vector` extension and adds the indexes; `0002_hnsw_vector_index` replaces the original IVFFlat vector index with HNSW, which stays accurate as data grows.
+All tables have `created_at` / `updated_at`. Schema is managed with **Alembic** (`backend/alembic/versions/`): `0001_initial` creates the tables, enables the `vector` extension and adds the indexes; `0002_hnsw_vector_index` replaces the original IVFFlat vector index with HNSW, which stays accurate as data grows; `0003_bm25_columns` adds the generated `content_tsv` / `content_len` columns, a GIN index on `content_tsv` and a `(user_id, case_id) INCLUDE (content_len)` index for BM25.
 
 Deleting a document deletes its chunks (`ON DELETE CASCADE`). `raw_text` is kept so a failed ingestion can be retried without re-uploading.
 
@@ -249,11 +275,11 @@ Protected routes redirect to `/login`. If any request returns `401` (expired tok
 | Tier | What it checks | Count | Result (local run, Dec 2026) |
 |---|---|---|---|
 | Smoke | App boots, `/health`, `/ready` (up and DB-down cases), OpenAPI served | 4 | ✅ all pass |
-| Unit | Chunker, config validation (incl. production safety rules), JWT + bcrypt, password redaction in logged URLs, embeddings backend selection (with a fake embedder), PDF extraction (valid / blank / random bytes), upload route (valid, wrong extension, non-PDF content, too large, blank PDF), delete/retry ownership rules (incl. "other user's document is 404") | 24 | ✅ all pass |
-| Functional | Register → login → `/me` against a real Postgres + pgvector after running Alembic migrations | 1 | ✅ pass |
-| Frontend | App renders; auth slice reducers | 2 | ✅ pass |
+| Unit | Chunker; config validation (incl. production safety rules and URL normalisation); JWT + bcrypt; password redaction in logged URLs; embeddings backend selection (with a fake embedder); PDF extraction and per-page report (text / scanned / blank / mixed pages, random bytes); upload route; delete/retry ownership rules (incl. "other user's document is 404"); rate limiter; LLM error handling and retries; search-route limits; **RRF fusion, re-rank ordering and re-ranker failure fallback** | 58 | ✅ all pass |
+| Functional | Against a real Postgres + pgvector after Alembic migrations: register → login → `/me`; **BM25 ranking matches an independent Python BM25 over the same lexemes, and another user's chunks change neither results nor statistics; long questions match on any term; keyword-only hits survive fusion; `case_id` scoping** | 5 | ✅ all pass |
+| Frontend | App renders; auth slice reducers; page-range formatting for the extraction report | 5 | ✅ pass |
 
-Backend unit-test line coverage: **71 %** (`pytest -m unit --cov=app`). The lowest-covered parts are the ingestion worker and the RabbitMQ client, which need live services.
+Backend unit-test line coverage: **78 %** (`pytest -m unit --cov=app`). The lowest-covered parts are the ingestion worker and the RabbitMQ client, which need live services.
 
 **CI pipeline** (`.github/workflows/ci.yml`): `ruff` lint → smoke → unit with coverage; then functional tests against a `pgvector/pgvector:pg16` service container with migrations applied; in parallel the frontend type-checks (`tsc --noEmit`), runs Vitest, and does a production build.
 
@@ -268,7 +294,37 @@ Recorded result of a real local run (December 2026, Qwen2.5-3B-Instruct, top-k 5
 | Ranking | The ISSUES and HELD passages, which hold the question and the answer, were both retrieved, ranked 1st and 3rd |
 | Same question from a second account | ✅ "I could not find that in your documents", 0 passages retrieved |
 
-**What isn't measured yet:** there is no labelled retrieval benchmark, so I can't yet quote recall@k / MRR or answer-faithfulness numbers. Building one is the first item in the improvements below.
+### Retrieval quality: RAGAS evaluation, before vs after
+
+Harness and dataset: [`backend/eval/`](backend/eval/README.md).
+
+- **Corpus:** 13 judgments, 376 chunks. 12 are public-domain Georgia Court of Appeals opinions from the Caselaw Access Project, mostly construction and lease disputes chosen to look alike. The 13th is the fictional sample.
+- **Questions:** 150, each with a reference answer and evidence quotes copied verbatim from the judgment. 50 exact-term, 50 paraphrased, 37 needing two distant passages, 13 unanswerable.
+- **Split:** 50 for tuning, **100 held out** for the numbers below. The 91 answerable test questions are scored.
+- **Metrics:** RAGAS `IDBasedContextPrecision` / `IDBasedContextRecall` on the top 5 chunks, plus hit@5, MRR@10 and nDCG@10. None of them uses an LLM, so the numbers are repeatable.
+
+Recorded run, December 2026. Δ is against V0, with a 95% paired-bootstrap interval:
+
+| Variant | Context precision | Context recall | Hit@5 | MRR@10 | nDCG@10 |
+|---|---|---|---|---|---|
+| **V0** original (cosine + `ts_rank_cd`) | 0.154 | 0.588 | 0.670 | 0.474 | 0.507 |
+| V1 dense only | 0.152 | 0.582 | 0.659 | 0.473 | 0.507 |
+| V2 BM25 only | 0.180 | 0.709 | 0.758 | 0.550 | 0.588 |
+| V3 RRF(dense, BM25) | 0.180 | 0.692 | 0.758 | 0.519 | 0.567 |
+| **V4 RRF + re-rank (shipped)** | **0.198** (+0.044 [+0.024, +0.066]) | **0.742** (+0.154 [+0.077, +0.236]) | **0.791** (+0.121 [+0.044, +0.198]) | **0.610** (+0.136 [+0.065, +0.207]) | **0.635** (+0.128 [+0.066, +0.193]) |
+| V5 dense + re-rank | 0.193 | 0.725 | 0.780 | 0.598 | 0.619 |
+
+**What it shows**
+- **Every metric improved, and the intervals exclude zero.** Precision rose 29% and recall 26%.
+- **Precision has a ceiling:** most questions have only 1–2 relevant chunks, so the best possible precision@5 is about **0.27**. V4 reaches 75% of that ceiling; V0 reached 58%.
+- **The old keyword part added almost nothing.** V0 ≈ V1 (dense only), because ANDing every query term made `ts_rank_cd` match long questions rarely.
+- **BM25 alone beats dense alone on this corpus,** since legal questions name parties, statutes and amounts.
+- **The re-ranker gives the biggest single gain.**
+
+**Caveats**
+- The questions were written by Claude subagents and only partly checked by a person.
+- The corpus is small, 376 chunks.
+- Answer-level metrics (faithfulness, answer relevancy) need an LLM judge and were **not** run.
 
 ## 12. Getting started
 
@@ -387,14 +443,20 @@ All settings are environment variables (or `backend/.env`), defined in `backend/
 | `GEMINI_API_KEY` | — | **Required** for answers |
 | `GEMINI_MODEL` | `gemini-3.8-flash` | |
 | `GEMINI_BASE_URL` | Google's OpenAI-compatible endpoint | Point at any OpenAI-compatible API, including a local model (see [Run fully offline](#run-fully-offline-with-an-open-source-llm)) |
-| `TOP_K_VECTOR` | `10` | Candidates per retrieval branch |
+| `RETRIEVAL_CANDIDATES` | `50` | Candidates from each branch (dense, BM25) before fusion |
 | `TOP_K_FINAL` | `5` | |
 | `LLM_TIMEOUT_SECONDS` | `30` | Per attempt |
 | `LLM_MAX_RETRIES` | `2` | Retries on 429 / 5xx / timeouts, with backoff |
 | `LLM_REQUESTS_PER_MINUTE` | `10` | Cap on LLM calls per API process (`0` = off) |
 | `SEARCH_RATE_LIMIT_PER_MINUTE` | `6` | Per user (`0` = off) |
 | `SEARCH_RATE_LIMIT_PER_DAY` | `200` | Per user (`0` = off) |
-| `HYBRID_ALPHA` | `0.6` | Weight of vector score vs keyword score (0–1) |
+| `RRF_K` | `60` | Reciprocal Rank Fusion constant |
+| `BM25_K1`, `BM25_B` | `1.2`, `0.75` | BM25 term-frequency saturation and length normalisation |
+| `HNSW_EF_SEARCH` | `200` | pgvector HNSW search breadth for the dense branch |
+| `RERANK_ENABLED` | `true` | Cross-encoder re-ranking on/off |
+| `RERANK_MODEL` | `Xenova/ms-marco-MiniLM-L-6-v2` | Any fastembed `TextCrossEncoder` model; baked into the Docker image |
+| `RERANK_CANDIDATES` | `30` | Fused chunks sent to the re-ranker |
+| `RERANK_BATCH_SIZE` | `8` | Pairs per ONNX call (lower = less peak memory) |
 | `JWT_SECRET_KEY` | placeholder | **Set a random ≥32-char value in production** |
 | `JWT_ALGORITHM`, `JWT_EXPIRE_MINUTES` | `HS256`, `1440` | |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | JSON list or comma-separated |
@@ -414,13 +476,14 @@ CaseCompass/
 │   │   ├── db/                    # base.py (declarative base, timestamps), session.py (engine, get_db)
 │   │   ├── models/                # user.py, document.py, chunk.py
 │   │   ├── schemas/               # Pydantic request/response models
-│   │   ├── services/              # pdf_extract, chunker, embeddings, hybrid_search, rag
+│   │   ├── services/              # pdf_extract, chunker, embeddings, hybrid_search, fusion, reranker, rag
 │   │   ├── queue/rabbitmq.py      # aio-pika publish/consume client
 │   │   └── workers/ingest_worker.py
-│   ├── alembic/                   # migrations (0001_initial)
+│   ├── alembic/                   # migrations 0001_initial, 0002 HNSW, 0003 BM25 columns
+│   ├── eval/                      # RAGAS retrieval evaluation: dataset (13 judgments, 150 questions), harness, results
 │   ├── tests/{smoke,unit,functional}/
 │   ├── pyproject.toml, uv.lock
-│   └── Dockerfile                 # multi-stage, model baked in, non-root
+│   └── Dockerfile                 # multi-stage, embedding + re-ranker models baked in, non-root
 ├── frontend/
 │   ├── src/
 │   │   ├── api/apiSlice.ts        # RTK Query endpoints
@@ -444,17 +507,14 @@ CaseCompass/
 
 ## 15. Known limitations and what I'd improve
 
-**Measure retrieval quality properly (first priority)**
-- Build a labelled set of ~50–100 questions over a few public judgments, each with the chunk(s) that contain the answer.
-- Report recall@5 and MRR for vector-only, keyword-only and hybrid, and tune `HYBRID_ALPHA`, chunk size and overlap against it.
-- Add an answer-faithfulness check (does every claim appear in a cited chunk?) and run the whole suite in CI.
+**Evaluation**
+- Have a person review all 150 evaluation questions (today only spot-checked), and grow the corpus beyond 376 chunks.
+- Add answer-level metrics (faithfulness, answer relevancy) with an LLM judge from a different model family than the generator, and run the retrieval evaluation in CI.
 
-**Retrieval quality**
-- Normalise the keyword score before mixing (vector similarity is 0–1, `ts_rank_cd` is unbounded), or switch to Reciprocal Rank Fusion; evaluate true BM25 (e.g. ParadeDB `pg_search`) against `ts_rank_cd`.
-- Let keyword-only matches through (today a chunk must also be in the vector top-10).
-- Add a cross-encoder re-ranker on the top ~20.
+**Retrieval quality** (each would be measured with the harness before adopting)
 - Chunk judgments and statutes by their structure (numbered paragraphs, sections) and store paragraph/page numbers for precise citations.
-- Try a legal-domain or larger embedding model.
+- Try a legal-domain or larger embedding model, and a larger or legal-tuned re-ranker.
+- Keep BM25 term statistics in their own tables once a user has tens of thousands of chunks (today they are computed per query).
 
 **Performance and robustness**
 - Move rate-limit counters to a shared store so limits hold across many API replicas.

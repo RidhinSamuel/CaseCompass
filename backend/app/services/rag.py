@@ -129,7 +129,9 @@ def answer_question(
 
     Steps:
     1. Embed the query.
-    2. Hybrid-search the user's own chunks (user-scoped by SQL filter).
+    2. Retrieve from the user's own chunks (user-scoped by SQL filter):
+       dense vector + BM25 candidates, fused with RRF, re-ranked by a
+       cross-encoder (see services/hybrid_search.py).
     3. Build a prompt with the retrieved context.
     4. Generate an answer with Gemini.
 
@@ -171,6 +173,9 @@ def answer_question(
             score=c.score,
             case_id=c.case_id,
             chunk_index=c.chunk_index,
+            vector_rank=c.vector_rank,
+            bm25_rank=c.bm25_rank,
+            rerank_score=c.rerank_score,
         )
         for c in chunks
     ]

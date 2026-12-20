@@ -87,3 +87,8 @@ graphify-out/.graphify_*
 !graphify-out/.graphify_labels.json
 !graphify-out/.graphify_labels.json.sig
 graphify-out/transcripts/
+
+# Retrieval-tuning scratch results (dev split)
+backend/eval/results/tune_*.json
+
+.coverage

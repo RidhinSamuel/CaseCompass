@@ -44,6 +44,11 @@ dev = [
     "ruff>=0.5",
     "mypy>=1.10",
 ]
+# Retrieval evaluation harness (backend/eval). Not installed in the API image.
+eval = [
+    "ragas==0.4.4",
+    "rapidfuzz>=3.0",
+]
 
 [build-system]
 requires = ["hatchling"]

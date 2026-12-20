@@ -80,12 +80,26 @@ class Settings(BaseSettings):
     embedding_dim: int = Field(default=384, alias="EMBEDDING_DIM")
 
     # --- Retrieval tuning ---
-    top_k_vector: int = Field(default=10, alias="TOP_K_VECTOR")
+    # Each branch (dense vector search, BM25 keyword search) returns this many
+    # candidates; their union is fused with Reciprocal Rank Fusion.
+    retrieval_candidates: int = Field(default=50, ge=1, le=500, alias="RETRIEVAL_CANDIDATES")
     top_k_final: int = Field(default=5, alias="TOP_K_FINAL")
-    hybrid_alpha: float = Field(
-        default=0.6, alias="HYBRID_ALPHA", ge=0, le=1,
-        description="Weight for vector score vs keyword (ts_rank_cd) score in hybrid ranking (0..1)",
+    rrf_k: int = Field(
+        default=60, ge=1, alias="RRF_K",
+        description="RRF constant: fused score = sum over branches of 1 / (RRF_K + rank)",
     )
+    bm25_k1: float = Field(default=1.2, ge=0, alias="BM25_K1")
+    bm25_b: float = Field(default=0.75, ge=0, le=1, alias="BM25_B")
+    # pgvector HNSW search breadth. The user_id filter is applied after the
+    # index scan, so this must comfortably exceed RETRIEVAL_CANDIDATES.
+    hnsw_ef_search: int = Field(default=200, ge=1, le=1000, alias="HNSW_EF_SEARCH")
+    # Cross-encoder re-ranking of the top RERANK_CANDIDATES fused chunks.
+    rerank_enabled: bool = Field(default=True, alias="RERANK_ENABLED")
+    rerank_model: str = Field(default="Xenova/ms-marco-MiniLM-L-6-v2", alias="RERANK_MODEL")
+    rerank_candidates: int = Field(default=30, ge=1, le=200, alias="RERANK_CANDIDATES")
+    # Pairs scored per ONNX call. Small batches keep peak memory low (measured:
+    # batch 8 adds ~170 MB RSS, batch 64 ~390 MB) at about the same speed.
+    rerank_batch_size: int = Field(default=8, ge=1, le=128, alias="RERANK_BATCH_SIZE")
 
     # --- Per-user search limits (0 = no limit) ---
     search_rate_limit_per_minute: int = Field(

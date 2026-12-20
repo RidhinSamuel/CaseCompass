@@ -47,9 +47,16 @@ class SearchHit(BaseModel):
     document_id: uuid.UUID
     document_title: str
     content: str
+    # Relevance in [0, 1]: sigmoid of the cross-encoder logit when re-ranking
+    # ran, otherwise the normalised RRF score.
     score: float
     case_id: str | None
     chunk_index: int
+    # Where the chunk ranked in each retrieval branch (1-based; None = not found
+    # there) and the raw cross-encoder logit (None if re-ranking did not run).
+    vector_rank: int | None = None
+    bm25_rank: int | None = None
+    rerank_score: float | None = None
 
 
 class SearchResponse(BaseModel):

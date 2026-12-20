@@ -1,0 +1,201 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Case Compass — Project Overview</title>
+<style>
+@page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+* { box-sizing: border-box; }
+body { font-family: "Inter","Segoe UI",Helvetica,Arial,sans-serif; color:#1b2230; font-size:10.3pt; line-height:1.5; margin:0; }
+h1 { font-size:30pt; margin:0 0 6px; color:#0f172a; letter-spacing:-0.5px; }
+h2 { font-size:15pt; color:#1e3a8a; border-bottom:2px solid #dbe4ff; padding-bottom:4px; margin:22px 0 10px; break-after:avoid; }
+h3 { font-size:11.5pt; margin:14px 0 6px; color:#0f172a; break-after:avoid; }
+p { margin:0 0 8px; }
+ul { margin:0 0 8px 0; padding-left:18px; } li { margin:2px 0; }
+code { font-family:"JetBrains Mono",Consolas,monospace; font-size:8.8pt; background:#f1f4fa; padding:1px 4px; border-radius:3px; }
+table { width:100%; border-collapse:collapse; margin:6px 0 10px; font-size:9.3pt; break-inside:avoid; }
+th { background:#eef2ff; text-align:left; color:#1e3a8a; }
+th,td { border:1px solid #d8deea; padding:5px 7px; vertical-align:top; }
+.cover { height:260mm; display:flex; flex-direction:column; justify-content:center; }
+.tag { display:inline-block; background:#e0e7ff; color:#3730a3; font-weight:600; font-size:9pt; padding:3px 10px; border-radius:20px; margin-bottom:14px; letter-spacing:.5px; }
+.sub { font-size:14pt; color:#475569; margin:6px 0 26px; max-width:150mm; }
+.meta td { border:none; padding:3px 0; font-size:10.5pt; } .meta td:first-child { color:#64748b; width:36mm; }
+.box { background:#f7f9fd; border:1px solid #dfe6f3; border-left:4px solid #4f6bed; border-radius:6px; padding:9px 12px; margin:8px 0 12px; break-inside:avoid; }
+.warn { border-left-color:#d97706; background:#fffaf0; }
+.page { break-before:page; }
+figure { margin:8px 0 14px; break-inside:avoid; text-align:center; }
+figure img { width:86%; border:1px solid #cbd5e1; border-radius:6px; }
+figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
+.arch { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px; margin:10px 0; font-size:9pt; }
+.n { border:1.5px solid #4f6bed; border-radius:8px; padding:8px; text-align:center; background:#f5f7ff; }
+.n b { display:block; color:#1e3a8a; font-size:10pt; }
+.arrow { text-align:center; color:#64748b; font-size:8.6pt; align-self:center; }
+.flow { display:flex; align-items:stretch; gap:4px; margin:8px 0 12px; font-size:8.6pt; break-inside:avoid; }
+.flow div { flex:1; background:#f1f5ff; border:1px solid #c7d2fe; border-radius:6px; padding:6px; text-align:center; }
+.flow span { align-self:center; color:#4f6bed; font-weight:700; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.ok { color:#15803d; font-weight:600; }
+.small { font-size:8.8pt; color:#64748b; }
+</style></head><body>
+
+<section class="cover">
+  <div class="tag">AI / ML PROJECT · RETRIEVAL-AUGMENTED GENERATION</div>
+  <h1>Case Compass</h1>
+  <div class="sub">A private, user-scoped legal research assistant: upload judgments and case files, ask questions in plain English, and get answers grounded in and cited from your own documents.</div>
+  <table class="meta">
+    <tr><td>Author</td><td>Ridhin Samuel (solo project)</td></tr>
+    <tr><td>Source code</td><td><b>https://github.com/RidhinSamuel/CaseCompass</b></td></tr>
+    <tr><td>Stack</td><td>Python · FastAPI · PostgreSQL + pgvector · RabbitMQ · fastembed (MiniLM-L6-v2, MiniLM cross-encoder) · BM25 in SQL · RAGAS · LangChain text splitter · Google Gemini · React + Redux Toolkit · Docker · GitHub Actions</td></tr>
+    <tr><td>Video</td><td>Narrated 2:49 walkthrough: <b>docs/CaseCompass_Walkthrough.mp4</b> in the repository</td></tr>
+    <tr><td>Date</td><td>December 2026</td></tr>
+  </table>
+  <h3 style="margin-top:28px">Contents</h3>
+  <ol style="padding-left:18px">
+    <li>The problem</li><li>My approach</li><li>Architecture</li><li>The AI/ML pipeline</li>
+    <li>Product walkthrough (screenshots)</li><li>How I measured whether it worked</li>
+    <li>What I'd improve</li><li>What I built</li>
+  </ol>
+</section>
+
+<section class="page">
+<h2>1. The problem</h2>
+<p>Legal work is document-heavy. One matter can involve dozens of long judgments, pleadings and contracts, and the answer to a practical question — <i>"Was the force majeure defence accepted?"</i>, <i>"What interest was awarded for the delay?"</i> — is usually a single paragraph buried in one of them.</p>
+<ul>
+  <li><b>Keyword search</b> misses paraphrases ("compensation" vs. "interest for the delay").</li>
+  <li><b>A general-purpose chatbot</b> answers from its training data, can invent case law, and cannot see a lawyer's private files.</li>
+  <li><b>Pasting documents into a chatbot</b> does not scale beyond a few files and sends confidential material, in full, to a third party on every question.</li>
+</ul>
+<div class="box"><b>Goal.</b> Search <i>your own</i> documents by meaning <i>and</i> by exact legal terms, answer only from what was found, show where each answer came from, keep every user's data strictly isolated, and stay responsive when many large files are uploaded at once.</div>
+
+<h2>2. My approach</h2>
+<p>I built Case Compass as a <b>Retrieval-Augmented Generation (RAG)</b> system: instead of asking an LLM to "know" the law, the system first <i>retrieves</i> the most relevant passages from the user's documents and then asks the LLM to answer <i>using only those passages</i>.</p>
+<table>
+<tr><th style="width:38%">Requirement</th><th>Design decision</th></tr>
+<tr><td>Find passages by meaning</td><td>Split documents into ~800-character overlapping chunks; embed each with <code>all-MiniLM-L6-v2</code> (384-d); store vectors in PostgreSQL with <b>pgvector</b>.</td></tr>
+<tr><td>Don't miss names, section numbers, exact terms</td><td><b>Hybrid search</b>: dense vector search + <b>Okapi BM25</b> computed in SQL, merged with <b>Reciprocal Rank Fusion</b>, then a <b>cross-encoder re-ranker</b> picks the final 5.</td></tr>
+<tr><td>No made-up answers</td><td>The prompt restricts the LLM to the retrieved passages and makes it reply "I could not find that in your documents" otherwise. If nothing is retrieved the LLM is not called at all. Passages are returned to the UI as citations.</td></tr>
+<tr><td>Strict privacy between users</td><td>The owner's <code>user_id</code> is copied onto every chunk; every retrieval query filters <code>WHERE user_id = :current_user</code> in SQL.</td></tr>
+<tr><td>Fast uploads under load</td><td>The API stores the document and publishes a job to <b>RabbitMQ</b>; separate <b>worker</b> processes do the heavy chunk + embed work and scale horizontally.</td></tr>
+<tr><td>No paid embedding API</td><td>Embeddings run locally with <b>fastembed</b> (ONNX Runtime, CPU or GPU). The model is baked into the Docker image.</td></tr>
+<tr><td>Real-world inputs</td><td>PDF upload with PyMuPDF: magic-byte check, 10 MB cap, a per-page report that flags scanned pages instead of silently dropping them, clear errors for fully scanned or encrypted PDFs.</td></tr>
+</table>
+<p>Why these choices: Postgres + pgvector keeps documents, users and vectors in one transactional database (no separate vector DB to keep in sync, and the isolation filter is a plain SQL <code>WHERE</code>). MiniLM is small enough to embed on a CPU in milliseconds per chunk. Gemini is called through its OpenAI-compatible API, so switching LLM provider is a configuration change.</p>
+</section>
+
+<section>
+<h2>3. Architecture</h2>
+<div class="arch">
+  <div class="n"><b>React + Redux Toolkit</b>Vite · TypeScript · RTK Query</div>
+  <div class="arrow">── /api + JWT ──▶</div>
+  <div class="n"><b>FastAPI</b>stateless API · auth · upload · search</div>
+  <div class="n"><b>RabbitMQ</b>durable ingest queue</div>
+  <div class="arrow">◀── publish {document_id}<br>── consume ──▶</div>
+  <div class="n"><b>Ingest workers × N</b>chunk · embed · store</div>
+  <div class="n"><b>PostgreSQL 16 + pgvector</b>users · documents · chunks + 384-d vectors</div>
+  <div class="arrow">◀── dense + BM25 → RRF → re-rank<br>WHERE user_id = me</div>
+  <div class="n"><b>Google Gemini</b>answer from retrieved passages only</div>
+</div>
+<h3>Upload / ingestion path</h3>
+<div class="flow"><div>PDF or text uploaded</div><span>→</span><div>Validate + extract text (PyMuPDF)</div><span>→</span><div>Save document, status <code>pending</code></div><span>→</span><div>Publish job; API returns 201</div><span>→</span><div>Worker: chunk + embed</div><span>→</span><div>Chunks saved in one transaction; <code>ready</code></div></div>
+<h3>Question path</h3>
+<div class="flow"><div>Question</div><span>→</span><div>Embed question</div><span>→</span><div>Dense + BM25 over <i>this user's</i> chunks → RRF → cross-encoder re-rank</div><span>→</span><div>Top-k passages into prompt</div><span>→</span><div>Gemini answers</div><span>→</span><div>Answer + cited passages + scores</div></div>
+<p><b>Why a queue?</b> Embedding is CPU-heavy. Doing it inside the request would make uploads slow and let a burst of uploads starve the API. With RabbitMQ the API stays fast, jobs survive restarts (durable queue, persistent messages), each worker takes at most 4 jobs at a time, and throughput grows by adding worker containers. Failures mark the document <code>failed</code>; the user can retry it from the UI without re-uploading because the extracted text is stored.</p>
+
+<h2>4. The AI/ML pipeline</h2>
+<table>
+<tr><th style="width:20%">Stage</th><th>What happens</th></tr>
+<tr><td><b>Extraction</b></td><td>PyMuPDF reads pages in reading order; NUL bytes stripped; rejects non-PDFs and encrypted files. Each page is classified as text, scanned (image-covered with little text) or blank, and the report ("text read from 30 of 60 pages; pages 31–60 look scanned") is stored and shown in the UI. A file with no readable page is rejected.</td></tr>
+<tr><td><b>Chunking</b></td><td>LangChain <code>RecursiveCharacterTextSplitter</code>, 800 characters, 120 overlap, splitting on paragraph → line → sentence → word boundaries. The 1-page sample judgment becomes 5 chunks.</td></tr>
+<tr><td><b>Embedding</b></td><td><code>sentence-transformers/all-MiniLM-L6-v2</code> → 384-d vectors, via fastembed (ONNX) in batches of 32. Alternative backend: Hugging Face Inference API; both give identical vectors so stored data stays compatible.</td></tr>
+<tr><td><b>Retrieval</b></td><td>One SQL query, two branches, both filtered by <code>user_id</code> (and optional <code>case_id</code>): the top 50 by pgvector cosine distance (HNSW index) and the top 50 by <b>Okapi BM25</b>. BM25 is computed in SQL over Postgres <code>english</code> lexemes stored in a generated, GIN-indexed <code>tsvector</code> column; any query term can match; N, average length and document frequencies are computed per user at query time, so other users never affect the scores. <b>Reciprocal Rank Fusion</b> (k = 60) merges the two lists by rank, keeping chunks found by only one branch.</td></tr>
+<tr><td><b>Re-ranking</b></td><td>The top 30 fused chunks are scored by the cross-encoder <code>ms-marco-MiniLM-L-6-v2</code> (fastembed, ONNX), which reads question and chunk together; the best 5 go to the LLM. Measured cost: about +170 MB memory per API process and ~0.7 s per search on 4 CPU cores. It can be switched off; if it fails, the fused order is used.</td></tr>
+<tr><td><b>Generation</b></td><td>Passages numbered [1]…[k] in a system prompt that limits the model to them; Gemini via the OpenAI SDK, with a 30 s timeout, retries with backoff on 429/5xx/timeouts (honouring Retry-After), per-user search limits and a per-process cap on LLM calls; failures return a clear 503 instead of a crash. Response = answer + every passage with document title, chunk index, score and its rank in each branch.</td></tr>
+</table>
+</section>
+
+<section class="page">
+<h2>5. Product walkthrough</h2>
+<p class="small">Captured from a real, fully local run: FastAPI, ingest worker, PostgreSQL + pgvector, RabbitMQ and the Vite dev server, with MiniLM embeddings and the open-source <b>Qwen2.5-3B-Instruct</b> model served by llama.cpp through the same OpenAI-compatible interface used for Gemini. No code changes, only configuration.</p>
+<figure><img src="file:///home/user/CaseCompass/docs/screenshots/03-documents.jpg"><figcaption><b>Documents.</b> The sample judgment uploaded as a PDF with a case ID. It was queued, picked up by a worker, split into 5 chunks, embedded, and marked <code>READY</code> within seconds. Failed documents get a Retry button; any document can be deleted.</figcaption></figure>
+<figure><img src="file:///home/user/CaseCompass/docs/screenshots/04-dashboard.jpg"><figcaption><b>Dashboard.</b> Document count, embedded chunks, the ingestion queue, and recent uploads with their status.</figcaption></figure>
+</section>
+<section class="page">
+<figure><img src="file:///home/user/CaseCompass/docs/screenshots/05-search-answer.jpg"><figcaption><b>AI Search.</b> Question: <i>"Did the COVID-19 pandemic excuse the whole delay in handing over possession?"</i> The answer, generated locally, is correct: only the 6-month lockdown period was excused. Below it are the retrieved passages with their scores. The judgment's ISSUES and HELD paragraphs were ranked 1st and 3rd. (Screenshot taken with the earlier retrieval version.)</figcaption></figure>
+<figure><img src="file:///home/user/CaseCompass/docs/screenshots/07-isolation.jpg"><figcaption><b>Privacy check.</b> A second account asks the same question. Retrieval is filtered by <code>user_id</code> in SQL, so 0 passages come back and the assistant says "I could not find that in your documents".</figcaption></figure>
+</section>
+
+<section class="page">
+<h2>6. How I measured whether it worked</h2>
+<h3>Automated tests — run in GitHub Actions on every push and pull request</h3>
+<table>
+<tr><th style="width:14%">Tier</th><th>What it checks</th><th style="width:8%">Tests</th><th style="width:11%">Result</th></tr>
+<tr><td>Smoke</td><td>App boots; <code>/health</code>; <code>/ready</code> returns 200 with the DB up and 503 with it down; OpenAPI schema served.</td><td>4</td><td class="ok">pass</td></tr>
+<tr><td>Unit</td><td>Chunker; configuration validation; bcrypt + JWT; password redaction in logs; embedding backend selection; PDF extraction and per-page report (text, scanned, blank and mixed pages); upload route; delete/retry ownership rules; rate limiter; LLM error handling and retries; search-route limits; RRF fusion, re-rank ordering and re-ranker failure fallback.</td><td>58</td><td class="ok">pass</td></tr>
+<tr><td>Functional</td><td>Against real PostgreSQL + pgvector after the Alembic migrations: register → login → <code>/me</code>; SQL BM25 ranking equals an independent Python BM25; another user's chunks change neither results nor statistics; long questions match on any term; keyword-only hits survive fusion; case scoping.</td><td>5</td><td class="ok">pass</td></tr>
+<tr><td>Frontend</td><td>App renders; auth state reducers; page-range formatting for the extraction report.</td><td>5</td><td class="ok">pass</td></tr>
+</table>
+<p>Backend unit-test line coverage: <b>78%</b>. The least-covered modules are the ingestion worker and the RabbitMQ client, which need live services. CI also runs <code>ruff</code> linting, a TypeScript type-check and a production frontend build. <span class="small">(Results from a full local run in December 2026.)</span></p>
+
+<h3>End-to-end checks with a known document</h3>
+<p>I wrote a fictional judgment, <i>Meera Raghavan v. Coastline Builders</i> (a flat-delivery delay case with a force majeure defence, a compensation rate and a disputed parking charge), so I know exactly which paragraph answers each question. Checks:</p>
+<ul>
+  <li>Upload → status moves to <code>ready</code> with the expected number of chunks.</li>
+  <li>Questions whose answers sit in specific paragraphs (force majeure, compensation, parking charge) → the answer matches the judgment and the cited passages are the right ones.</li>
+  <li>A question the document does not answer → "I could not find that in your documents" instead of an invented answer.</li>
+  <li>A second user account → never sees or retrieves the first user's document.</li>
+</ul>
+<h3>Recorded result of a real local run (Qwen2.5-3B-Instruct, top-k 5)</h3>
+<table><tr><th>Check</th><th>Result</th></tr>
+<tr><td>Upload sample PDF → ingestion</td><td class="ok">ready in a few seconds, 5 chunks</td></tr>
+<tr><td>"Did the COVID-19 pandemic excuse the whole delay…?"</td><td><span class="ok">Correct</span>: only the 6-month lockdown extension was allowed; answer cites the HELD paragraph</td></tr>
+<tr><td>Same question from a second account</td><td><span class="ok">Isolated</span>: 0 passages retrieved, "I could not find that in your documents"</td></tr>
+<tr><td>Latency on a 4-core CPU, no GPU</td><td>Ingestion a few seconds; answer about 15–30 s</td></tr></table>
+<h3>Retrieval quality — RAGAS evaluation, before vs after</h3>
+<p>Benchmark: 13 judgments (12 public-domain Georgia Court of Appeals opinions from the Caselaw Access Project, mostly look-alike construction and lease disputes, plus the fictional sample), 376 chunks, 150 questions with verbatim evidence quotes (exact-term, paraphrased, multi-passage, unanswerable). 50 questions for tuning, <b>100 held out</b>; the 91 answerable held-out questions are scored on the top 5 chunks with RAGAS ID-based context precision/recall, plus hit@5 and MRR@10. No LLM is involved, so runs are repeatable.</p>
+<table><tr><th>Variant</th><th>Precision</th><th>Recall</th><th>Hit@5</th><th>MRR@10</th></tr>
+<tr><td>Original: cosine + <code>ts_rank_cd</code> weighted sum</td><td>0.154</td><td>0.588</td><td>0.670</td><td>0.474</td></tr>
+<tr><td>Dense only</td><td>0.152</td><td>0.582</td><td>0.659</td><td>0.473</td></tr>
+<tr><td>BM25 only</td><td>0.180</td><td>0.709</td><td>0.758</td><td>0.550</td></tr>
+<tr><td>RRF(dense, BM25)</td><td>0.180</td><td>0.692</td><td>0.758</td><td>0.519</td></tr>
+<tr><td><b>RRF + cross-encoder re-rank (shipped)</b></td><td class="ok">0.198</td><td class="ok">0.742</td><td class="ok">0.791</td><td class="ok">0.610</td></tr></table>
+<p class="small">All gains of the shipped version over the original have 95% bootstrap intervals above zero. Precision@5 cannot exceed ~0.27 because most questions have one or two relevant chunks; the shipped version reaches 75% of that ceiling (original: 58%). Caveats: machine-written questions, partly checked by hand; a small corpus; answer-level metrics (faithfulness) need an LLM judge and were not run.</p>
+
+<h2>7. What I'd improve</h2>
+<h3>1 · Evaluation</h3>
+<ul>
+  <li>Have every benchmark question reviewed by a person and grow the corpus.</li>
+  <li>Add answer-level metrics (faithfulness, answer relevancy) with an LLM judge from a different model family than the generator, and run the evaluation in CI.</li>
+</ul>
+<h3>2 · Better retrieval (each measured with the benchmark before adopting)</h3>
+<ul>
+  <li>Chunk by legal structure (numbered paragraphs, sections) and store page/paragraph numbers for precise citations.</li>
+  <li>Evaluate legal-domain embedding models and larger or legal-tuned re-rankers.</li>
+  <li>Keep BM25 term statistics in their own tables once a user has tens of thousands of chunks.</li>
+</ul>
+<h3>3 · Performance and robustness</h3>
+<ul>
+  <li>Share rate-limit counters across API replicas (today they are per process).</li>
+  <li>Make the worker idempotent so a redelivered job cannot duplicate chunks.</li>
+  <li>Re-queue documents left <code>pending</code> during a broker outage.</li>
+  <li>Move blocking database calls out of async routes.</li>
+</ul>
+<h3>4 · Features</h3>
+<ul>
+  <li>OCR for the scanned pages that are now detected and reported, and DOCX support.</li>
+  <li>Streaming answers.</li>
+  <li>Redis caching of repeated questions.</li>
+  <li>A shared, cached corpus of public statutes alongside private documents.</li>
+  <li>Team workspaces.</li>
+</ul>
+
+<h2>8. What I built</h2>
+<p>This is a solo project; I designed and built every part:</p>
+<ul>
+  <li>the RAG pipeline (extraction, chunking, local embeddings, dense + BM25 retrieval with RRF and cross-encoder re-ranking, grounded prompting);</li>
+  <li>the RAGAS retrieval benchmark and evaluation harness;</li>
+  <li>the FastAPI backend with JWT auth and per-user isolation;</li>
+  <li>the RabbitMQ producer/worker architecture;</li>
+  <li>the PostgreSQL/pgvector schema and migrations;</li>
+  <li>the React + Redux frontend;</li>
+  <li>the Docker images and Compose stack;</li>
+  <li>the three-tier test suite and the GitHub Actions CI pipeline.</li>
+</ul>
+<p>Full source, setup instructions and API reference: <b>https://github.com/RidhinSamuel/CaseCompass</b></p>
+</section>
+</body></html>

@@ -35,6 +35,9 @@ export interface SearchHit {
   document_title: string;
   content: string;
   score: number;
+  vector_rank?: number | null;
+  bm25_rank?: number | null;
+  rerank_score?: number | null;
   case_id?: string | null;
   chunk_index: number;
 }

@@ -127,8 +127,11 @@ export const Search: React.FC = () => {
                     <span style={{ fontWeight: 600, color: '#60a5fa' }}>
                       [{idx + 1}] {hit.document_title}
                     </span>
-                    <span className="badge badge-blue">
-                      Score: {(hit.score * 100).toFixed(1)}%
+                    <span
+                      className="badge badge-blue"
+                      title={`Vector rank: ${hit.vector_rank ?? '-'} · BM25 rank: ${hit.bm25_rank ?? '-'}`}
+                    >
+                      Relevance: {(hit.score * 100).toFixed(1)}%
                     </span>
                   </div>
                   <p style={{ fontSize: '0.92rem', color: '#cbd5e1', lineHeight: 1.5, background: 'rgba(0, 0, 0, 0.2)', padding: '0.75rem', borderRadius: '6px' }}>

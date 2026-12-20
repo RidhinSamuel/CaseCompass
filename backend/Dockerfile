@@ -17,6 +17,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Bake the embedding model into the image so containers never download it at startup.
 ARG EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 RUN /app/.venv/bin/python -c "from fastembed import TextEmbedding; TextEmbedding('${EMBEDDING_MODEL}', cache_dir='/app/models')"
+# Same for the cross-encoder re-ranker (must match RERANK_MODEL).
+ARG RERANK_MODEL=Xenova/ms-marco-MiniLM-L-6-v2
+RUN /app/.venv/bin/python -c "from fastembed.rerank.cross_encoder import TextCrossEncoder; TextCrossEncoder('${RERANK_MODEL}', cache_dir='/app/models')"
 
 COPY app ./app
 COPY alembic ./alembic
