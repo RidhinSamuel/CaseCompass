@@ -249,11 +249,16 @@ jobs:
 
       - name: Worker is healthy
         run: |
-          for i in $(seq 1 30); do
-            [ "$(docker inspect -f '{{.State.Health.Status}}' case_compass_worker)" = healthy ] && exit 0
+          for i in $(seq 1 40); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' case_compass_worker)
+            [ "$status" = healthy ] && exit 0
+            echo "[$i/40] worker health=$status state=$(docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} restarts={{.RestartCount}}' case_compass_worker)"
             sleep 3
           done
-          docker inspect -f '{{json .State.Health}}' case_compass_worker
+          echo "--- worker health"; docker inspect -f '{{json .State.Health}}' case_compass_worker
+          echo "--- compose ps"; docker compose $COMPOSE_FILES ps -a
+          echo "--- worker log"; docker compose $COMPOSE_FILES logs --no-color worker
+          echo "--- rabbitmq log (tail)"; docker compose $COMPOSE_FILES logs --no-color --tail 60 rabbitmq
           exit 1
 
       - name: API smoke (register, login cookie, upload text, wait ready, search, logout)

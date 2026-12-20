@@ -54,10 +54,14 @@ services:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest   # DEV ONLY credential
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # `ping` only proves the Erlang node is up; it passes before the AMQP listener is open
+      # (that race crashed the worker in CI). `check_port_connectivity` opens a TCP
+      # connection to every listener, so "healthy" means connections are accepted.
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 5s
-      timeout: 5s
-      retries: 10
+      timeout: 10s
+      retries: 20
+      start_period: 15s
 
   # One-shot: applies Alembic migrations, then exits. backend and worker wait for it.
   migrate:
@@ -105,6 +109,9 @@ services:
     container_name: case_compass_worker
     mem_limit: 1g    # about 580 MB per process (README section 12)
     command: ["python", "-m", "app.workers.ingest_worker"]
+    # The worker retries the broker connection itself (RABBITMQ_CONNECT_TIMEOUT_SECONDS);
+    # this restarts it if it still exits on a startup error.
+    restart: on-failure:5
     env_file:
       - path: ./backend/.env
         required: false

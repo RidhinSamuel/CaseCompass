@@ -45,6 +45,14 @@ class Settings(BaseSettings):
     rabbitmq_url: str = Field(
         default="amqp://guest:guest@localhost:5672/", alias="RABBITMQ_URL"
     )
+    # The worker waits this long (seconds) for the broker to accept connections at startup,
+    # retrying every RABBITMQ_CONNECT_RETRY_SECONDS; 0 = a single attempt.
+    rabbitmq_connect_timeout_seconds: int = Field(
+        default=120, ge=0, alias="RABBITMQ_CONNECT_TIMEOUT_SECONDS"
+    )
+    rabbitmq_connect_retry_seconds: float = Field(
+        default=2.0, gt=0, alias="RABBITMQ_CONNECT_RETRY_SECONDS"
+    )
     rabbitmq_ingest_queue: str = Field(
         default="case_compass.ingest", alias="RABBITMQ_INGEST_QUEUE"
     )
