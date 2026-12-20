@@ -1,0 +1,5 @@
+Redis up (shared)                                    [401, 401, 401, 401, 401, 429, 429, 429, 429] 401s=5
+Redis killed: other email, in-process per worker     [401, 401, 401, 401, 401, 401, 401, 401, 401] 401s=9
+Redis killed: first email again                      [401, 401, 401, 401, 401, 401, 429, 429, 429] 401s=6
+Redis killed: a third email, 12 tries                [401, 401, 401, 401, 401, 401, 401, 429, 401, 401, 401, 429] 401s=10
+Redis restarted (empty): first email again           [401, 401, 401, 401, 401, 429, 429, 429, 429] 401s=5

@@ -1,0 +1,15 @@
+--- poisoned values written directly into Redis
+B first search (miss, stored)                              200 cache=miss    51.7 ms
+  forged user_id in value      HTTP 200 cache=semantic-hit answer='Answer to the question "When is the depo'
+  bad json                     HTTP 200 cache=semantic-hit answer='Answer to the question "When is the depo'
+  wrong shape                  HTTP 200 cache=semantic-hit answer='Answer to the question "When is the depo'
+  oversized 2 MB               HTTP 200 cache=semantic-hit answer='Answer to the question "When is the depo'
+  answer is a number           HTTP 200 cache=semantic-hit answer='Answer to the question "When is the depo'
+  hits is a string             HTTP 200 cache=semantic-hit answer='Answer to the question "When is the depo'
+  future value version         HTTP 200 cache=semantic-hit answer='Answer to the question "When is the depo'
+  XSS answer, valid shape      HTTP 200 cache=hit answer='<img src=x onerror=alert(1)>'
+  wrong type: list             HTTP 200 cache=miss
+  wrong type: hash             HTTP 200 cache=bypass
+  poisoned semantic list entries HTTP 200 cache=bypass
+  wrong type at semantic key   HTTP 200 cache=bypass
+  500-char version token       HTTP 200 cache=bypass (bypass = breaker tripped)

@@ -172,6 +172,7 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
 <h3>3 · Performance and robustness</h3>
 <ul>
   <li>Harden the optional Redis (password and TLS outside the dev stack; the query cache and shared rate-limit counters are built, see the README Redis section).</li>
+  <li>Make the query cache safe before relying on it: at the 0.95 similarity threshold the tester measured 9 of 40 question pairs that need different answers ("liable" / "not liable") reusing each other's answer, and a lost invalidation can keep serving a deleted document for up to an hour (defects T-B1-1, T-B1-2).</li>
   <li>Make the worker idempotent so a redelivered job cannot duplicate chunks.</li>
   <li>Re-queue documents left <code>pending</code> during a broker outage.</li>
   <li>Move blocking database calls out of async routes.</li>

@@ -1,0 +1,13 @@
+9 failed logins, one email, 9 IPs, 2 workers: [401, 401, 401, 401, 401, 429, 429, 429, 429]
+  -> 401 count: 5 (limit 5 shared: expect 5)
+hostile keys (email and X-Forwarded-For): no 500, keys hashed, TTL set
+  newline                HTTP 401 (body only; header refused by the client: LocalProtocolError)
+  huge 100k              HTTP 401
+  unicode                HTTP 401 (body only; header refused by the client: UnicodeEncodeError)
+  glob chars             HTTP 401
+  redis key              HTTP 401
+  invalid UTF-8 + NUL    HTTP 401
+keys in Redis: 16 | keys containing user text: []
+keys without a TTL: []
+by prefix: Counter({'cc:development:rl': 16})
+longest key length: 62

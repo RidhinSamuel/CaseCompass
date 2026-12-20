@@ -1,0 +1,6 @@
+before: miss deleted_text_in_hits=True
+before: hit deleted_text_in_hits=True
+DELETE 204 documents left: 0
+after delete #1: HTTP 200 cache=hit deleted_text_in_hits=True
+after delete #2: HTTP 200 cache=hit deleted_text_in_hits=True
+after delete #3: HTTP 200 cache=hit deleted_text_in_hits=True

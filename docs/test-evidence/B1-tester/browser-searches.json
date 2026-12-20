@@ -1,0 +1,50 @@
+[
+  {
+    "status": 200,
+    "xcache": "miss",
+    "cache": "miss",
+    "query": "What rate of compensation did the commission award for the delay in possession?",
+    "answer": "Answer to the question \"What rate of compensation did the commission award for the delay in possession?\" (from 5 passage",
+    "browser_ms": 316
+  },
+  {
+    "status": 200,
+    "xcache": "hit",
+    "cache": "hit",
+    "query": "What rate of compensation did the commission award for the delay in possession?",
+    "answer": "Answer to the question \"What rate of compensation did the commission award for the delay in possession?\" (from 5 passage",
+    "browser_ms": 67
+  },
+  {
+    "status": 200,
+    "xcache": "semantic-hit",
+    "cache": "semantic-hit",
+    "query": "What compensation rate did the commission award for the delay in possession?",
+    "answer": "Answer to the question \"What rate of compensation did the commission award for the delay in possession?\" (from 5 passage",
+    "browser_ms": 51
+  },
+  {
+    "status": 200,
+    "xcache": "miss",
+    "cache": "miss",
+    "query": "Is the builder liable for the delay in possession?",
+    "answer": "Answer to the question \"Is the builder liable for the delay in possession?\" (from 5 passages) [1].",
+    "browser_ms": 289
+  },
+  {
+    "status": 200,
+    "xcache": "semantic-hit",
+    "cache": "semantic-hit",
+    "query": "Is the builder not liable for the delay in possession?",
+    "answer": "Answer to the question \"Is the builder liable for the delay in possession?\" (from 5 passages) [1].",
+    "browser_ms": 70
+  },
+  {
+    "status": 200,
+    "xcache": "bypass",
+    "cache": "bypass",
+    "query": "What rate of compensation did the commission award for the delay in possession?",
+    "answer": "Answer to the question \"What rate of compensation did the commission award for the delay in possession?\" (from 5 passage",
+    "browser_ms": 434
+  }
+]
