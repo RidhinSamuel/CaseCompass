@@ -73,6 +73,7 @@ markers = [
     "smoke: smoke tests (fast, boot-level)",
     "unit: isolated unit tests",
     "functional: end-to-end functional tests",
+    "security: security tests (prompt injection etc.)",
 ]
 
 [tool.ruff.lint.flake8-bugbear]

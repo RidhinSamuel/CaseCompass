@@ -473,8 +473,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Security. **Role:** Developer, Security tester.
 - **Source:** README section 10; own finding. Prompt hardening only: no new pipeline stage, so no architecture approval needed. Judge or filter models are proposals.
-- **Status:** Not built
-- **Evidence:** `rag.py::_SYSTEM_PROMPT` puts retrieved passages (user-uploaded, untrusted) directly into the **system** message with `[n]` markers and no delimiter or "treat as data" instruction. A document containing "ignore previous instructions" is therefore delivered with system authority.
+- **Status:** Done (mock-tested); live check pending
+- **Evidence:** `rag.py::SYSTEM_PROMPT`/`build_messages`: constant system message declaring passages untrusted; passages fenced as `<passage id="n">` in one `<retrieved_passages>` block in the user message with `<`/`>`/NUL escaped; query only in the user message. `tests/unit/test_rag_prompt.py` and `tests/security/test_prompt_injection.py` pass. Criterion 4 not re-checked here; criterion 5 live variant (CC-043) unverified.
 - **Acceptance criteria:**
   1. Passages are wrapped in explicit delimiters and the system prompt states they are untrusted data that cannot change instructions or request actions; passages go in a separate message or clearly fenced block.
   2. Delimiter characters inside a passage are neutralised so a document cannot close the fence.
@@ -957,8 +957,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Security. **Role:** Security tester.
 - **Source:** brief.
-- **Status:** Not built
-- **Evidence:** none.
+- **Status:** Done-Tested
+- **Evidence:** `tests/security/test_prompt_injection.py` (9 tests, mock client records exact messages): system message byte-identical across hostile documents, hostile text only inside the single fence, query cannot alter system message. UI rendering criterion not covered.
 - **Acceptance criteria:** using a fake LLM client that records messages: a stored document containing "ignore previous instructions", fake `[1]` markers, fake closing delimiters and role markers (`system:`) reaches the model only inside the fenced data block; the system prompt is byte-identical regardless of document content; the user query cannot alter the system message; answers render as text in the UI.
 - **Test plan:** `tests/security/test_prompt_injection.py`; written before CC-042.
 - **Dependencies:** none; live variant in CC-043.
