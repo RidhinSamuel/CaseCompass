@@ -1,0 +1,2 @@
+11 MB upload -> 413
+upstream saw: {"host": "localhost", "x-real-ip": "172.17.0.1", "x-forwarded-for": "172.17.0.1", "x-forwarded-proto": "http", "connection": "close", "user-agent": "curl/8.5.0", "accept": "*/*"}

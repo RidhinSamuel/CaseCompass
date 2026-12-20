@@ -158,13 +158,14 @@ def test_route_answers_busy_with_retry_after(upload_route, monkeypatch, code):
 def test_route_passes_user_and_disconnect_check(upload_route, monkeypatch):
     seen = {}
 
-    async def spy(_data, *, user_id=None, is_disconnected=None):
-        seen.update(user_id=user_id, check=is_disconnected)
+    async def spy(_data, *, user_id=None, client_ip=None, is_disconnected=None):
+        seen.update(user_id=user_id, check=is_disconnected, ip=client_ip)
         raise PdfExtractionError("stop here")
 
     monkeypatch.setattr(documents_route, "extract_pdf_text_isolated", spy)
     assert upload_route().status_code == 422
     assert re.fullmatch(r"[0-9a-f-]{36}", seen["user_id"]) and callable(seen["check"])
+    assert seen["ip"]  # the per-IP cap needs the resolved client address (T-A3-11)
 
 
 def test_route_hang_up_is_not_stored(upload_route, monkeypatch):

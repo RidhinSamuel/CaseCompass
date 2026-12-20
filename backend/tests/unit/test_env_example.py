@@ -10,7 +10,7 @@ pytestmark = pytest.mark.unit
 
 ENV_EXAMPLE = Path(__file__).resolve().parents[3] / ".env.example"
 # Variables read by something other than Settings aliases (e.g. the Dockerfile or scripts).
-EXTRA_ALLOWED: set[str] = set()
+EXTRA_ALLOWED: set[str] = {"FORWARDED_ALLOW_IPS"}  # read by uvicorn through the Dockerfile CMD
 
 
 def _listed_vars() -> set[str]:

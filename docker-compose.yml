@@ -96,6 +96,10 @@ services:
       JWT_SECRET_KEY: docker-dev-secret-key-change-me   # DEV ONLY
       EMBEDDING_CACHE_DIR: /app/models   # model baked into the image; overrides backend/.env
       CORS_ORIGINS: '["http://localhost:5173", "http://localhost:3000"]'
+      # Only the frontend (nginx) container may set the client IP through X-Forwarded-For
+      # (T-A3-12); its address is fixed in the `networks` block below. Requests that reach
+      # the published dev port 8000 directly are not trusted, so their header is ignored.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.29.250.10}
     depends_on:
       postgres:
         condition: service_healthy
@@ -146,9 +150,18 @@ services:
     mem_limit: 128m
     ports:
       - "5173:80"   # nginx listens on 80 inside the container
+    networks:
+      default:
+        ipv4_address: 172.29.250.10   # trusted by the backend as the proxy (FORWARDED_ALLOW_IPS)
     depends_on:
       backend:
         condition: service_healthy
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.29.250.0/24   # fixed so the proxy's address above is known
 
 volumes:
   postgres_data:

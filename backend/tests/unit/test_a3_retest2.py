@@ -23,9 +23,6 @@ REPO = Path(__file__).resolve().parents[3]
 
 # --- T-A3-11 ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A3-11: two accounts that keep re-submitting slow PDFs hold every "
-                   "reader slot of a process, so every other user's PDF upload gets 503")
 def test_two_accounts_cannot_lock_everyone_else_out_of_the_pdf_reader(monkeypatch):
     """Two users each keep one slow parse running back to back (as a script re-submitting a
     PDF that takes the whole time box would). A third user uploading every 0.3 s must get
@@ -36,6 +33,9 @@ def test_two_accounts_cannot_lock_everyone_else_out_of_the_pdf_reader(monkeypatc
     monkeypatch.setattr(settings, "pdf_extract_max_per_user", 1)
     monkeypatch.setattr(settings, "pdf_extract_queue_wait_seconds", 0.1)
     monkeypatch.setattr(settings, "pdf_extract_timeout_seconds", 10)
+    # T-A3-11 fix: the express lane stops a parse after this many seconds and is closed to a user
+    # who used that much reader time in the last minute (default 8 s; scaled to this test).
+    monkeypatch.setattr(settings, "pdf_extract_express_seconds", 1.0)
     answer = json.dumps({"text": "ok", "report": {"page_count": 1, "text_page_count": 1}})
     slow = [sys.executable, "-c", f"import time; time.sleep(3); print({answer!r})"]
     fast = [sys.executable, "-c", f"print({answer!r})"]
@@ -87,18 +87,30 @@ def _nginx_x_forwarded_for(conf: str, forged: str, peer: str) -> str:
     raise AssertionError(f"unknown X-Forwarded-For value {value!r}; update this test")
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A3-12: behind the shipped nginx, uvicorn takes the client IP from "
-                   "the left of X-Forwarded-For, which the client writes, so per-IP rate limits "
-                   "(register, login) can be bypassed")
+def _trusted_proxy_and_peer() -> tuple[str, str]:
+    """The peers the shipped backend trusts and the address of the shipped nginx container.
+
+    The Dockerfile sets the default `FORWARDED_ALLOW_IPS` (and passes it to uvicorn); the compose
+    file overrides it for the backend with the frontend's fixed address.
+    """
+    dockerfile = (REPO / "backend" / "Dockerfile").read_text()
+    compose = (REPO / "docker-compose.yml").read_text()
+    assert '--forwarded-allow-ips=\\"$FORWARDED_ALLOW_IPS\\"' in dockerfile  # not a literal '*'
+    trusted = re.search(r"FORWARDED_ALLOW_IPS=(\S+)", dockerfile).group(1)
+    override = re.search(r"^\s+FORWARDED_ALLOW_IPS:\s*\$\{FORWARDED_ALLOW_IPS:-([^}]+)\}", compose, re.M)
+    if override:
+        trusted = override.group(1)
+    front = re.search(r"^  frontend:\n(.*?)(?=^\S)", compose, re.S | re.M).group(1)
+    peer = re.search(r"ipv4_address:\s*(\S+)", front).group(1)
+    return trusted, peer
+
+
 def test_client_ip_behind_the_shipped_nginx_cannot_be_forged():
     from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-    dockerfile = (REPO / "backend" / "Dockerfile").read_text()
-    m = re.search(r"--forwarded-allow-ips[= ]'?([^'\s\"]+)", dockerfile)
-    trusted = m.group(1) if m else "127.0.0.1"
+    trusted, nginx_peer = _trusted_proxy_and_peer()  # the shipped nginx container on the compose net
     conf = (REPO / "frontend" / "nginx.conf").read_text()
-    real_client, nginx_peer = "198.51.100.7", "172.18.0.5"  # nginx container on the compose net
+    real_client = "198.51.100.7"
     # nginx sees the real client as $remote_addr; uvicorn sees nginx as the TCP peer.
     xff = _nginx_x_forwarded_for(conf, forged="203.0.113.99", peer=real_client)
     seen = {}
@@ -122,9 +134,6 @@ def test_client_ip_behind_the_shipped_nginx_cannot_be_forged():
 UVICORN_SUPERVISOR_MB = 44
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A3-13: the documented memory budget leaves out uvicorn's supervisor "
-                   "and resource tracker, so the defaults exceed the 2 GB mem_limit")
 def test_memory_budget_counts_every_process_in_the_backend_container():
     compose = (REPO / "docker-compose.yml").read_text()
     block = re.search(r"^  backend:\n(.*?)(?=^  \w[\w-]*:\n)", compose, re.S | re.M).group(1)
