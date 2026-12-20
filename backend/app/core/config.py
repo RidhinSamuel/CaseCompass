@@ -176,6 +176,11 @@ class Settings(BaseSettings):
     pdf_extract_timeout_seconds: float = Field(
         default=30.0, gt=0, alias="PDF_EXTRACT_TIMEOUT_SECONDS"
     )
+    # Each PDF is read in a child process (see app/services/pdf_isolation.py) that is killed at
+    # the time box. Its address space is capped at this many MB (0 = no cap) and at most this
+    # many such processes run at once per API process; further uploads wait for a free slot.
+    pdf_extract_memory_mb: int = Field(default=1024, ge=0, alias="PDF_EXTRACT_MEMORY_MB")
+    pdf_extract_max_parallel: int = Field(default=2, ge=1, alias="PDF_EXTRACT_MAX_PARALLEL")
     # Per-user caps, checked before each new document (409 when full). 0 = no cap.
     max_documents_per_user: int = Field(default=0, ge=0, alias="MAX_DOCUMENTS_PER_USER")
     max_total_chars_per_user: int = Field(default=0, ge=0, alias="MAX_TOTAL_CHARS_PER_USER")

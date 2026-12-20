@@ -26,9 +26,10 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
+from app.core.text_safety import has_nul
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.user import Token, UserCreate, UserRead
+from app.schemas.user import Token, UserCreate, UserRead, normalise_email
 from app.services.auth_tokens import (
     issue_refresh_token,
     revoke_refresh_token,
@@ -123,7 +124,9 @@ def login(
     Failed attempts are counted per email and per client IP; once either reaches
     LOGIN_RATE_LIMIT_PER_MINUTE the next attempt gets 429 with Retry-After.
     """
-    email_key = form.username.strip().lower()
+    # Same normalisation as register (trim, lower-case, Unicode NFC), or an address typed in
+    # decomposed form could register but never log in (T-A3-5).
+    email_key = normalise_email(form.username)
     ip_key = _client_ip(request)
     for limiter, key in ((login_email_limiter, email_key), (login_ip_limiter, ip_key)):
         wait = limiter.check(key)
@@ -132,7 +135,9 @@ def login(
 
     # Compared lower-cased on both sides: accounts created before email normalisation may
     # still be stored with capitals, and they must keep working without a migration.
-    user = db.execute(
+    # A NUL character cannot be in any stored email and would make the database raise, so such
+    # a username is treated as an unknown account (same 401 and timing as any wrong login).
+    user = None if has_nul(email_key) else db.execute(
         select(User).where(func.lower(User.email) == email_key)
     ).scalars().first()
     # Always run one bcrypt verify, so unknown emails take as long as wrong passwords.

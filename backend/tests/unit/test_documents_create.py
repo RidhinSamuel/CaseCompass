@@ -1,5 +1,6 @@
 """Documents API hardening, batch A3: CC-010, CC-014, CC-015 (DB and RabbitMQ faked)."""
 import asyncio
+import sys
 import time
 import uuid
 from datetime import UTC, datetime
@@ -14,7 +15,7 @@ from app.api.routes import documents as documents_route
 from app.core.config import settings
 from app.db.session import get_db
 from app.schemas.document import DocumentCreate
-from app.services import pdf_extract
+from app.services import pdf_extract, pdf_isolation
 
 pytestmark = pytest.mark.unit
 
@@ -166,20 +167,29 @@ def test_pdf_page_cap_checked_before_text_is_read(monkeypatch):
 
 
 def test_pdf_extraction_time_box_is_422(api):
-    api.mp.setattr(settings, "pdf_extract_timeout_seconds", 0.2)
+    """A reader that overruns the time box is killed (not left running) and the answer is 422."""
+    api.mp.setattr(settings, "pdf_extract_timeout_seconds", 0.3)
+    api.mp.setattr(
+        pdf_isolation, "worker_command",
+        lambda: [sys.executable, "-c", "import os, time; print(os.getpid(), flush=True); time.sleep(30)"],
+    )
+    spawned = []
+    real_exec = asyncio.create_subprocess_exec
 
-    def slow(_data):
-        time.sleep(1.0)
-        raise AssertionError("result must be discarded")
+    async def spy(*a, **k):
+        proc = await real_exec(*a, **k)
+        spawned.append(proc)
+        return proc
 
-    api.mp.setattr(documents_route, "extract_pdf_text", slow)
+    api.mp.setattr(asyncio, "create_subprocess_exec", spy)
     t0 = time.monotonic()
     r = api.client.post("/api/documents/upload", data={"title": "t"},
                         files={"file": ("a.pdf", _pdf(1), "application/pdf")})
     assert r.status_code == 422
     assert "too long" in r.json()["detail"]
-    assert time.monotonic() - t0 < 0.9
+    assert time.monotonic() - t0 < 5
     assert api.db.added == []
+    assert spawned and spawned[0].returncode is not None  # the child was killed and reaped
 
 
 def test_pdf_text_over_char_cap_is_422(api):

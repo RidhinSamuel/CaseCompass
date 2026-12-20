@@ -1,6 +1,6 @@
 """Tester A3 (real Postgres): regression tests for defects T-A3-3, T-A3-4, T-A3-5.
 
-Each test is a strict xfail until its defect is fixed; then the marker must be removed.
+The defects are fixed; the former strict-xfail markers are removed.
 """
 import asyncio
 import os
@@ -61,8 +61,6 @@ def _user(c, email=None, password="supersecret"):
 
 # --- T-A3-3 ----------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="T-A3-3: Postgres rejects NUL in text/JSONB; the API "
-                   "returns 500 instead of 422 (or storing the value without the NUL)")
 @pytest.mark.parametrize("field,value", [
     ("title", "t\x00"),
     ("case_id", "C\x00"),
@@ -77,7 +75,6 @@ def test_nul_in_create_fields_is_not_500(tc, field, value):
     assert r.status_code in (201, 422), (r.status_code, r.text)
 
 
-@pytest.mark.xfail(strict=True, reason="T-A3-3: NUL in full_name returns 500 on register")
 def test_nul_in_full_name_is_not_500(tc):
     email = f"a3t-{uuid.uuid4().hex}@example.com"
     tc.emails.append(email)
@@ -88,8 +85,6 @@ def test_nul_in_full_name_is_not_500(tc):
 
 # --- T-A3-4 ----------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="T-A3-4: the quota check and the insert are not atomic; "
-                   "two requests at the last slot both pass (disclosed in CC-014)")
 def test_parallel_uploads_at_last_slot_store_only_one(app, tc, monkeypatch):
     headers = _user(tc)
     monkeypatch.setattr(settings, "max_documents_per_user", 2)
@@ -124,12 +119,45 @@ def test_parallel_uploads_at_last_slot_store_only_one(app, tc, monkeypatch):
 
 # --- T-A3-5 ----------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="T-A3-5: register stores the email-validator (NFC) form, "
-                   "login only strips and lower-cases, so an NFD-typed email cannot log in")
 def test_login_with_the_exact_nfd_string_used_to_register(tc):
     email = f"cafe\u0301-{uuid.uuid4().hex[:8]}@example.com"  # decomposed e + acute accent
     tc.emails.append(unicodedata.normalize("NFC", email))
     r = tc.post("/api/auth/register", json={"email": email, "password": "supersecret"})
     assert r.status_code == 201, r.text
     r = tc.post("/api/auth/login", data={"username": email, "password": "supersecret"})
+    assert r.status_code == 200, r.text
+
+
+# --- developer additions for the fixes ----------------------------------------------
+
+def test_nul_in_search_and_login_and_upload_form_is_not_500(tc):
+    headers = _user(tc)
+    r = tc.post("/api/search", headers=headers, json={"query": "a\x00b"})
+    assert r.status_code == 422, r.text
+    r = tc.post("/api/auth/login", data={"username": "a\x00@example.com", "password": "supersecret"})
+    assert r.status_code == 401, r.text
+    r = tc.post("/api/documents/upload", headers=headers, data={"title": "t\x00"},
+                files={"file": ("a.pdf", b"%PDF-1.4", "application/pdf")})
+    assert r.status_code == 422, r.text
+
+
+def test_submitted_text_never_reaches_the_log(tc, caplog):
+    """A statement that fails in the database must not copy its parameters into the log."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    marker = "SECRET-DOCUMENT-TEXT-4711"
+    with SessionLocal() as db, pytest.raises(DBAPIError) as exc:
+        db.execute(text("select :v from table_that_does_not_exist"), {"v": marker})
+    assert marker not in str(exc.value)
+    assert marker not in caplog.text
+
+
+def test_register_and_login_agree_on_unicode_forms(tc):
+    nfc = f"caf\u00e9-{uuid.uuid4().hex[:8]}@example.com"
+    tc.emails.append(nfc)
+    assert tc.post("/api/auth/register",
+                   json={"email": nfc, "password": "supersecret"}).status_code == 201
+    nfd = unicodedata.normalize("NFD", nfc).upper()
+    r = tc.post("/api/auth/login", data={"username": f" {nfd} ", "password": "supersecret"})
     assert r.status_code == 200, r.text

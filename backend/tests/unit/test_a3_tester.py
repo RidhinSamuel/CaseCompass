@@ -1,6 +1,6 @@
 """Tester A3 (documents API hardening): regression tests for defects T-A3-1, T-A3-2, T-A3-6.
 
-Each test is a strict xfail until its defect is fixed; then the marker must be removed.
+The defects are fixed; the former strict-xfail markers are removed.
 DB and broker are faked, like in test_documents_create.py.
 """
 import asyncio
@@ -106,8 +106,6 @@ def api(app, client, monkeypatch):
 
 # --- T-A3-2 ----------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="T-A3-2: doc.page_count raises RuntimeError outside the "
-                   "try block in extract_pdf_text, so a malformed page tree is a 500")
 def test_malformed_page_tree_is_a_pdf_extraction_error():
     data = _repeated_kids_pdf(1000)
     assert len(data) < 10 * 1024
@@ -115,7 +113,6 @@ def test_malformed_page_tree_is_a_pdf_extraction_error():
         extract_pdf_text(data)
 
 
-@pytest.mark.xfail(strict=True, reason="T-A3-2: malformed page tree returns 500, not 422")
 def test_upload_malformed_page_tree_is_422(app, api):
     from fastapi.testclient import TestClient
 
@@ -152,9 +149,6 @@ async def _loop_gaps_during(app, request):
     return resp, took, max(gaps)
 
 
-@pytest.mark.xfail(strict=True, reason="T-A3-1: PyMuPDF holds the GIL while inflating one huge "
-                   "content stream, so asyncio.to_thread does not keep the event loop free and "
-                   "the PDF_EXTRACT_TIMEOUT_SECONDS time box cannot fire on time")
 def test_pdf_bomb_neither_freezes_the_loop_nor_outlives_the_time_box(app, api):
     api.mp.setattr(settings, "pdf_extract_timeout_seconds", 0.5)
     bomb = _bomb_pdf(100)  # about 300 KB on disk; measured: about 6 s to read, GIL held
@@ -172,8 +166,6 @@ def test_pdf_bomb_neither_freezes_the_loop_nor_outlives_the_time_box(app, api):
 
 # --- T-A3-6 ----------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="T-A3-6: limit messages carry pydantic's 'Value error, ' "
-                   "prefix, which the Documents page shows verbatim")
 def test_limit_message_has_no_pydantic_prefix(api):
     api.mp.setattr(settings, "max_raw_text_chars", 10)
     r = api.client.post("/api/documents", json={"title": "t", "raw_text": "x" * 11})

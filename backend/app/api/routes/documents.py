@@ -11,12 +11,14 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.config import settings
+from app.core.text_safety import has_nul
 from app.db.session import get_db
 from app.models.document import Document
 from app.models.user import User
 from app.queue.rabbitmq import rabbitmq
 from app.schemas.document import DocumentCreate, DocumentRead
-from app.services.pdf_extract import PdfExtractionError, extract_pdf_text
+from app.services.pdf_extract import PdfExtractionError
+from app.services.pdf_isolation import extract_pdf_text_isolated
 from app.workers.ingest_meta import public_failure_reason, valid_extraction
 
 log = logging.getLogger(__name__)
@@ -28,11 +30,18 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 def _check_quota(db: Session, user: User, new_chars: int) -> None:
-    """409 if this document would exceed the per-user document or character cap (0 = off)."""
+    """409 if this document would exceed the per-user document or character cap (0 = off).
+
+    Atomic with the insert that follows (T-A3-4): the user's row is locked (`FOR UPDATE`)
+    before the count is read, and the lock is held until the caller commits, so a second
+    request of the same user waits here and then sees the first one's document. Other users
+    are not blocked.
+    """
     max_docs = settings.max_documents_per_user
     max_chars = settings.max_total_chars_per_user
     if not max_docs and not max_chars:
         return
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
     count, chars = db.execute(
         select(func.count(Document.id), func.coalesce(func.sum(func.length(Document.raw_text)), 0))
         .where(Document.user_id == user.id)
@@ -150,7 +159,13 @@ async def upload_document(
     The response's `extraction` field reports pages that could not be read
     (scanned or blank), so a partly scanned PDF is not mistaken for complete.
     """
-    filename = file.filename or ""
+    for field, value in (("title", title), ("case_id", case_id)):
+        if value is not None and has_nul(value):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"{field} must not contain the NUL character (\\u0000)",
+            )
+    filename = (file.filename or "").replace("\x00", "")  # Postgres text cannot hold NUL
     if not filename.lower().endswith(".pdf"):
         raise HTTPException(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Only .pdf files are supported"
@@ -167,22 +182,10 @@ async def upload_document(
         )
 
     try:
-        text, report = await asyncio.wait_for(
-            asyncio.to_thread(extract_pdf_text, data), settings.pdf_extract_timeout_seconds
-        )
+        # A child process, not a thread: it is killed at the time box and cannot freeze the API.
+        text, report = await extract_pdf_text_isolated(data)
     except PdfExtractionError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
-    except TimeoutError:
-        # The request ends here; the worker thread cannot be killed and finishes on its own.
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            f"Reading this PDF took too long (over {settings.pdf_extract_timeout_seconds:g} s)",
-        ) from None
-    if len(text) > settings.max_raw_text_chars:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-            f"The PDF text is longer than {settings.max_raw_text_chars} characters",
-        )
     if report.skipped_pages:
         log.info(
             "PDF %r: text read from %d of %d pages; skipped pages %s (scanned or blank)",

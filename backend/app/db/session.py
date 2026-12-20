@@ -23,6 +23,9 @@ engine = create_engine(
     pool_recycle=1800,    # avoid stale connections behind cloud load balancers/NAT
     connect_args={"connect_timeout": settings.db_connect_timeout},
     future=True,
+    # A failed statement must not copy its bind parameters (document text, emails) into the
+    # exception text, and so into the server log (T-A3-3).
+    hide_parameters=True,
 )
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
