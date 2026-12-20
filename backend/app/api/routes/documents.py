@@ -5,7 +5,7 @@ import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy import Text, case, cast, delete, func, select, update
 from sqlalchemy.orm import Session
 
@@ -16,9 +16,13 @@ from app.db.session import get_db
 from app.models.document import Document
 from app.models.user import User
 from app.queue.rabbitmq import rabbitmq
-from app.schemas.document import DocumentCreate, DocumentRead
+from app.schemas.document import DocumentCreate, DocumentRead, clean_case_id
 from app.services.pdf_extract import PdfExtractionError
-from app.services.pdf_isolation import extract_pdf_text_isolated
+from app.services.pdf_isolation import (
+    PdfClientGoneError,
+    PdfReaderBusyError,
+    extract_pdf_text_isolated,
+)
 from app.workers.ingest_meta import public_failure_reason, valid_extraction
 
 log = logging.getLogger(__name__)
@@ -148,6 +152,7 @@ async def create_document(
 
 @router.post("/upload", response_model=DocumentRead, status_code=status.HTTP_201_CREATED)
 async def upload_document(
+    request: Request,
     title: str = Form(..., min_length=1, max_length=512),
     case_id: str | None = Form(None, max_length=128),
     file: UploadFile = File(...),
@@ -159,12 +164,15 @@ async def upload_document(
     The response's `extraction` field reports pages that could not be read
     (scanned or blank), so a partly scanned PDF is not mistaken for complete.
     """
-    for field, value in (("title", title), ("case_id", case_id)):
-        if value is not None and has_nul(value):
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                f"{field} must not contain the NUL character (\\u0000)",
-            )
+    if title is not None and has_nul(title):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "title must not contain the NUL character (\\u0000)",
+        )
+    try:
+        case_id = clean_case_id(case_id)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     filename = (file.filename or "").replace("\x00", "")  # Postgres text cannot hold NUL
     if not filename.lower().endswith(".pdf"):
         raise HTTPException(
@@ -183,9 +191,19 @@ async def upload_document(
 
     try:
         # A child process, not a thread: it is killed at the time box and cannot freeze the API.
-        text, report = await extract_pdf_text_isolated(data)
+        text, report = await extract_pdf_text_isolated(
+            data,
+            user_id=str(current_user.id),
+            is_disconnected=request.is_disconnected,
+        )
     except PdfExtractionError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    except PdfReaderBusyError as exc:  # no free reader slot (T-A3-7): retry later
+        raise HTTPException(
+            exc.status_code, exc.message, headers={"Retry-After": str(exc.retry_after)}
+        ) from exc
+    except PdfClientGoneError:  # nobody is listening any more; stop without storing anything
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Client closed the request") from None
     if report.skipped_pages:
         log.info(
             "PDF %r: text read from %d of %d pages; skipped pages %s (scanned or blank)",
@@ -199,7 +217,7 @@ async def upload_document(
         db,
         current_user,
         title=title,
-        case_id=case_id or None,
+        case_id=case_id,
         raw_text=text,
         # The extraction report is returned to the client so the user can see
         # which pages were not read, instead of assuming the whole file was.

@@ -45,6 +45,16 @@ def _depth(value: Any) -> int:
     return deepest
 
 
+def clean_case_id(value: str | None) -> str | None:
+    """Blank (empty or whitespace-only) case id means "no case" (None) on every create
+    path; a NUL byte is rejected because Postgres cannot store it in text (T-B2-1, T-B2-3).
+    Any other id is kept exactly as given."""
+    if value is None:
+        return None
+    reject_nul(value, "case_id")
+    return value if value.strip() else None
+
+
 class DocumentCreate(BaseModel):
     title: str = Field(min_length=1, max_length=512)
     case_id: str | None = Field(default=None, max_length=128)
@@ -58,8 +68,8 @@ class DocumentCreate(BaseModel):
 
     @field_validator("case_id")
     @classmethod
-    def _case_id_no_nul(cls, value: str | None) -> str | None:
-        return reject_nul(value, "case_id")
+    def _clean_case_id(cls, value: str | None) -> str | None:
+        return clean_case_id(value)
 
     @field_validator("raw_text")
     @classmethod
@@ -120,8 +130,8 @@ class SearchRequest(BaseModel):
 
     @field_validator("case_id")
     @classmethod
-    def _case_id_no_nul(cls, value: str | None) -> str | None:
-        return reject_nul(value, "case_id")
+    def _clean_case_id(cls, value: str | None) -> str | None:
+        return clean_case_id(value)
 
 
 class SearchHit(BaseModel):

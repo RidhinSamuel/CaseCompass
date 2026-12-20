@@ -1,6 +1,6 @@
 """Retest A3: regression tests for new defects T-A3-7, T-A3-8, T-A3-9 (PDF reader process).
 
-Each test is a strict xfail until its defect is fixed; then the marker must be removed.
+These were strict expected failures until T-A3-7..10 were fixed; the markers are removed.
 The child process is replaced by a tiny `python -c` script, so no real PDF is needed.
 """
 import asyncio
@@ -21,9 +21,6 @@ pytestmark = pytest.mark.unit
 
 # --- T-A3-7 ----------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A3-7: waiting for a PDF reader slot is unbounded, so queued (even "
-                   "abandoned) uploads delay every later upload by N x the time box")
 def test_waiting_for_a_reader_slot_is_bounded(monkeypatch):
     """Six uploads, one slot, a reader that never finishes: none may wait ~6 time boxes."""
     monkeypatch.setattr(settings, "pdf_extract_max_parallel", 1)
@@ -48,9 +45,6 @@ def test_waiting_for_a_reader_slot_is_bounded(monkeypatch):
 
 # --- T-A3-8 ----------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A3-8: the PDF reader child inherits the API's whole environment "
-                   "(DATABASE_URL, JWT_SECRET_KEY, GEMINI_API_KEY, ...) although it needs none")
 def test_reader_child_does_not_get_the_api_secrets(monkeypatch):
     for name in ("DATABASE_URL", "JWT_SECRET_KEY", "GEMINI_API_KEY", "HF_TOKEN", "RABBITMQ_URL"):
         monkeypatch.setenv(name, f"retest-marker-{name}")
@@ -68,9 +62,6 @@ def test_reader_child_does_not_get_the_api_secrets(monkeypatch):
 
 # --- T-A3-9 ----------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A3-9: the parent buffers all child output without a cap "
-                   "(measured: 1.5 GB of child output raised the API process RSS by 3 GB)")
 def test_oversized_child_output_is_cut_off(monkeypatch, tmp_path):
     """A child that writes 200 MB must be stopped long before it finishes writing."""
     done = tmp_path / "finished"
@@ -88,10 +79,6 @@ def test_oversized_child_output_is_cut_off(monkeypatch, tmp_path):
 
 # --- T-A3-10 ---------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A3-10: the memory cap is per child; 2 workers x 2 children x 1024 MB "
-                   "exceeds the backend's 2 GB mem_limit and the kernel may kill an API worker "
-                   "instead of a PDF reader")
 def test_pdf_reader_is_the_first_process_the_kernel_kills():
     """Under container memory pressure the PDF reader, not the API, must be the OOM victim."""
     import subprocess

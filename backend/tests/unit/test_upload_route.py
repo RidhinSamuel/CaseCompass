@@ -160,3 +160,18 @@ async def test_save_and_queue_strips_ingest_key_for_every_caller(monkeypatch):
         metadata={"ingest": "str", "page_count": 2},
     )
     assert doc.doc_metadata == {"page_count": 2}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("blank", ["", "   ", "\t\n"])
+def test_blank_case_id_is_stored_as_no_case(upload, blank):
+    """T-B2-3: an empty or whitespace case id is "no case", not a case named ''."""
+    assert upload(_pdf("hello"), case_id=blank).status_code == 201
+    assert upload.db.added[-1].case_id is None
+
+
+@pytest.mark.unit
+def test_nul_in_case_id_is_422(upload):
+    """T-B2-1: Postgres cannot store NUL; answer 422 before touching the database."""
+    assert upload(_pdf("hello"), case_id="a\x00b").status_code == 422
+    assert upload.db.added == []

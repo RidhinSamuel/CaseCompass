@@ -39,7 +39,7 @@ export const Login: React.FC = () => {
         </div>
 
         {errorMsg && (
-          <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: '#fca5a5', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
+          <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: 'var(--danger-text)', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
             <AlertCircle size={18} />
             <span>{errorMsg}</span>
           </div>
@@ -87,7 +87,7 @@ export const Login: React.FC = () => {
 
         <p style={{ marginTop: '2rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
           Don't have an account?{' '}
-          <Link to="/register" style={{ color: '#60a5fa', textDecoration: 'none', fontWeight: 500 }}>
+          <Link to="/register" style={{ color: 'var(--link)', textDecoration: 'none', fontWeight: 500 }}>
             Register now
           </Link>
         </p>

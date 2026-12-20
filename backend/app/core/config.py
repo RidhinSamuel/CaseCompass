@@ -19,6 +19,10 @@ _INSECURE_SECRETS = {
 }
 
 
+# Measured resident size of one API process with the embedding model loaded (README section 12).
+API_PROCESS_FOOTPRINT_MB = 580
+
+
 class Settings(BaseSettings):
     """Central settings object. Values are read from env vars and `.env`."""
 
@@ -177,10 +181,20 @@ class Settings(BaseSettings):
         default=30.0, gt=0, alias="PDF_EXTRACT_TIMEOUT_SECONDS"
     )
     # Each PDF is read in a child process (see app/services/pdf_isolation.py) that is killed at
-    # the time box. Its address space is capped at this many MB (0 = no cap) and at most this
-    # many such processes run at once per API process; further uploads wait for a free slot.
-    pdf_extract_memory_mb: int = Field(default=1024, ge=0, alias="PDF_EXTRACT_MEMORY_MB")
+    # the time box. Its address space is capped at PDF_EXTRACT_MEMORY_MB (0 = no cap) and at most
+    # PDF_EXTRACT_MAX_PARALLEL such processes run at once per API process (T-A3-10). Budget:
+    # WEB_CONCURRENCY x (API_PROCESS_FOOTPRINT_MB + MAX_PARALLEL x MEMORY_MB) must stay inside
+    # the container's memory limit; the defaults (2 x (580 + 2 x 220) = 2040 MB) fit the 2 GB
+    # `mem_limit` of the backend in docker-compose.yml (README section 12, checked by a test).
+    pdf_extract_memory_mb: int = Field(default=220, ge=0, alias="PDF_EXTRACT_MEMORY_MB")
     pdf_extract_max_parallel: int = Field(default=2, ge=1, alias="PDF_EXTRACT_MAX_PARALLEL")
+    # Fair sharing of those slots per API process (T-A3-7): one user may hold (run or wait for)
+    # at most MAX_PER_USER of them (more: 429), and a request waits at most QUEUE_WAIT seconds
+    # for a free slot (then 503 with Retry-After). 0 = do not wait at all.
+    pdf_extract_max_per_user: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_USER")
+    pdf_extract_queue_wait_seconds: float = Field(
+        default=1.0, ge=0, alias="PDF_EXTRACT_QUEUE_WAIT_SECONDS"
+    )
     # Per-user caps, checked before each new document (409 when full). 0 = no cap.
     max_documents_per_user: int = Field(default=0, ge=0, alias="MAX_DOCUMENTS_PER_USER")
     max_total_chars_per_user: int = Field(default=0, ge=0, alias="MAX_TOTAL_CHARS_PER_USER")

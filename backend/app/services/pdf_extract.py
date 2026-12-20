@@ -9,7 +9,9 @@ from dataclasses import asdict, dataclass, field
 
 import fitz  # PyMuPDF
 
-from app.core.config import settings
+# Deliberately no `app.core.config` import at module level: the PDF reader child process imports
+# this module and must not load the API's settings (and with them `.env`) (T-A3-8). The
+# defaults below are read from settings only when a caller does not pass the limits.
 
 # A page mostly covered by an image with only this little text (a header,
 # footer, page number or stamp) is a scanned page.
@@ -68,8 +70,11 @@ def extract_pdf_text(
     encrypted, has too many pages or too much text, or no page has extractable text
     (e.g. a fully scanned PDF).
     """
-    max_pages = settings.max_pdf_pages if max_pages is None else max_pages
-    max_chars = settings.max_raw_text_chars if max_chars is None else max_chars
+    if max_pages is None or max_chars is None:
+        from app.core.config import settings  # only for in-process callers (tests, tools)
+
+        max_pages = settings.max_pdf_pages if max_pages is None else max_pages
+        max_chars = settings.max_raw_text_chars if max_chars is None else max_chars
     try:
         doc = fitz.open(stream=data, filetype="pdf")
     except Exception as exc:  # noqa: BLE001
