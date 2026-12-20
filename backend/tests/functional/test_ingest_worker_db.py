@@ -100,7 +100,10 @@ def test_processing_twice_leaves_exactly_one_set_of_chunks(fake_models, make_doc
     doc_id = make_doc()
     fake_models.process_document(doc_id)
     with session_factory() as db:  # simulate: crash before 'ready' was recorded, then redelivery
-        db.execute(text("UPDATE documents SET status='processing' WHERE id=:i"), {"i": doc_id})
+        db.execute(  # the dead worker stopped touching the row long ago
+            text("UPDATE documents SET status='processing', updated_at=now() - interval '1 day' WHERE id=:i"),
+            {"i": doc_id},
+        )
         db.commit()
     assert fake_models.process_document(doc_id) == "ingested"
     assert _chunk_count(session_factory, doc_id) == 5
@@ -230,3 +233,89 @@ def test_migration_0004_removes_existing_duplicates_and_roundtrips(make_doc, ses
     assert _chunk_count(session_factory, doc_id) == 1
     with session_factory() as db:
         assert db.scalar(text("SELECT chunk_count FROM documents WHERE id=:i"), {"i": doc_id}) == 1
+
+
+def _attempts(session_factory, doc_id):
+    with session_factory() as db:
+        return db.scalar(text("SELECT doc_metadata->'ingest'->>'attempts' FROM documents WHERE id=:i"), {"i": doc_id})
+
+
+def test_concurrent_duplicate_delivery_does_not_burn_an_attempt(
+    fake_models, make_doc, session_factory, monkeypatch
+):
+    """Two workers get the same message: one embeds, the other skips and counts nothing (D4)."""
+    import threading
+
+    doc_id = make_doc()
+    started, release = threading.Event(), threading.Event()
+
+    def slow_embed(texts):
+        started.set()
+        release.wait(timeout=10)
+        return [[0.25] * 384 for _ in texts]
+
+    monkeypatch.setattr(fake_models, "embed_texts", slow_embed)
+    results = {}
+    first = threading.Thread(target=lambda: results.update(a=fake_models.process_document(doc_id)))
+    first.start()
+    assert started.wait(timeout=10)
+    second = threading.Thread(target=lambda: results.update(b=fake_models.process_document(doc_id)))
+    second.start()
+    second.join(timeout=10)
+    release.set()
+    first.join(timeout=10)
+
+    assert results == {"a": "ingested", "b": "skipped"}
+    assert _attempts(session_factory, doc_id) == "1"
+    assert _chunk_count(session_factory, doc_id) == 5
+
+
+def test_sweeper_does_not_reset_a_slow_live_worker(fake_models, make_doc, session_factory, monkeypatch):
+    """A worker embedding for a long time heartbeats, so the sweeper leaves it alone (D3)."""
+    from app.workers.requeue import _stuck_documents
+
+    doc_id = make_doc()
+    monkeypatch.setattr(fake_models, "_EMBED_BATCH", 2)
+    calls, seen_stuck = [], []
+
+    def slow_embed(texts):
+        if not calls:  # first batch "took" a day
+            with session_factory() as db:
+                db.execute(text("UPDATE documents SET updated_at=now() - interval '1 day' WHERE id=:i"), {"i": doc_id})
+                db.commit()
+        else:
+            with session_factory() as db:
+                seen_stuck.append(doc_id in {d.id for d in _stuck_documents(db, datetime.now(UTC))})
+        calls.append(1)
+        return [[0.25] * 384 for _ in texts]
+
+    monkeypatch.setattr(fake_models, "embed_texts", slow_embed)
+    assert fake_models.process_document(doc_id) == "ingested"
+    assert seen_stuck == [False, False]
+
+
+@pytest.mark.parametrize("ingest", [{"attempts": "x"}, "str", 5, [1, 2], {"attempts": -1000}])
+def test_garbage_ingest_metadata_neither_breaks_worker_nor_sweeper(
+    fake_models, make_doc, session_factory, ingest
+):
+    import asyncio
+
+    from app.workers.requeue import sweep_once
+
+    stuck = make_doc("processing", meta={"ingest": ingest})
+    fine = make_doc("pending", meta={"ingest": ingest})
+    with session_factory() as db:
+        db.execute(
+            text("UPDATE documents SET updated_at=now() - interval '1 day' WHERE id = ANY(:ids)"),
+            {"ids": [stuck, fine]},
+        )
+        db.commit()
+    published = []
+
+    async def publish(msg):
+        published.append(msg["document_id"])
+
+    asyncio.run(sweep_once(publish=publish))  # must not raise
+    assert {str(stuck), str(fine)} <= set(published)
+    assert fake_models.process_document(stuck) == "ingested"
+    assert _attempts(session_factory, stuck) == "1"

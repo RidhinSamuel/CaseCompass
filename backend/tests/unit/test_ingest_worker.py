@@ -5,6 +5,7 @@ re-processing, skip when ready, delete during processing) and the attempt counti
 used by CC-022/CC-023. Real-Postgres behaviour is in tests/functional/test_ingest_worker_db.py.
 """
 import uuid
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -125,6 +126,7 @@ def test_processing_twice_leaves_one_set_of_chunks(env):
     store = Store(doc)
     env.run(store, doc)
     doc.status = "processing"  # redelivered after a crash that never recorded 'ready'
+    doc.updated_at = datetime.now(UTC) - timedelta(days=1)  # the dead worker stopped touching it
     env.run(store, doc)
 
     assert len(store.chunks) == 2 and doc.chunk_count == 2 and doc.status == "ready"
@@ -152,7 +154,7 @@ def test_document_deleted_during_processing_ends_cleanly_without_orphans(env):
     assert store.chunks == []
 
 
-def test_transient_error_is_raised_for_retry_and_document_stays_processing(env):
+def test_transient_error_is_raised_for_retry_and_document_is_released_to_pending(env):
     env.monkeypatch.setattr(
         w, "embed_texts", lambda _t: (_ for _ in ()).throw(ConnectionError("model host down"))
     )
@@ -161,7 +163,7 @@ def test_transient_error_is_raised_for_retry_and_document_stays_processing(env):
 
     with pytest.raises(TransientError):
         env.run(store, doc)
-    assert doc.status == "processing" and doc.doc_metadata["ingest"]["attempts"] == 1
+    assert doc.status == "pending" and doc.doc_metadata["ingest"]["attempts"] == 1
 
 
 def test_database_error_on_write_is_transient(env):
@@ -215,3 +217,110 @@ async def test_handle_message_processes_the_document(monkeypatch):
     doc_id = uuid.uuid4()
     await w.handle_message({"document_id": str(doc_id)})
     assert seen == [doc_id]
+
+
+# --- hardening after independent testing (D1-D4, D6) ---------------------------------
+
+BAD_INGEST = [
+    {"attempts": "x"}, "str", 5, [1, 2], None, {"attempts": None}, {"attempts": [1]},
+    {"attempts": -1000}, {"attempts": True}, {"attempts": 1.5},
+]
+
+
+@pytest.mark.parametrize("ingest", BAD_INGEST)
+def test_garbage_ingest_metadata_counts_as_zero_attempts(env, ingest):
+    doc = _doc("one|two", meta={"ingest": ingest, "page_count": 2})
+    store = Store(doc)
+    assert env.run(store, doc) == "ingested"
+    assert doc.doc_metadata["ingest"] == {"attempts": 1}
+    assert doc.doc_metadata["page_count"] == 2
+
+
+def test_huge_attempts_value_is_treated_as_exhausted(env):
+    doc = _doc("one", meta={"ingest": {"attempts": 10**30}})
+    store = Store(doc)
+    assert env.run(store, doc) == "failed"
+    assert env.calls["embed"] == 0 and doc.status == "failed"
+
+
+@pytest.mark.parametrize("where", ["claim", "failure"])
+def test_database_outage_outside_the_write_phase_is_transient(env, where):
+    doc = _doc("one")
+    store = Store(doc)
+    boom = OperationalError("SELECT", {}, Exception("connection refused"))
+
+    class DownSession(FakeSession):
+        def get(self, *a, **k):
+            if where == "claim" or self.store.fail_now:
+                raise boom
+            return super().get(*a, **k)
+
+    store.fail_now = False
+    if where == "failure":
+        def failing_embed(_t):
+            store.fail_now = True
+            raise RuntimeError("model broke")
+        env.monkeypatch.setattr(w, "embed_texts", failing_embed)
+    with pytest.raises(TransientError):
+        w.process_document(doc.id, session_factory=lambda: DownSession(store))
+
+
+def test_invalid_message_error_truncates_the_payload():
+    big = {"document_id": 5, "blob": "A" * 100_000}
+    with pytest.raises(w.InvalidMessageError) as info:
+        import asyncio
+        asyncio.run(w.handle_message(big))
+    assert len(str(info.value)) < 400
+
+
+def test_recent_processing_document_is_skipped_without_counting_an_attempt(env):
+    doc = _doc("one", status="processing", meta={"ingest": {"attempts": 1}})
+    doc.updated_at = datetime.now(UTC) - timedelta(seconds=5)
+    store = Store(doc)
+    assert env.run(store, doc) == "skipped"
+    assert env.calls["embed"] == 0
+    assert doc.doc_metadata["ingest"]["attempts"] == 1
+
+
+def test_stale_processing_document_is_taken_over(env):
+    doc = _doc("one", status="processing", meta={"ingest": {"attempts": 1}})
+    doc.updated_at = datetime.now(UTC) - timedelta(days=1)
+    store = Store(doc)
+    assert env.run(store, doc) == "ingested"
+    assert doc.doc_metadata["ingest"]["attempts"] == 2
+
+
+def test_transient_error_releases_the_claim_so_the_retry_is_not_skipped(env):
+    env.monkeypatch.setattr(
+        w, "embed_texts", lambda _t: (_ for _ in ()).throw(ConnectionError("down"))
+    )
+    doc = _doc("one")
+    store = Store(doc)
+    with pytest.raises(TransientError):
+        env.run(store, doc)
+    assert doc.status == "pending"
+    env.monkeypatch.setattr(w, "embed_texts", lambda ts: [[0.1] * 384 for _ in ts])
+    doc.updated_at = datetime.now(UTC)  # just released: fresh timestamp, must still be claimable
+    assert env.run(store, doc) == "ingested"
+    assert doc.doc_metadata["ingest"]["attempts"] == 2
+
+
+def test_heartbeat_keeps_a_slow_embedding_from_looking_dead(env):
+    """A live worker embedding many batches refreshes updated_at after each one."""
+    env.monkeypatch.setattr(w, "_EMBED_BATCH", 2)
+    doc = _doc("a|b|c|d|e|f")
+    store = Store(doc)
+    ages = []
+
+    def slow_embed(texts):
+        if ages:  # from the 2nd batch on: how old is the timestamp the sweeper would see?
+            ages.append(datetime.now(UTC) - doc.updated_at)
+        else:
+            ages.append(None)
+        doc.updated_at = datetime.now(UTC) - timedelta(hours=1)  # this batch "took an hour"
+        return [[0.1] * 384 for _ in texts]
+
+    env.monkeypatch.setattr(w, "embed_texts", slow_embed)
+    assert env.run(store, doc) == "ingested"
+    assert len(ages) == 3
+    assert all(a < timedelta(seconds=30) for a in ages[1:])

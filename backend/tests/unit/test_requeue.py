@@ -114,3 +114,34 @@ async def test_broker_down_leaves_document_pending_and_counts_the_error(monkeypa
     assert all(d.status == "pending" for d in docs)
     assert counts()["publish_errors"] == 1  # stops at the first failure
     assert counts()["requeued_pending"] == 0
+
+
+# --- hardening: garbage ingest metadata must not stop the sweep (D1) -----------------
+
+@pytest.mark.parametrize("ingest", [{"attempts": "x"}, "str", 5, [1, 2], None, {"attempts": -1000}])
+async def test_garbage_ingest_metadata_is_requeued_not_fatal(monkeypatch, cfg, ingest):
+    doc = _doc("processing", age_s=2000, meta={"ingest": ingest})
+    db, published, go, counts = _run(monkeypatch, [doc])
+    await go()
+    assert doc.status == "pending" and published == [str(doc.id)]
+
+
+async def test_huge_attempts_is_failed_by_the_sweeper(monkeypatch, cfg):
+    doc = _doc("processing", age_s=2000, attempts=10**30)
+    db, published, go, counts = _run(monkeypatch, [doc])
+    await go()
+    assert doc.status == "failed" and published == []
+
+
+async def test_one_bad_row_does_not_stop_the_batch(monkeypatch, cfg):
+    class Boom(SimpleNamespace):
+        @property
+        def doc_metadata(self):
+            raise RuntimeError("corrupt row")
+
+    bad = Boom(id=uuid.uuid4(), status="processing", updated_at=NOW - timedelta(seconds=2000))
+    good = _doc("pending", age_s=600)
+    db, published, go, counts = _run(monkeypatch, [bad, good])
+    await go()
+    assert published == [str(good.id)]
+    assert counts()["requeued_pending"] == 1

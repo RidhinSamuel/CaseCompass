@@ -34,7 +34,12 @@ async def _save_and_queue(
     source_filename: str | None = None,
     mime_type: str | None = None,
 ) -> Document:
-    """Persist a pending document and publish its ingestion job."""
+    """Persist a pending document and publish its ingestion job.
+
+    The `ingest` metadata key belongs to the worker (attempt counter, failure reason),
+    so a client-supplied one is dropped.
+    """
+    metadata = {k: v for k, v in metadata.items() if k != "ingest"}
     doc = Document(
         user_id=user.id,
         case_id=case_id,

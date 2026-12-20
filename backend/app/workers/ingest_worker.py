@@ -28,6 +28,7 @@ import uuid
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete
@@ -41,10 +42,14 @@ from app.models.document import Document
 from app.queue.rabbitmq import TransientError, rabbitmq
 from app.services.chunker import chunk_text
 from app.services.embeddings import embed_texts
+from app.workers.ingest_meta import ingest_state, parse_attempts
 
 log = logging.getLogger(__name__)
 
 _TRANSIENT = (OperationalError, InterfaceError, ConnectionError, TimeoutError)
+_DB_DOWN = (OperationalError, InterfaceError)
+_EMBED_BATCH = 32  # chunks per embedding call; `updated_at` is refreshed after each batch
+_MAX_PAYLOAD_REPR = 200
 
 
 class InvalidMessageError(ValueError):
@@ -73,6 +78,55 @@ def _fail(doc: Document, attempts: int, reason: str) -> None:
     }
 
 
+def _recently_touched(doc: Document) -> bool:
+    """True if a worker updated the document within PROCESSING_TIMEOUT_SECONDS."""
+    updated = getattr(doc, "updated_at", None)
+    if updated is None:
+        return False
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=UTC)
+    return datetime.now(UTC) - updated < timedelta(seconds=settings.processing_timeout_seconds)
+
+
+def _heartbeat(session_factory: Callable[[], Any], document_id: uuid.UUID) -> None:
+    """Refresh `updated_at` so the sweeper can tell this live worker from a dead one.
+
+    Best effort: a failure here must not fail the ingestion.
+    """
+    try:
+        with session_factory() as db:
+            doc = db.get(Document, document_id)
+            if doc is not None and doc.status == "processing":
+                doc.updated_at = datetime.now(UTC)
+                db.commit()
+    except Exception:  # noqa: BLE001
+        log.warning("Could not refresh heartbeat for document %s", document_id, exc_info=True)
+
+
+def _release(session_factory: Callable[[], Any], document_id: uuid.UUID) -> None:
+    """Hand a document back (`pending`) before a retry, so the retry is not skipped as
+    "being processed". The attempt count is kept. Best effort: if the database is down
+    the sweeper resets the document after PROCESSING_TIMEOUT_SECONDS."""
+    try:
+        with session_factory() as db:
+            doc = db.get(Document, document_id, with_for_update=True)
+            if doc is not None and doc.status == "processing":
+                doc.status = "pending"
+                db.commit()
+    except Exception:  # noqa: BLE001
+        log.warning("Could not release document %s before retry", document_id, exc_info=True)
+
+
+def _embed_with_heartbeat(
+    session_factory: Callable[[], Any], document_id: uuid.UUID, chunks: list[str]
+) -> list[list[float]]:
+    vectors: list[list[float]] = []
+    for start in range(0, len(chunks), _EMBED_BATCH):
+        vectors.extend(embed_texts(chunks[start : start + _EMBED_BATCH]))
+        _heartbeat(session_factory, document_id)
+    return vectors
+
+
 def _claim(db: Any, document_id: uuid.UUID) -> str | _Claim:
     """Lock the document, check it still needs work and count this attempt.
 
@@ -86,10 +140,15 @@ def _claim(db: Any, document_id: uuid.UUID) -> str | _Claim:
         log.info("Document %s is %s, nothing to do", document_id, doc.status)
         return "skipped"
 
-    ingest = dict((doc.doc_metadata or {}).get("ingest") or {})
+    if doc.status == "processing" and _recently_touched(doc):
+        # Another worker holds this document (duplicate delivery): do not count an attempt.
+        log.info("Document %s is being processed by another worker, skipping", document_id)
+        return "skipped"
+
+    ingest = dict(ingest_state(doc.doc_metadata))
     if ingest.get("exhausted"):  # failed earlier, then retried by the user or the sweeper
         ingest = {}
-    attempts = int(ingest.get("attempts", 0))
+    attempts = parse_attempts(ingest)
     if attempts >= settings.max_ingest_attempts:
         _fail(doc, attempts, f"gave up after {attempts} attempts (worker crashed or timed out)")
         db.commit()
@@ -161,14 +220,17 @@ def process_document(
 
     Raises `TransientError` when the failure is worth retrying and attempts remain.
     """
-    with session_factory() as db:
-        claim = _claim(db, document_id)
+    try:
+        with session_factory() as db:
+            claim = _claim(db, document_id)
+    except _DB_DOWN as exc:
+        raise TransientError(_reason(exc)) from exc
     if isinstance(claim, str):
         return claim
 
     try:
         chunks = chunk_text(claim.raw_text)
-        vectors = embed_texts(chunks) if chunks else []   # slow part, no DB lock held
+        vectors = _embed_with_heartbeat(session_factory, document_id, chunks)  # slow, no lock held
         with session_factory() as db:
             try:
                 return _write_chunks(db, document_id, claim, chunks, vectors)
@@ -181,13 +243,17 @@ def process_document(
                 "Transient error ingesting %s (attempt %d/%d): %s",
                 document_id, claim.attempts, settings.max_ingest_attempts, exc,
             )
+            _release(session_factory, document_id)
             raise TransientError(_reason(exc)) from exc
         if isinstance(exc, _TRANSIENT):
             reason = f"transient error after {claim.attempts} attempts: {_reason(exc)}"
         else:
             reason = _reason(exc)
         log.exception("Ingestion failed for document %s", document_id)
-        _record_failure(session_factory, document_id, claim.attempts, reason)
+        try:
+            _record_failure(session_factory, document_id, claim.attempts, reason)
+        except _DB_DOWN as db_exc:
+            raise TransientError(_reason(db_exc)) from db_exc
         return "failed"
 
 
@@ -197,7 +263,10 @@ async def handle_message(payload: dict[str, Any]) -> None:
     try:
         doc_id = uuid.UUID(raw)
     except (AttributeError, TypeError, ValueError) as exc:
-        raise InvalidMessageError(f"missing or invalid document_id in message: {payload!r}") from exc
+        shown = repr(payload)
+        if len(shown) > _MAX_PAYLOAD_REPR:
+            shown = shown[:_MAX_PAYLOAD_REPR] + "...(truncated)"
+        raise InvalidMessageError(f"missing or invalid document_id in message: {shown}") from exc
     # Run the sync DB/embedding work in a thread so we don't block the loop.
     await asyncio.to_thread(process_document, doc_id)
 

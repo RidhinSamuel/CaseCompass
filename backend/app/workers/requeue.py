@@ -29,6 +29,7 @@ from app.core.logging import setup_logging
 from app.db.session import SessionLocal
 from app.models.document import Document
 from app.queue.rabbitmq import rabbitmq
+from app.workers.ingest_meta import ingest_state, parse_attempts
 
 log = logging.getLogger(__name__)
 
@@ -64,27 +65,33 @@ async def sweep_once(
     counts = {"requeued_pending": 0, "reset_processing": 0, "failed": 0, "publish_errors": 0}
     to_publish: list[tuple[str, str]] = []  # (counter name, document id)
 
+    def _handle_doc(doc: Document) -> None:
+        attempts = parse_attempts(ingest_state(doc.doc_metadata))
+        if doc.status == "processing" and attempts >= settings.max_ingest_attempts:
+            doc.status = "failed"
+            doc.doc_metadata = {
+                **(doc.doc_metadata if isinstance(doc.doc_metadata, dict) else {}),
+                "ingest": {
+                    "attempts": attempts,
+                    "error": f"worker timed out; gave up after {attempts} attempts",
+                    "exhausted": True,
+                },
+            }
+            counts["failed"] += 1
+            return
+        kind = "reset_processing" if doc.status == "processing" else "requeued_pending"
+        doc.status = "pending"
+        doc.updated_at = now  # so the next sweep does not pick it up again at once
+        to_publish.append((kind, str(doc.id)))
+
     def select_and_update() -> None:
         with session_factory() as db:
             docs = _stuck_documents(db, now)
             for doc in docs:
-                attempts = int(((doc.doc_metadata or {}).get("ingest") or {}).get("attempts", 0))
-                if doc.status == "processing" and attempts >= settings.max_ingest_attempts:
-                    doc.status = "failed"
-                    doc.doc_metadata = {
-                        **(doc.doc_metadata or {}),
-                        "ingest": {
-                            "attempts": attempts,
-                            "error": f"worker timed out; gave up after {attempts} attempts",
-                            "exhausted": True,
-                        },
-                    }
-                    counts["failed"] += 1
-                    continue
-                kind = "reset_processing" if doc.status == "processing" else "requeued_pending"
-                doc.status = "pending"
-                doc.updated_at = now  # so the next sweep does not pick it up again at once
-                to_publish.append((kind, str(doc.id)))
+                try:
+                    _handle_doc(doc)
+                except Exception:  # noqa: BLE001  one bad row must not stop the batch
+                    log.exception("Requeue sweep skipped document %s", getattr(doc, "id", "?"))
             if docs:
                 db.commit()
 

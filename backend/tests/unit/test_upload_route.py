@@ -123,3 +123,40 @@ def test_upload_blank_pdf(upload):
 def test_upload_too_large(upload):
     r = upload(b"%PDF-" + b"0" * (10 * 1024 * 1024))
     assert r.status_code == 413
+
+
+@pytest.mark.unit
+def test_create_document_drops_client_supplied_ingest_key(app, client, monkeypatch):
+    """The worker owns metadata["ingest"]; a client must not be able to set it (D1)."""
+    db = FakeDb()
+
+    async def fake_publish(_msg):
+        pass
+
+    monkeypatch.setattr(documents_route.rabbitmq, "publish", fake_publish)
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=uuid.uuid4())
+    try:
+        r = client.post(
+            "/api/documents",
+            json={"title": "t", "raw_text": "x", "metadata": {"ingest": {"attempts": 999}, "k": 1}},
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert r.status_code == 201, r.text
+    assert db.added[0].doc_metadata == {"k": 1}
+
+
+@pytest.mark.unit
+async def test_save_and_queue_strips_ingest_key_for_every_caller(monkeypatch):
+    db = FakeDb()
+
+    async def fake_publish(_msg):
+        pass
+
+    monkeypatch.setattr(documents_route.rabbitmq, "publish", fake_publish)
+    doc = await documents_route._save_and_queue(
+        db, SimpleNamespace(id=uuid.uuid4()), title="t", case_id=None, raw_text="x",
+        metadata={"ingest": "str", "page_count": 2},
+    )
+    assert doc.doc_metadata == {"page_count": 2}

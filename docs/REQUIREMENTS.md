@@ -302,7 +302,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Type:** FR. **Role:** Developer, Tester.
 - **Source:** README sections 5, 6.
 - **Status:** Done-Tested (developer + merged; independent tester pending)
-- **Evidence:** `backend/app/workers/ingest_worker.py::_process_document` sets `processing`, chunks, embeds, bulk-inserts chunks with the document's `user_id`/`case_id`, sets `ready` (empty text becomes `ready` with 0 chunks), and marks `failed` on exceptions. Coverage report: **0%** (`workers/ingest_worker.py` 54 of 54 lines missed). It has been exercised only by manual end-to-end runs (README section 11).
+- **Evidence:** `backend/app/workers/ingest_worker.py::process_document` claims the document (`processing`, attempt counted), chunks, embeds in batches of 32 (refreshing `updated_at` after each), writes chunks with the document's `user_id`/`case_id` under a row lock, sets `ready` (empty text becomes `ready` with 0 chunks), and marks `failed` with a stored reason on permanent errors. Covered by `tests/unit/test_ingest_worker.py` and `tests/functional/test_ingest_worker_db.py`; ingest worker line coverage 81% (unit).
 - **Acceptance criteria:**
   1. Given a pending document, after processing: status `ready`, `chunk_count == len(chunks)`, each chunk has the document's `user_id`, `case_id`, a 384-length embedding and a populated `content_tsv`.
   2. Embedding failure leaves status `failed` and zero chunks.
@@ -316,7 +316,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Type:** NFR (reliability). **Role:** Developer, Tester.
 - **Source:** README section 15; `docs/SESSION_HANDOFF.md`.
 - **Status:** Done-Tested (developer + merged; independent tester pending)
-- **Evidence:** `_process_document` inserts chunks without deleting existing ones and `document_chunks` has no unique `(document_id, chunk_index)` constraint (`models/chunk.py`, migration `0001`). A redelivered message, or a retry after a crash between insert and commit of status, can double the chunks and skew BM25 statistics.
+- **Evidence:** Fixed: the chunk write deletes the document's old chunks and inserts the new set in one transaction under a row lock; migration `0004` adds a unique `(document_id, chunk_index)` constraint after removing existing duplicates. Concurrent duplicate deliveries are skipped without counting an attempt. Tests: `test_ingest_worker_db.py`.
+- **Note (D9):** migration `0004` keeps, per `(document_id, chunk_index)`, the row with the lowest `ctid`, which is arbitrary, not the oldest. Acceptable because duplicates were identical re-inserts of the same text; revisit if chunk text can differ between runs.
 - **Acceptance criteria:**
   1. Processing the same document twice leaves exactly one set of chunks (`count == chunk_count`).
   2. Unique constraint on `(document_id, chunk_index)` (migration `0004`); a duplicate insert fails.
@@ -335,7 +336,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Acceptance criteria:**
   1. A sweeper (worker flag or separate command) re-publishes documents `pending` for more than `PENDING_REQUEUE_AFTER_SECONDS` and resets `processing` documents older than `PROCESSING_TIMEOUT_SECONDS` to `pending` then re-publishes.
   2. Re-publishing is safe to repeat (relies on CC-021).
-  3. After `MAX_INGEST_ATTEMPTS` the document becomes `failed` with a stored reason; the UI can show it.
+  3. After `MAX_INGEST_ATTEMPTS` the document becomes `failed` with a stored reason; the UI can show it. **OPEN (stored part done, UI part not):** the reason is stored in `doc_metadata["ingest"]["error"]` but no API field returns it. The raw reason can contain file paths or SQL fragments, so a sanitised field (for example a short fixed category) is needed before the UI shows it.
   4. Sweeper is a no-op when nothing is stuck and logs counts.
 - **Test plan:** unit tests with a fake clock and fake publisher first; functional test that stops the "worker" mid-job.
 - **Dependencies:** CC-021.
