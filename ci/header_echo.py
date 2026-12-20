@@ -1,0 +1,27 @@
+"""Stand-in backend for ci/nginx_test.sh: answers every request with the request headers as JSON.
+
+The nginx test points the proxy at this server to see exactly which X-Forwarded-For and
+X-Real-IP values nginx sends upstream (T-A3-12). Usage: python ci/header_echo.py [port]
+"""
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+class Echo(BaseHTTPRequestHandler):
+    def _answer(self) -> None:
+        body = json.dumps({k.lower(): v for k, v in self.headers.items()}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_GET = do_POST = _answer
+
+    def log_message(self, *args) -> None:  # keep CI output quiet
+        pass
+
+
+if __name__ == "__main__":
+    HTTPServer(("0.0.0.0", int(sys.argv[1]) if len(sys.argv) > 1 else 8000), Echo).serve_forever()

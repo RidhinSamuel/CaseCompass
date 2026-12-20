@@ -197,6 +197,7 @@ async def upload_document(
         text, report = await extract_pdf_text_isolated(
             data,
             user_id=str(current_user.id),
+            client_ip=request.client.host if request.client else None,
             is_disconnected=request.is_disconnected,
         )
     except PdfExtractionError as exc:

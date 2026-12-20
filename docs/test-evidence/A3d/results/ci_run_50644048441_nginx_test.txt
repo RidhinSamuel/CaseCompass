@@ -1,0 +1,3 @@
+2026-12-20T15:31:21.4871848Z ##[group]Run ci/nginx_test.sh case-compass-frontend:ci
+2026-12-20T15:31:22.9156515Z 11 MB upload -> 413
+2026-12-20T15:31:22.9324312Z upstream saw: {"host": "localhost", "x-real-ip": "172.17.0.1", "x-forwarded-for": "172.17.0.1", "x-forwarded-proto": "http", "connection": "close", "user-agent": "curl/8.18.0", "accept": "*/*"}
