@@ -1,17 +1,17 @@
 # Graph Report - agent-acb4f0ad787e9b76b  (2026-12-20)
 
 ## Corpus Check
-- 177 files · ~151,677 words
+- 177 files · ~151,709 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 27 file(s) not represented in the graph (top: .jsonl 13, (none) 8, .conf 2)
 
 ## Summary
-- 2195 nodes · 4409 edges · 144 communities (108 shown, 36 thin omitted)
-- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 227 edges (avg confidence: 0.89)
+- 2195 nodes · 4408 edges · 144 communities (108 shown, 36 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 226 edges (avg confidence: 0.89)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `29ad8bf2`
+- Built from commit: `0a743f11`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -163,24 +163,24 @@
 2. `sweep_once()` - 35 edges
 3. `create_access_token()` - 33 edges
 4. `Store` - 28 edges
-5. `PdfExtractionError` - 25 edges
-6. `_doc()` - 25 edges
+5. `_doc()` - 25 edges
+6. `PdfExtractionError` - 24 edges
 7. `process_document()` - 24 edges
-8. `Settings` - 23 edges
-9. `Document` - 23 edges
+8. `Document` - 23 edges
+9. `Settings` - 23 edges
 10. `get_current_user()` - 23 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `CC-022 Re-queue stuck documents` --references--> `_queue()`  [INFERRED]
-  docs/REQUIREMENTS.md → backend/app/api/routes/documents.py
 - `CC-013 List, get, delete, retry documents with owner isolation` --references--> `_get_owned()`  [INFERRED]
+  docs/REQUIREMENTS.md → backend/app/api/routes/documents.py
+- `CC-022 Re-queue stuck documents` --references--> `_queue()`  [INFERRED]
   docs/REQUIREMENTS.md → backend/app/api/routes/documents.py
 - `Verification runs (2026-12-20, this worktree)` --references--> `test_register_login_me()`  [INFERRED]
   docs/REQUIREMENTS.md → backend/tests/functional/test_auth_flow.py
 - `Okapi BM25 in SQL` --semantically_similar_to--> `Okapi BM25 in SQL`  [INFERRED] [semantically similar]
   docs/pdf-source/overview.html → README.md
-- `CC-014 Upload and storage abuse limits` --references--> `_check_quota()`  [INFERRED]
-  docs/REQUIREMENTS.md → backend/app/api/routes/documents.py
+- `Follow-up defects raised by testers` --references--> `test_retry_keeps_a_valid_extraction_report()`  [INFERRED]
+  docs/REQUIREMENTS.md → backend/tests/functional/test_a1c_retest_db.py
 
 ## Import Cycles
 - None detected.
@@ -654,7 +654,7 @@ Nodes (7): Batch 0 - hygiene (serial, small, do first), Batch A - independent, r
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Tickets` connect `Tickets` to `LLMUnavailableError`, `Case Compass requirements and tickets`, `Project Overview PDF Concepts`, `documents.py`, `login`, `._check_production_safety`, `test_auth_routes.py`, `CC-014 Upload and storage abuse limits`, `test_login_works_for_account_stored_with_capitals`, `test_jwt.py`, `issue_refresh_token`, `SlidingWindowLimiter`, `build_messages`, `security_headers`, `test_documents_create.py`, `embed_texts`, `search.py`, `auth.py`?**
-  _High betweenness centrality (0.056) - this node is a cross-community bridge._
+  _High betweenness centrality (0.035) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `sweep_once()` (e.g. with `Document` and `select_and_update()`) actually correct?**
   _`sweep_once()` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `{
@@ -672,8 +672,8 @@ _Questions this graph is uniquely positioned to answer:_
   _68 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `uuid` be split into smaller, more focused modules?**
   _Cohesion score 0.13900134952766532 - nodes in this community are weakly interconnected._
-- **Why does `SlidingWindowLimiter` connect `SlidingWindowLimiter` to `rag.py`, `search.py`, `auth.py`?**
-  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Why does `get_current_user()` connect `auth.py` to `uuid`, `documents.py`, `create_access_token`, `pytest`, `test_a1b_tester.py`, `test_a3_tester.py`, `Upload Route Tests`, `test_upload_route.py`, `test_auth_routes.py`, `test_a3_fixes.py`, `test_hardening.py`, `test_a1b_retest.py`, `test_documents_create.py`, `search.py`?**
+  _High betweenness centrality (0.021) - this node is a cross-community bridge._
 - **Should `rag.py` be split into smaller, more focused modules?**
   _Cohesion score 0.12169312169312169 - nodes in this community are weakly interconnected._
 

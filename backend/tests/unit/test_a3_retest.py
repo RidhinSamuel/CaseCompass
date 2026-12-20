@@ -105,4 +105,8 @@ def test_pdf_reader_is_the_first_process_the_kernel_kills():
     )
     out = subprocess.run([sys.executable, "-c", code], cwd=pdf_isolation.BACKEND_DIR,
                          capture_output=True, text=True, timeout=60)
-    assert int(out.stdout.strip().splitlines()[-1]) >= 500, out
+    child = int(out.stdout.strip().splitlines()[-1])
+    with open("/proc/self/oom_score_adj") as f:
+        parent = int(f.read())
+    # Relative to the API process (some hosts, e.g. CI runners, start everything at 500).
+    assert child == 1000 or child > parent, f"reader {child}, API {parent}"
