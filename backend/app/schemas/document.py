@@ -21,11 +21,27 @@ def _all_finite(value: Any) -> bool:
     return True
 
 
+def clean_case_id(value: str | None) -> str | None:
+    """Blank (empty or whitespace-only) case id means "no case" (None) on every create
+    path; a NUL byte is rejected because Postgres cannot store it in text (T-B2-1, T-B2-3).
+    Any other id is kept exactly as given."""
+    if value is None:
+        return None
+    if "\x00" in value:
+        raise ValueError("case_id must not contain a NUL byte")
+    return value if value.strip() else None
+
+
 class DocumentCreate(BaseModel):
     title: str = Field(min_length=1, max_length=512)
     case_id: str | None = Field(default=None, max_length=128)
     raw_text: str = Field(min_length=1)
     metadata: dict = Field(default_factory=dict)
+
+    @field_validator("case_id")
+    @classmethod
+    def _clean_case_id(cls, value: str | None) -> str | None:
+        return clean_case_id(value)
 
     @field_validator("metadata")
     @classmethod
@@ -66,6 +82,11 @@ class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=1024)
     case_id: str | None = None
     top_k: int = Field(default=5, ge=1, le=20)
+
+    @field_validator("case_id")
+    @classmethod
+    def _clean_case_id(cls, value: str | None) -> str | None:
+        return clean_case_id(value)
 
 
 class SearchHit(BaseModel):

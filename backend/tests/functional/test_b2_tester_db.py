@@ -1,6 +1,5 @@
-"""Independent tester, batch B2 (cases API) on real Postgres. Open defects are
-`xfail(strict=True)` with their T-B2 id, so they turn red in CI once fixed (remove the
-marker then)."""
+"""Independent tester, batch B2 (cases API) on real Postgres. T-B2 defects were
+`xfail(strict=True)` until fixed; T-B2-1 and T-B2-3 are fixed, so the markers are gone."""
 import os
 import uuid
 from urllib.parse import quote
@@ -9,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 
+from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.models.document import Document
 from app.models.user import User
@@ -92,8 +92,6 @@ def test_system_info_exposes_only_model_names(two_users):
         assert leak not in text, leak
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-B2-1: a NUL byte in the case id reaches Postgres and gives 500")
 def test_nul_in_case_id_is_not_a_500(two_users):
     a, a_id, _b, _b_id = two_users
     with SessionLocal() as db:
@@ -104,8 +102,6 @@ def test_nul_in_case_id_is_not_a_500(two_users):
         assert db.scalar(select(func.count()).select_from(Document)) == before
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-B2-3: JSON create keeps case_id '' and it is listed as a case")
 def test_empty_case_id_is_not_a_case(two_users):
     """The upload form stores an empty case id as "no case" (`case_id or None`); the JSON
     create route stores "" as given, so `GET /api/cases` lists a case with id "" whose
@@ -121,8 +117,18 @@ def test_empty_case_id_is_not_a_case(two_users):
     mp.setattr(rabbitmq, "publish", _no_publish)
     try:
         r = a.post("/api/documents", json={"title": "t", "case_id": "", "raw_text": "hello"},
-                   headers={"Origin": "http://testserver"})
+                   headers={"Origin": get_settings().cors_origins[0]})
     finally:
         mp.undo()
     assert r.status_code == 201, r.text
     assert "" not in [c["case_id"] for c in a.get("/api/cases").json()]
+
+
+def test_stored_blank_case_ids_are_not_cases(two_users):
+    """T-B2-3: rows written before blank ids became NULL ("" or whitespace) are not listed
+    as cases, and a real case next to them still is."""
+    a, a_id, _b, _b_id = two_users
+    for blank in ("", "   "):
+        _add(a_id, blank)
+    _add(a_id, "real-case")
+    assert [c["case_id"] for c in a.get("/api/cases").json()] == ["real-case"]

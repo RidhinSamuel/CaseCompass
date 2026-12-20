@@ -28,7 +28,10 @@ export const Dashboard: React.FC = () => {
   const failed = count((s) => s === 'failed');
   const chunks = documents.reduce((sum, d) => sum + (d.chunk_count || 0), 0);
   const loading = docsQ.isLoading || casesQ.isLoading;
-  const val = (n: number) => (docsQ.isLoading ? '…' : n);
+  const listError = docsQ.isError || casesQ.isError;
+  // While loading, or when the lists failed, no number is shown (a count of 0 would be
+  // made up, not read from data).
+  const val = (n: number) => (docsQ.isLoading ? '…' : docsQ.isError ? '–' : n);
 
   return (
     <div className="page-wrap" style={{ maxWidth: '1200px' }}>
@@ -45,7 +48,7 @@ export const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {(docsQ.isError || casesQ.isError) && (
+      {listError && (
         <div role="alert" data-testid="dashboard-error" className="alert-error" style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <span>Could not load your dashboard data.</span>
           <button type="button" className="btn-secondary" onClick={() => { docsQ.refetch(); casesQ.refetch(); }}>Retry</button>
@@ -56,7 +59,7 @@ export const Dashboard: React.FC = () => {
         <div className="glass-panel stat-card">
           <p className="stat-label"><FileText size={14} aria-hidden="true" /> Documents</p>
           <p className="stat-value" data-testid="count-total">{val(documents.length)}</p>
-          <p className="muted" style={{ fontSize: '0.8rem' }}>{val(chunks)} searchable chunks</p>
+          <p className="muted" style={{ fontSize: '0.8rem' }}>{val(chunks)} searchable {chunks === 1 ? 'chunk' : 'chunks'}</p>
         </div>
         <div className="glass-panel stat-card">
           <p className="stat-label"><CheckCircle2 size={14} aria-hidden="true" /> Ready</p>
@@ -81,7 +84,7 @@ export const Dashboard: React.FC = () => {
         </h2>
         {casesQ.isLoading ? (
           <p role="status" className="muted">Loading cases...</p>
-        ) : cases.length === 0 ? (
+        ) : casesQ.isError ? null : cases.length === 0 ? (
           <p data-testid="cases-empty" className="muted">
             No cases yet. Give a document a Case ID when you upload it and the case appears here.
           </p>
@@ -91,7 +94,7 @@ export const Dashboard: React.FC = () => {
               <Link key={c.case_id} to={`/cases/${encodeURIComponent(c.case_id)}`} className="glass-panel glass-panel-interactive case-card">
                 <strong style={{ fontSize: '1.05rem' }}>{c.case_id}</strong>
                 <p className="muted" style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}>
-                  {c.document_count} {c.document_count === 1 ? 'document' : 'documents'} · {c.chunk_count} chunks
+                  {c.document_count} {c.document_count === 1 ? 'document' : 'documents'} · {c.chunk_count} {c.chunk_count === 1 ? 'chunk' : 'chunks'}
                 </p>
                 <div className="status-chips">
                   {STATUS_ORDER.filter((s) => c.status_counts[s]).map((s) => (
@@ -108,12 +111,12 @@ export const Dashboard: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '1rem', flexWrap: 'wrap' }}>
           <h2 id="recent-heading" style={{ fontSize: '1.25rem', fontWeight: 600 }}>Recent documents</h2>
           <Link to="/documents" className="link" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-            View all ({documents.length}) <ArrowRight size={16} aria-hidden="true" />
+            View all ({val(documents.length)}) <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
         {loading && documents.length === 0 ? (
           <p role="status" className="muted">Loading documents...</p>
-        ) : documents.length === 0 ? (
+        ) : docsQ.isError ? null : documents.length === 0 ? (
           <div data-testid="documents-empty" style={{ textAlign: 'center', padding: '2rem 1rem' }}>
             <p className="muted" style={{ marginBottom: '1rem' }}>No documents uploaded yet.</p>
             <Link to="/documents" className="btn-primary"><PlusCircle size={18} aria-hidden="true" /> Upload Document</Link>

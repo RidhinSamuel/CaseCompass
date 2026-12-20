@@ -95,7 +95,7 @@ export const CaseDetail: React.FC = () => {
         <div style={{ minWidth: 0 }}>
           <h1 style={{ fontSize: '1.8rem', fontWeight: 700, overflowWrap: 'anywhere' }}>{data.case_id}</h1>
           <p className="muted" style={{ marginTop: '0.4rem' }}>
-            {data.document_count} {data.document_count === 1 ? 'document' : 'documents'} · {data.chunk_count} chunks
+            {data.document_count} {data.document_count === 1 ? 'document' : 'documents'} · {data.chunk_count} {data.chunk_count === 1 ? 'chunk' : 'chunks'}
           </p>
         </div>
         <div className="status-chips" style={{ marginTop: 0 }}>

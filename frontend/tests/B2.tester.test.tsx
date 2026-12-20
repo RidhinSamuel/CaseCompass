@@ -1,6 +1,5 @@
-// Independent tester, batch B2. Open defects use `it.fails` with their T-B2 id: the test
-// body states the correct behaviour, so the suite turns red once the defect is fixed
-// (then change `it.fails` to `it`).
+// Independent tester, batch B2. Defects were written as `it.fails` with their T-B2 id (the
+// body states the correct behaviour); the fixed ones are plain `it` now.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { Dashboard } from '../src/pages/Dashboard';
@@ -52,7 +51,7 @@ describe('B2 tester', () => {
     expect(document.querySelector('img[src="x"]')).toBeNull();
   });
 
-  it.fails('T-B2-2: when the lists fail, Dashboard shows the error but no "nothing here" empty states', async () => {
+  it('T-B2-2: when the lists fail, Dashboard shows the error but no "nothing here" empty states', async () => {
     mockApi({
       'GET /auth/me': { body: user },
       'GET /documents': { status: 500, body: { detail: 'x' } },
@@ -64,7 +63,7 @@ describe('B2 tester', () => {
     expect(screen.queryByTestId('documents-empty')).toBeNull();
   });
 
-  it.fails('T-B2-4: theme radio group follows the ARIA radio pattern (arrow keys move the choice)', async () => {
+  it('T-B2-4: theme radio group follows the ARIA radio pattern (arrow keys move the choice)', async () => {
     mockApi({ 'GET /auth/me': { body: user }, 'GET /system/info': { status: 500, body: {} } });
     const { store } = renderPage(<Settings />, { authed: true });
     const light = screen.getByRole('radio', { name: /light/i });
@@ -72,5 +71,40 @@ describe('B2 tester', () => {
     expect(store.getState().theme.mode).toBe('light');
     fireEvent.keyDown(light, { key: 'ArrowRight' });
     expect(store.getState().theme.mode).toBe('dark');
+  });
+
+  it('T-B2-4: only the checked theme radio is a Tab stop, and ArrowLeft wraps back', async () => {
+    mockApi({ 'GET /auth/me': { body: user }, 'GET /system/info': { status: 500, body: {} } });
+    const { store } = renderPage(<Settings />, { authed: true });
+    const light = screen.getByRole('radio', { name: /light/i });
+    const dark = screen.getByRole('radio', { name: /dark/i });
+    fireEvent.click(light);
+    expect([light.tabIndex, dark.tabIndex]).toEqual([0, -1]);
+    fireEvent.keyDown(light, { key: 'ArrowLeft' });
+    expect(store.getState().theme.mode).toBe('dark');
+    expect([light.tabIndex, dark.tabIndex]).toEqual([-1, 0]);
+    expect(document.activeElement).toBe(dark);
+  });
+
+  it('T-B2-5: "1 chunk" is singular on case cards', async () => {
+    mockApi({
+      'GET /auth/me': { body: user },
+      'GET /documents': { body: [] },
+      'GET /cases': { body: [{ case_id: 'c1', document_count: 1, chunk_count: 1, status_counts: { ready: 1 }, last_activity: '2026-01-01T00:00:00Z' }] },
+    });
+    renderPage(<Dashboard />, { authed: true });
+    expect(await screen.findByText(/1 document · 1 chunk$/)).toBeTruthy();
+  });
+
+  it('T-B2-2: counts are not shown as 0 when the lists failed', async () => {
+    mockApi({
+      'GET /auth/me': { body: user },
+      'GET /documents': { status: 500, body: { detail: 'x' } },
+      'GET /cases': { status: 500, body: { detail: 'x' } },
+    });
+    renderPage(<Dashboard />, { authed: true });
+    await screen.findByTestId('dashboard-error');
+    expect(screen.getByTestId('count-total').textContent).not.toBe('0');
+    expect(screen.getByTestId('count-failed').textContent).not.toBe('0');
   });
 });

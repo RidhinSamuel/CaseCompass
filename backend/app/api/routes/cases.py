@@ -50,7 +50,12 @@ def _summary_rows(db: Session, user: User, case_id: str | None = None) -> list[A
             func.coalesce(func.sum(Document.chunk_count), 0),
             func.max(Document.created_at),
         )
-        .where(Document.user_id == user.id, Document.case_id.is_not(None))
+        .where(
+            Document.user_id == user.id,
+            Document.case_id.is_not(None),
+            # Rows stored before blank ids were normalised to NULL are not cases.
+            func.length(func.trim(Document.case_id)) > 0,
+        )
         .group_by(Document.case_id, Document.status)
     )
     if case_id is not None:
@@ -78,6 +83,8 @@ def get_case(
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """One case with its documents (newest first). `404` if it is not the caller's."""
+    if "\x00" in case_id:  # Postgres cannot store NUL, so no such case exists (T-B2-1)
+        raise HTTPException(status_code=404, detail="Case not found")
     summaries = summarize(_summary_rows(db, current_user, case_id))
     if not summaries:
         raise HTTPException(status_code=404, detail="Case not found")

@@ -14,7 +14,7 @@ from app.db.session import get_db
 from app.models.document import Document
 from app.models.user import User
 from app.queue.rabbitmq import rabbitmq
-from app.schemas.document import DocumentCreate, DocumentRead
+from app.schemas.document import DocumentCreate, DocumentRead, clean_case_id
 from app.services.pdf_extract import PdfExtractionError, extract_pdf_text
 from app.workers.ingest_meta import public_failure_reason, valid_extraction
 
@@ -113,6 +113,10 @@ async def upload_document(
     The response's `extraction` field reports pages that could not be read
     (scanned or blank), so a partly scanned PDF is not mistaken for complete.
     """
+    try:
+        case_id = clean_case_id(case_id)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     filename = file.filename or ""
     if not filename.lower().endswith(".pdf"):
         raise HTTPException(
@@ -146,7 +150,7 @@ async def upload_document(
         db,
         current_user,
         title=title,
-        case_id=case_id or None,
+        case_id=case_id,
         raw_text=text,
         # The extraction report is returned to the client so the user can see
         # which pages were not read, instead of assuming the whole file was.
