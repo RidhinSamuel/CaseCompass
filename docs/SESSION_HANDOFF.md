@@ -39,3 +39,10 @@ Eval DB: `case_compass_eval` (start Postgres with `service postgresql start`, pa
 - **Tester rule (owner):** besides code-driven smoke, functional and security tests, the tester must physically drive the running app in a real browser (Playwright with the pre-installed Chromium), click through every page and flow, and save screenshots as proof in `docs/test-evidence/<ticket-or-batch>/`. Any failure is raised as a defect ticket to the developer and architect, not just noted.
 - **Autonomy limits:** agents may implement tickets and push to the working branch only. Merging to `main`, architecture proposals (query rewriting, parent-child or semantic chunking, GraphRAG, agentic RAG, LLM judge, re-ranker swap, metadata boosting) and spending decisions still need the owner's explicit approval.
 - Gemini key: stored as an environment variable on the environment (applies from the next session start, not to a running session). If a live call returns 401/403, the fallback is a network secret for `generativelanguage.googleapis.com`.
+
+## Branch workflow (owner approved)
+
+- One branch per ticket, named `ticket/<batch>-<short-name>` (for example `ticket/A3-documents-api`), created from `main-9v676o`, built in its own git worktree by one developer agent. Pushing these branches is approved; pushing any other branch is not.
+- CI runs on every branch push, so old regression tests are re-run by machine, not by agents.
+- Tester step 1: check every acceptance criterion of the ticket against the code. If any is missing, return the ticket to the developer without further testing. Step 2 (only for complete tickets): test the ticket's changes and what CI cannot do (browser walkthrough with screenshots, pen tests, live model). Do not re-test old code.
+- A passing ticket is merged into `main-9v676o`. Merging `main-9v676o` into `main` happens only through a pull request the owner approves.
