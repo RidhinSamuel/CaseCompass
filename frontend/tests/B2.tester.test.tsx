@@ -108,3 +108,38 @@ describe('B2 tester', () => {
     expect(screen.getByTestId('count-failed').textContent).not.toBe('0');
   });
 });
+
+// Independent retest of T-B2-2: only one of the two lists fails.
+describe('B2 retest', () => {
+  const doc = { id: 'd1', user_id: 'u1', case_id: 'c1', title: 'Lease', status: 'ready', chunk_count: 3, created_at: '2026-01-01T00:00:00Z' };
+  const kase = { case_id: 'c1', document_count: 1, chunk_count: 3, status_counts: { ready: 1 }, last_activity: '2026-01-01T00:00:00Z' };
+
+  it('T-B2-2: only the cases list fails: error, real counts and documents, no "No cases yet"', async () => {
+    mockApi({
+      'GET /auth/me': { body: user },
+      'GET /documents': { body: [doc] },
+      'GET /cases': { status: 500, body: { detail: 'x' } },
+    });
+    renderPage(<Dashboard />, { authed: true });
+    await screen.findByTestId('dashboard-error');
+    expect(await screen.findByText('Lease')).toBeTruthy();
+    expect(screen.getByTestId('count-total').textContent).toBe('1');
+    expect(screen.queryByTestId('cases-empty')).toBeNull();
+    expect(screen.queryByTestId('documents-empty')).toBeNull();
+  });
+
+  it('T-B2-2: only the documents list fails: error, case cards, counts as a dash, no "No documents"', async () => {
+    mockApi({
+      'GET /auth/me': { body: user },
+      'GET /documents': { status: 500, body: { detail: 'x' } },
+      'GET /cases': { body: [kase] },
+    });
+    renderPage(<Dashboard />, { authed: true });
+    await screen.findByTestId('dashboard-error');
+    expect(await screen.findByRole('link', { name: /c1/ })).toBeTruthy();
+    expect(screen.getByTestId('count-total').textContent).toBe('–');
+    expect(screen.queryByTestId('documents-empty')).toBeNull();
+    expect(screen.queryByTestId('cases-empty')).toBeNull();
+    expect(screen.getByRole('link', { name: /view all/i }).textContent).not.toMatch(/\(0\)/);
+  });
+});
