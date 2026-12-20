@@ -311,7 +311,7 @@ Frontend line coverage (`npm run test:coverage`): **81 %** overall (Login, Regis
 
 | Job (name in GitHub) | What it does |
 |---|---|
-| Backend • lint + smoke + unit | `ruff` (app, tests, eval) → smoke → unit with `--cov-fail-under=89` (measured coverage is 90 %) → security tests → `pip-audit` through `ci/pip_audit_gate.py`: **fails** on any finding not waived in `ci/pip_audit_waivers.json` (each waiver has a reason and an expiry date; an expired waiver fails again) |
+| Backend • lint + smoke + unit | `ruff` (app, tests, eval) → smoke → unit with `--cov-fail-under=89` (measured coverage is 90 %) → security tests → `pip-audit` through `ci/pip_audit_gate.py`: **fails** on any finding not waived in `ci/pip_audit_waivers.json` (each waiver has a reason and an expiry date; an expired waiver fails again). Pillow is forced to 13 with a uv `override-dependencies` entry in `backend/pyproject.toml` because the version fastembed allows has CRITICAL advisories; the retrieval evaluation was not re-run after that change |
 | Backend • functional (Postgres + pgvector) | Alembic migrations, then `pytest -m functional` against a `pgvector/pgvector:pg16` service |
 | Frontend • lint + test + build | ESLint + `tsc --noEmit`, Vitest, `npm audit --omit=dev --audit-level=high` (high severity fails), production build |
 | Docker • build images + nginx test | Builds the backend and frontend images, checks the backend runs non-root with the models baked in, and runs `ci/nginx_test.sh` against the frontend container: security headers (also on the SPA and `/assets/` blocks), unknown path returns `index.html`, an 11 MB body gets `413` |

@@ -795,8 +795,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Infra. **Role:** Developer, Tester.
 - **Source:** README section 11 (`.github/workflows/ci.yml`).
-- **Status:** Partial
-- **Evidence:** CI runs ruff, smoke, unit with coverage (no minimum), functional against a pgvector service, and frontend lint, test, build. Gaps: triggers only on `main` (feature branches get no CI unless a PR is open); no security test job, no `pip-audit` or `npm audit`, no coverage threshold, no RabbitMQ or Redis integration job (a Redis service is started but unused), no downgrade check, no image build; CI uses Python 3.11 while the local environment resolved Python 3.13 (a version drift not tested here); no eval smoke.
+- **Status:** Partial (A8 branch `ticket/A8-ci-docker`)
+- **Evidence:** `.github/workflows/ci.yml` now runs on push to any branch and on PRs to `main`, with jobs: lint + smoke + unit (`--cov-fail-under=89`, measured 90%) + security + pip-audit gate (fails on un-waived findings, CC-127); functional (pgvector); frontend lint/test/build/`npm audit`; Docker image build + nginx container test; Trivy scan; compose stack + API smoke; Playwright browser end-to-end. Each job was seen green on GitHub Actions (run id in the A8 report). Still missing: Python 3.11/3.13 matrix (criterion 3), RabbitMQ integration job (criterion 4), Alembic downgrade check, eval smoke; the Redis service in the functional job is still unused.
 - **Acceptance criteria:**
   1. CI runs on every push and pull request.
   2. Jobs: lint, smoke, unit with `--cov-fail-under` (start at today's 78 and raise), functional, security (`-m security`), dependency audit (see CC-127), frontend lint/test/build, Docker image build.
@@ -809,8 +809,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Infra. **Role:** Developer, Tester.
 - **Source:** README sections 5, 12.
-- **Status:** Partial
-- **Evidence:** multi-stage `backend/Dockerfile`, non-root user, models baked in, healthcheck; `docker-compose.yml` runs Postgres, Redis, RabbitMQ, backend, one worker, frontend. Gaps (code read, not run: no Docker here): migrations are a manual step after `up` (README section 12); the worker has no healthcheck; the backend `depends_on` Redis, which nothing uses; Postgres and RabbitMQ ports and `guest/guest` credentials are published in the default file; no resource limits though README states 580 MB per process; the image has no vulnerability scan.
+- **Status:** Partial (A8 branch `ticket/A8-ci-docker`)
+- **Evidence:** Compose now has a one-shot `migrate` service (API and worker wait for it), a worker healthcheck, `mem_limit` (API 2g, worker 1g, frontend 128m), DEV ONLY markers on ports and credentials, and no Redis dependency for the API (nothing uses Redis; the service is kept, noted in the file). CI builds, starts the stack with a fake LLM overlay (`docker-compose.ci.yml`), waits for `/ready` and runs `ci/api_smoke.sh`. Limits: the worker healthcheck only checks that PID 1 is the worker (no heartbeat, a hung consumer is not detected); memory limits are derived from README's 580 MB figure, not measured; no production compose by decision Q6, so criterion 3's "production uses secrets" does not apply.
 - **Acceptance criteria:**
   1. A fresh `docker compose up` reaches a working app without a manual step (migrate on start via an entrypoint or one-shot service).
   2. Worker healthcheck (e.g. heartbeat file or broker connection check).
@@ -824,8 +824,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Infra / Security. **Role:** Developer, Security tester.
 - **Source:** README sections 9, 10.
-- **Status:** Done-Untested
-- **Evidence:** `frontend/Dockerfile` (node build, nginx runtime), `nginx.conf` (SPA fallback, `/api` proxy, 10 MB body, three security headers, `server_tokens off`, healthcheck). Not built or run here (no Docker). Gaps in CC-053 (CSP, HSTS).
+- **Status:** Done-Tested (A8 branch `ticket/A8-ci-docker`)
+- **Evidence:** Image builds in CI. `ci/nginx_test.sh` runs the built container and checks: the three security headers on `/`, on an unknown path and on `/assets/` files; `Server` has no version; unknown path returns `index.html` (200); an 11 MB body gets `413`. The test found a real defect: nginx `add_header` in `location /` and `/assets/` dropped the server-level security headers, so the SPA and assets were served without them; fixed with `frontend/security-headers.conf` included in each block. Gaps in CC-053 (CSP, HSTS) remain.
 - **Acceptance criteria:** image builds in CI; `curl -I` shows the headers; unknown path returns `index.html`; request over 10 MB returns `413`.
 - **Test plan:** CI container test.
 - **Dependencies:** CC-053.
@@ -835,7 +835,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Type:** Infra. **Role:** Developer.
 - **Source:** README section 12 (Neon plus a container host).
 - **Status:** Partial
-- **Evidence:** README gives manual steps for Neon, API, worker and frontend, and `.env.example` references a production compose and Caddy that do not exist (CC-082). Nothing in the repo was deployed or tested.
+- **Evidence:** (A8) Q6 was read as "no production compose": `.env.example` no longer mentions `docker-compose.prod.yml`, Caddy, `DOMAIN` or `WORKER_REPLICAS` (guarded by `tests/unit/test_env_example.py`), `docker-compose.yml` is marked dev/CI only, and README section 12 states the Neon plus container-host path. Awaits the owner's confirmation of Q6. Before A8: README gave manual steps for Neon, API, worker and frontend, and `.env.example` referenced a production compose and Caddy that do not exist (CC-082). Nothing in the repo was deployed or tested.
 - **Acceptance criteria:** decision recorded in Q6; then either a documented and tested `docker-compose.prod.yml` (TLS, secrets, replicas) or the references are removed and the README states the supported path.
 - **Test plan:** `docker compose -f ... config` validates in CI; smoke after deploy against `/ready`.
 - **Dependencies:** Q6.
@@ -1008,8 +1008,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Security. **Role:** Security tester, Developer.
 - **Source:** brief.
-- **Status:** Not built
-- **Evidence:** run on 2026-12-20: `npm audit --omit=dev` shows `react-router` / `react-router-dom` high severity (fix is a major upgrade to v7); `pip-audit` lists advisories in `pillow` 12.3.0 (fix 13.0.0), `filelock`, `pyasn1`, `orjson`, `langgraph-sdk`, `ecdsa`, `dnspython`, `cryptography`, `python-jose`, `multidict`. Several are transitive (for example Pillow via `fastembed`); reachability was not analysed.
+- **Status:** Partial (A8 branch `ticket/A8-ci-docker`)
+- **Evidence:** Triage on 2026-12-20. `npm audit --omit=dev --audit-level=high` reports 0 vulnerabilities (react-router-dom is on 7.x in this tree) and already fails CI on high. pip-audit: Pillow (CRITICAL, fix 13.0.0) is fixed with a uv `override-dependencies` in `backend/pyproject.toml` (fastembed 0.9.0 pins `pillow<13`; unit tests pass and a real MiniLM embedding still returns 384 dimensions with it; the eval V4 numbers were NOT re-run). The other findings (filelock, orjson, langgraph-sdk, multidict, dnspython, all transitive) are waived in `ci/pip_audit_waivers.json` with a reason and expiry 2027-03-20; `ci/pip_audit_gate.py` fails CI on anything not waived and on expired waivers (`tests/unit/test_pip_audit_gate.py`). Reachability reasons in the waiver file are reasoned from code, not tested. Not done: upgrading the waived packages, re-running eval.
 - **Acceptance criteria:**
   1. Each advisory is triaged: fixed by upgrade, or waived in a committed file with reason and expiry.
   2. `pip-audit` and `npm audit --omit=dev --audit-level=high` run in CI and fail on un-waived findings.
