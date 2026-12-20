@@ -92,3 +92,5 @@ graphify-out/transcripts/
 backend/eval/results/tune_*.json
 
 .coverage
+
+.claude/worktrees/
