@@ -28,10 +28,10 @@ Ticket-driven, test-driven development plan. The README is the spec. This file t
 
 | Status | Count |
 |---|---|
-| Done-Tested | 19 |
-| Done-Untested | 10 |
+| Done-Tested | 24 |
+| Done-Untested | 7 |
 | Partial | 16 |
-| Not built | 24 |
+| Not built | 22 |
 | Blocked | 3 |
 | **Total tickets** | **72** |
 
@@ -301,7 +301,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR. **Role:** Developer, Tester.
 - **Source:** README sections 5, 6.
-- **Status:** Done-Untested
+- **Status:** Done-Tested (developer + merged; independent tester pending)
 - **Evidence:** `backend/app/workers/ingest_worker.py::_process_document` sets `processing`, chunks, embeds, bulk-inserts chunks with the document's `user_id`/`case_id`, sets `ready` (empty text becomes `ready` with 0 chunks), and marks `failed` on exceptions. Coverage report: **0%** (`workers/ingest_worker.py` 54 of 54 lines missed). It has been exercised only by manual end-to-end runs (README section 11).
 - **Acceptance criteria:**
   1. Given a pending document, after processing: status `ready`, `chunk_count == len(chunks)`, each chunk has the document's `user_id`, `case_id`, a 384-length embedding and a populated `content_tsv`.
@@ -315,7 +315,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** NFR (reliability). **Role:** Developer, Tester.
 - **Source:** README section 15; `docs/SESSION_HANDOFF.md`.
-- **Status:** Not built
+- **Status:** Done-Tested (developer + merged; independent tester pending)
 - **Evidence:** `_process_document` inserts chunks without deleting existing ones and `document_chunks` has no unique `(document_id, chunk_index)` constraint (`models/chunk.py`, migration `0001`). A redelivered message, or a retry after a crash between insert and commit of status, can double the chunks and skew BM25 statistics.
 - **Acceptance criteria:**
   1. Processing the same document twice leaves exactly one set of chunks (`count == chunk_count`).
@@ -330,7 +330,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** NFR (reliability). **Role:** Developer, Tester.
 - **Source:** README section 15 ("let documents stuck in `pending` be re-queued").
-- **Status:** Not built
+- **Status:** Done-Tested (developer + merged; independent tester pending)
 - **Evidence:** `_queue` in `documents.py` logs and swallows a publish failure, leaving the row `pending` forever. A worker that dies mid-job leaves `processing` forever: the consumer acks with `message.process(requeue=False)` in `queue/rabbitmq.py` regardless of outcome.
 - **Acceptance criteria:**
   1. A sweeper (worker flag or separate command) re-publishes documents `pending` for more than `PENDING_REQUEUE_AFTER_SECONDS` and resets `processing` documents older than `PROCESSING_TIMEOUT_SECONDS` to `pending` then re-publishes.
@@ -344,7 +344,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** NFR (reliability). **Role:** Developer, Tester.
 - **Source:** `backend/app/queue/rabbitmq.py`.
-- **Status:** Partial
+- **Status:** Done-Tested (developer + merged; independent tester pending)
 - **Evidence:** Any handler exception is logged and the message acked (`"Handler failed for message; dropping"`); `_process_document` itself marks the document `failed`. Not handled: malformed JSON or a non-UUID id (dropped, nothing recorded), no dead-letter queue, no retry with backoff for transient DB errors, `prefetch=4` with threads sharing one embedding model.
 - **Acceptance criteria:**
   1. Transient errors (DB connection, model not ready) retry with backoff up to `MAX_INGEST_ATTEMPTS`; permanent errors go to a dead-letter queue.
@@ -357,7 +357,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** NFR. **Role:** Tester.
 - **Source:** README section 5.
-- **Status:** Done-Untested
+- **Status:** Partial (fakes only; no real RabbitMQ integration test, needs CC-100)
 - **Evidence:** `queue/rabbitmq.py` publishes durable queue + persistent messages and consumes with bounded prefetch. Coverage 45%; the only test touching it monkeypatches `connect`/`close`.
 - **Acceptance criteria:**
   1. Publish declares a durable queue and sends `delivery_mode = PERSISTENT`.
