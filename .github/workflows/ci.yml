@@ -206,23 +206,14 @@ jobs:
           tags: case-compass-frontend:ci
           cache-from: type=gha,scope=frontend
 
-      - name: Trivy scan backend (CRITICAL fails; unfixed findings ignored)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: case-compass-backend:ci
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          vuln-type: os,library
-
-      - name: Trivy scan frontend (CRITICAL fails; unfixed findings ignored)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: case-compass-frontend:ci
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          vuln-type: os,library
+      - name: Trivy scan both images (CRITICAL fails; unfixed findings ignored)
+        run: |
+          for img in case-compass-backend:ci case-compass-frontend:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$HOME/.cache/trivy:/root/.cache/" \
+              aquasec/trivy:0.58.2 image --severity CRITICAL --ignore-unfixed \
+              --exit-code 1 --scanners vuln "$img"
+          done
 
   # ------------------------------------------------------------------
   # Docker Compose stack: up, wait for /ready, API smoke (fake LLM, no secrets)
