@@ -28,10 +28,10 @@ Ticket-driven, test-driven development plan. The README is the spec. This file t
 
 | Status | Count |
 |---|---|
-| Done-Tested | 18 |
-| Done-Untested | 8 |
+| Done-Tested | 19 |
+| Done-Untested | 10 |
 | Partial | 16 |
-| Not built | 27 |
+| Not built | 24 |
 | Blocked | 3 |
 | **Total tickets** | **72** |
 
@@ -47,7 +47,7 @@ Ticket-driven, test-driven development plan. The README is the spec. This file t
 | Redis (plan item a) | 4 | 0 | 0 | 0 | 4 | 0 |
 | Frontend | 8 | 0 | 2 | 4 | 2 | 0 |
 | Data model, config | 3 | 2 | 0 | 1 | 0 | 0 |
-| Cleanup and docs | 4 | 0 | 0 | 1 | 3 | 0 |
+| Cleanup and docs | 4 | 0 | 2 | 1 | 1 | 0 |
 | CI, Docker, deploy, observability | 5 | 0 | 1 | 4 | 0 | 0 |
 | Evaluation and tuning | 6 | 0 | 1 | 0 | 4 | 1 |
 | Security test suites and audits | 8 | 0 | 0 | 2 | 6 | 0 |
@@ -288,8 +288,9 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** NFR (test hygiene). **Role:** Developer.
 - **Source:** `docs/SESSION_HANDOFF.md` open item 5; reproduced in this run.
-- **Status:** Not built
+- **Status:** Done-Tested
 - **Evidence:** `test_register_login_me` fails with `409` when its user already exists (run on 2026-12-20: 4 passed, 1 failed).
+- **Result:** `test_register_login_me` now uses a per-run uuid email and deletes the user in a `finally`. `pytest -m functional` run 3 times in a row on one DB: 5 passed each time; the users table is empty afterwards.
 - **Acceptance criteria:**
   1. The test uses a unique email per run (uuid) and deletes it afterwards.
   2. Running `pytest -m functional` three times in a row against the same DB passes each time.
@@ -741,6 +742,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Source:** `CLAUDE.md` documentation rule; README section 13.
 - **Status:** Partial
 - **Evidence:** `.env.example` documents the retrieval and LLM variables but also lists `POSTGRES_USER/PASSWORD/DB`, `RABBITMQ_USER/PASSWORD`, `DOMAIN` ("Domain Caddy requests a TLS certificate for (docker-compose.prod.yml)") and `WORKER_REPLICAS`. No `docker-compose.prod.yml` or Caddy config exists in the repo, and `docker-compose.yml` does not read these variables. `REDIS_URL` and `TOP_K_FINAL` (unused in code) are missing or dead respectively. Its `APP_ENV=production` default combined with `cp .env.example backend/.env` (README section 12) fails the production guard until `JWT_SECRET_KEY` is set (acceptable but should be stated).
+- **Result:** Removed `POSTGRES_*`, `RABBITMQ_USER/PASSWORD`, `DOMAIN`, `WORKER_REPLICAS` and the Caddy/prod-compose references from `.env.example` (owner decision: remove, do not build). Added a note that `APP_ENV=production` needs `JWT_SECRET_KEY` (also in README section 12). New `tests/unit/test_env_example.py` fails if a listed variable is not a `Settings` alias or a stale name returns. Still open from the original criteria: README section 13 vs `config.py` drift check, `TOP_K_FINAL` (unused) and `REDIS_URL` handling.
 - **Acceptance criteria:** every variable in `.env.example` is read by code or compose; every setting in `config.py` is in `.env.example` and README section 13; a unit test compares the three lists and fails on drift; unused `TOP_K_FINAL` removed or wired.
 - **Test plan:** the drift test is written first (red).
 - **Dependencies:** Q6 (production compose).
@@ -749,8 +751,9 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Cleanup. **Role:** Developer.
 - **Source:** `docs/SESSION_HANDOFF.md` open item 4.
-- **Status:** Not built
+- **Status:** Done-Untested
 - **Evidence:** `/requirements.txt` lists `torch>=2.1.0`, `transformers`, `sentence-transformers`, `psycopg2-binary`, `langchain>=0.1.0` - none match `backend/pyproject.toml` (which uses `fastembed`, `psycopg[binary]`, no torch). It is not used by the Dockerfile or CI.
+- **Result:** Removed `torch`, `transformers`, `sentence-transformers` from root `requirements.txt`; `redis` kept for the Redis tickets. The file still differs from `backend/pyproject.toml` (`psycopg2-binary`, `langchain`); it is unused by Docker and CI.
 - **Acceptance criteria:** file deleted (or generated from `uv export` with a header saying so); README project structure and any docs no longer mention it; grep for `requirements.txt` finds no stale claim.
 - **Test plan:** none beyond grep; CI still green.
 - **Dependencies:** none.
@@ -759,8 +762,9 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Cleanup. **Role:** Developer.
 - **Source:** brief.
-- **Status:** Not built
+- **Status:** Done-Untested
 - **Evidence:** `.claude/settings.json` hooks call `C:/Users/<name>/.local/bin/graphify.EXE hook-guard ...`, an absolute Windows path of one machine; on Linux/cloud sessions the hook fails or is ignored. It also exposes a local Windows username in a public repo.
+- **Result:** `.claude/settings.json` hooks now run `graphify` from PATH guarded by `command -v`; no `C:/Users` path remains.
 - **Acceptance criteria:** hooks call `graphify` from `PATH` (or are removed); file contains no absolute user paths; `grep -r "C:/Users" .` finds nothing tracked.
 - **Test plan:** grep check.
 - **Dependencies:** none.
