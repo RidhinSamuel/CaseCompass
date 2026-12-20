@@ -16,10 +16,17 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # Bake the embedding model into the image so containers never download it at startup.
 ARG EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
-RUN /app/.venv/bin/python -c "from fastembed import TextEmbedding; TextEmbedding('${EMBEDDING_MODEL}', cache_dir='/app/models')"
+# Downloads retry (bounded) so a transient Hugging Face failure does not fail the build.
+RUN for i in 1 2 3 4 5; do \
+      /app/.venv/bin/python -c "from fastembed import TextEmbedding; TextEmbedding('${EMBEDDING_MODEL}', cache_dir='/app/models')" && exit 0; \
+      echo "embedding model download failed (attempt $i/5), retrying" >&2; sleep $((i * 10)); \
+    done; exit 1
 # Same for the cross-encoder re-ranker (must match RERANK_MODEL).
 ARG RERANK_MODEL=Xenova/ms-marco-MiniLM-L-6-v2
-RUN /app/.venv/bin/python -c "from fastembed.rerank.cross_encoder import TextCrossEncoder; TextCrossEncoder('${RERANK_MODEL}', cache_dir='/app/models')"
+RUN for i in 1 2 3 4 5; do \
+      /app/.venv/bin/python -c "from fastembed.rerank.cross_encoder import TextCrossEncoder; TextCrossEncoder('${RERANK_MODEL}', cache_dir='/app/models')" && exit 0; \
+      echo "re-ranker download failed (attempt $i/5), retrying" >&2; sleep $((i * 10)); \
+    done; exit 1
 
 COPY app ./app
 COPY alembic ./alembic

@@ -300,3 +300,52 @@ async def test_shutdown_finishes_in_flight_job_then_stops():
     assert done == ["1"]
     assert m1.acked
     assert not m2.acked and m2.nacked is None  # untouched: broker redelivers it
+
+
+# --- startup connect retry (broker listener not open yet) -------------------------------
+
+
+def _flaky_connect(monkeypatch, failures):
+    calls = {"n": 0}
+
+    async def fake_connect_robust(url):
+        calls["n"] += 1
+        if calls["n"] <= failures:
+            raise aio_pika.exceptions.AMQPConnectionError("Connect call failed")
+        return FakeConnection(FakeChannel())
+
+    monkeypatch.setattr(rmq.aio_pika, "connect_robust", fake_connect_robust)
+    return calls
+
+
+async def test_connect_with_retry_waits_for_the_broker(monkeypatch):
+    calls = _flaky_connect(monkeypatch, failures=3)
+    client = RabbitMQClient("amqp://x/", QUEUE)
+    conn = await client.connect_with_retry(timeout=5, delay=0.01)
+    assert conn is client._connection
+    assert calls["n"] == 4
+
+
+async def test_connect_with_retry_gives_up_after_the_timeout(monkeypatch):
+    calls = _flaky_connect(monkeypatch, failures=10_000)
+    client = RabbitMQClient("amqp://x/", QUEUE)
+    with pytest.raises(aio_pika.exceptions.AMQPConnectionError):
+        await client.connect_with_retry(timeout=0.05, delay=0.01)
+    assert 1 <= calls["n"] < 10_000
+
+
+async def test_connect_with_retry_timeout_zero_is_a_single_attempt(monkeypatch):
+    calls = _flaky_connect(monkeypatch, failures=10_000)
+    client = RabbitMQClient("amqp://x/", QUEUE)
+    with pytest.raises(aio_pika.exceptions.AMQPConnectionError):
+        await client.connect_with_retry(timeout=0, delay=0.01)
+    assert calls["n"] == 1
+
+
+async def test_connect_with_retry_does_not_swallow_other_errors(monkeypatch):
+    async def boom(url):
+        raise ValueError("bad url")
+
+    monkeypatch.setattr(rmq.aio_pika, "connect_robust", boom)
+    with pytest.raises(ValueError):
+        await RabbitMQClient("x", QUEUE).connect_with_retry(timeout=5, delay=0.01)

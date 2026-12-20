@@ -1,7 +1,6 @@
 {
   "2": "Project Overview PDF Concepts",
   "8": "Sliding-Window Rate Limiter",
-  "10": "TypeScript Config",
   "11": "Upload Route Tests",
   "12": "Dashboard Screenshot",
   "14": "Documents Page Screenshot",
@@ -9,9 +8,7 @@
   "23": "Search Answer Screenshot",
   "24": "CI Step Definitions",
   "29": "Compose Backend Env Vars",
-  "30": "Partial Scan Warning Screenshot",
   "35": "Compose Build Config",
-  "36": "Compose Postgres Service",
   "37": "CI Functional Job",
   "40": "Compose Volumes & Redis",
   "47": "Compose Backend Service",
@@ -22,7 +19,6 @@
   "52": "CI Frontend Job",
   "55": "CI Env Vars",
   "56": "Favicon Branding",
-  "57": "CI Triggers",
   "59": "Vite Env Types",
   "60": "Backend Package",
   "61": "API Package",
@@ -32,7 +28,6 @@
   "65": "Schemas Package",
   "67": "Functional Tests Package",
   "69": "Smoke Tests Package",
-  "70": "Unit Tests Package",
   "71": "Graphify Rules",
   "72": "RTK Query Hooks Export",
   "73": "Backend Project Metadata"

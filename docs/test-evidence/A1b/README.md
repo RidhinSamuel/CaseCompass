@@ -22,4 +22,4 @@ Playwright (pre-installed Chromium, no trace) against a local stack on 2026-12-2
 |---|---|
 | `04-list-error-retry.jpg` | `GET /api/documents` blocked in the browser (network abort; a 500 gave the same view): "Could not load your documents" with a Retry button, no "No documents uploaded yet" (T-A1b-06 fixed). The header still reads "(0)" |
 | `05-after-retry-list.jpg` | Route unblocked, Retry clicked: the list loads, including the undecodable row through the safe server-side read with its fixed sentence (T-A1b-02 fixed for this case) |
-| `06-retry-corrupt-row-500.jpg` | Retry on that corrupt row: the API returns 500 and the page shows "Retry failed: Internal server error" (new defect T-A1b-08) |
+| `06-retry-corrupt-row-500.jpg` | Retry on that corrupt row: the API returns 500 and the page shows "Retry failed: Internal server error" (new defect T-A1b-08; fixed and verified in `../A1c/`) |

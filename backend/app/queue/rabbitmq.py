@@ -49,6 +49,35 @@ class RabbitMQClient:
                 self._connection = await aio_pika.connect_robust(self.url)
         return self._connection
 
+    async def connect_with_retry(
+        self, timeout: float | None = None, delay: float | None = None
+    ) -> AbstractRobustConnection:
+        """Connect, retrying while the broker is not accepting connections yet.
+
+        `aio_pika.connect_robust` only reconnects after a first success; if the first
+        attempt is refused it raises. A broker that reports healthy before its AMQP
+        listener is up (cold start) would therefore crash the worker. Retries every
+        `delay` seconds until `timeout` seconds have passed (defaults: the
+        RABBITMQ_CONNECT_* settings), then re-raises the last error.
+        """
+        timeout = settings.rabbitmq_connect_timeout_seconds if timeout is None else timeout
+        delay = settings.rabbitmq_connect_retry_seconds if delay is None else delay
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                return await self.connect()
+            except (OSError, aio_pika.exceptions.AMQPError) as exc:
+                if loop.time() + delay > deadline:
+                    log.error("RabbitMQ not reachable after %d attempts: %s", attempt, exc)
+                    raise
+                log.warning(
+                    "RabbitMQ not ready (attempt %d), retrying in %.1fs: %s", attempt, delay, exc
+                )
+                await asyncio.sleep(delay)
+
     async def close(self) -> None:
         if self._connection and not self._connection.is_closed:
             await self._connection.close()
@@ -119,7 +148,7 @@ class RabbitMQClient:
         """
         attempts_cap = max_attempts or settings.max_ingest_attempts
         stop = stop_event or asyncio.Event()
-        conn = await self.connect()
+        conn = await self.connect_with_retry()
         channel = await conn.channel()
         await channel.set_qos(prefetch_count=prefetch)
         queue = await self._declare_queues(channel)
