@@ -315,7 +315,7 @@ Frontend line coverage (`npm run test:coverage`): **81 %** overall (Login, Regis
 | Backend • functional (Postgres + pgvector) | Alembic migrations, then `pytest -m functional` against a `pgvector/pgvector:pg16` service |
 | Frontend • lint + test + build | ESLint + `tsc --noEmit`, Vitest, `npm audit --omit=dev --audit-level=high` (high severity fails), production build |
 | Docker • build images + nginx test | Builds the backend and frontend images, checks the backend runs non-root with the models baked in, and runs `ci/nginx_test.sh` against the frontend container: security headers (also on the SPA and `/assets/` blocks), unknown path returns `index.html`, an 11 MB body gets `413` |
-| Docker • Trivy image scan | Trivy (pinned `aquasec/trivy` container) on both images; **fails on CRITICAL** vulnerabilities that have a fix (`--ignore-unfixed`) |
+| Docker • Trivy image scan | Trivy (pinned `aquasec/trivy` container) on both images; **fails on CRITICAL** vulnerabilities that have a fix (`--ignore-unfixed`). The frontend image runs `apk upgrade` because its base image lagged behind Alpine fixes |
 | Docker • compose stack + API smoke | `docker compose -f docker-compose.yml -f docker-compose.ci.yml up --build`, waits for `/ready` and the worker's healthcheck, then `ci/api_smoke.sh`: register, log in (cookie), upload pasted text, wait until `ready`, search (asserts the retrieval hits and the answer), log out |
 | Browser • Playwright end-to-end | Playwright (Chromium, `e2e/`) against the same stack: register, upload, status polling until `ready`, search, logout, log in again. Screenshots are uploaded as the `e2e-screenshots` workflow artifact |
 
