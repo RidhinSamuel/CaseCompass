@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from app.core.redis_client import redis_gate
 from app.db.session import engine
 
 log = logging.getLogger(__name__)
@@ -24,7 +25,9 @@ def ready() -> JSONResponse:
 
     Load balancers use this to stop routing traffic to an instance that
     cannot serve requests. RabbitMQ is not checked: uploads still succeed
-    without it (documents stay `pending`).
+    without it (documents stay `pending`). Redis is optional (cache and shared rate limits
+    only), so its state is reported in the body (`redis`: `up`, `down` or `disabled`) but
+    never changes the status code.
     """
     try:
         with engine.connect() as conn:
@@ -32,4 +35,4 @@ def ready() -> JSONResponse:
     except Exception:  # noqa: BLE001
         log.warning("Readiness check failed: database unreachable")
         return JSONResponse(status_code=503, content={"status": "unavailable"})
-    return JSONResponse(status_code=200, content={"status": "ready"})
+    return JSONResponse(status_code=200, content={"status": "ready", "redis": redis_gate.status()})

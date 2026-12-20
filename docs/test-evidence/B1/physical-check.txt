@@ -1,0 +1,42 @@
+GET /ready                         {"status":"ready","redis":"up"} (HTTP 200)
+--- identical question twice, then a rewording (cosine 0.995)
+1 first search                     HTTP 200  X-Cache: miss           2003 ms  hits=5
+2 identical search                 HTTP 200  X-Cache: hit               5 ms  hits=5
+3 reworded (Which instead of What) HTTP 200  X-Cache: semantic-hit     46 ms  hits=5
+--- an upload invalidates this user's cache; a pending document keeps answers out of it
+4 after upload, doc pending        HTTP 200  X-Cache: miss           1935 ms  hits=5
+5 again, still pending: no cache   HTTP 200  X-Cache: miss           1917 ms  hits=5
+6 ingestion finished (new version) HTTP 200  X-Cache: miss           1826 ms  hits=5
+7 again                            HTTP 200  X-Cache: hit               6 ms  hits=5
+--- Redis killed (kill -9) while the API keeps running
+8 first search after the kill      HTTP 200  X-Cache: bypass         2011 ms  hits=5
+9 second search after the kill     HTTP 200  X-Cache: bypass         1978 ms  hits=5
+GET /ready                         {"status":"ready","redis":"down"} (HTTP 200)
+--- Redis restarted (empty)
+10 after Redis came back           HTTP 200  X-Cache: miss           1953 ms  hits=5
+11 identical again                 HTTP 200  X-Cache: hit               7 ms  hits=5
+GET /ready                         {"status":"ready","redis":"up"} (HTTP 200)
+--- cache counters (GET /api/system/cache)
+{
+    "enabled": true,
+    "redis": "up",
+    "scope": "all processes",
+    "hits": 1,
+    "semantic_hits": 0,
+    "misses": 1,
+    "bypassed": 0,
+    "stored": 1,
+    "not_stored": 0,
+    "bad_values": 0,
+    "hit_ratio": 0.5,
+    "semantic_threshold": 0.95,
+    "ttl_seconds": 3600,
+    "this_process": {
+        "miss": 22,
+        "store": 20,
+        "hit": 15,
+        "semantic-hit": 9,
+        "bypass": 4,
+        "not-stored": 2
+    }
+}

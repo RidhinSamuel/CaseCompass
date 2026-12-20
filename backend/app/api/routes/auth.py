@@ -38,11 +38,15 @@ from app.services.auth_tokens import (
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-# In-process, per API process (see app/core/rate_limit.py). Login counts failures
-# only: one limiter keyed by email, one by client IP.
-login_email_limiter = SlidingWindowLimiter(settings.login_rate_limit_per_minute, 60)
-login_ip_limiter = SlidingWindowLimiter(settings.login_rate_limit_per_minute, 60)
-register_limiter = SlidingWindowLimiter(settings.register_rate_limit_per_minute, 60)
+# Counted in Redis when available (shared by all API processes), else in process (see
+# app/core/rate_limit.py). Login counts failures only: one limiter keyed by email, one by IP.
+login_email_limiter = SlidingWindowLimiter(
+    settings.login_rate_limit_per_minute, 60, name="login-email"
+)
+login_ip_limiter = SlidingWindowLimiter(settings.login_rate_limit_per_minute, 60, name="login-ip")
+register_limiter = SlidingWindowLimiter(
+    settings.register_rate_limit_per_minute, 60, name="register"
+)
 
 # Verified when the email is unknown so that response time does not reveal
 # whether an account exists.

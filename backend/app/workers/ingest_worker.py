@@ -42,6 +42,7 @@ from app.db.session import SessionLocal
 from app.models.chunk import DocumentChunk
 from app.models.document import Document
 from app.queue.rabbitmq import TransientError, rabbitmq
+from app.services.cache import query_cache
 from app.services.chunker import chunk_text
 from app.services.embeddings import embed_texts
 from app.workers.ingest_meta import (
@@ -309,10 +310,14 @@ def process_document(
         vectors = _embed_with_heartbeat(session_factory, document_id, chunks)  # slow, no lock held
         with session_factory() as db:
             try:
-                return _write_chunks(db, document_id, claim, chunks, vectors)
+                outcome = _write_chunks(db, document_id, claim, chunks, vectors)
             except Exception:
                 db.rollback()
                 raise
+        if outcome == "ingested":
+            # The document is searchable now (committed): drop the user's cached answers.
+            query_cache.bump_docs_version(claim.user_id)
+        return outcome
     except Exception as exc:  # noqa: BLE001
         if isinstance(exc, _TRANSIENT) and claim.attempts < settings.max_ingest_attempts:
             log.warning(

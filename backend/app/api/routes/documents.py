@@ -17,6 +17,7 @@ from app.models.document import Document
 from app.models.user import User
 from app.queue.rabbitmq import rabbitmq
 from app.schemas.document import DocumentCreate, DocumentRead, clean_case_id
+from app.services.cache import query_cache
 from app.services.pdf_extract import PdfExtractionError
 from app.services.pdf_isolation import (
     PdfClientGoneError,
@@ -106,6 +107,8 @@ async def _save_and_queue(
         _persist, db, user, title=title, case_id=case_id, raw_text=raw_text,
         metadata=metadata, source_filename=source_filename, mime_type=mime_type,
     )
+    # After the commit: the user's cached search answers no longer match their documents.
+    await asyncio.to_thread(query_cache.bump_docs_version, user.id)
     await _queue(doc.id)
     return doc
 
@@ -323,6 +326,7 @@ def delete_document(
         doc = _get_owned(db, current_user, document_id)
         db.delete(doc)
         db.commit()
+        query_cache.bump_docs_version(current_user.id)  # a deleted document must leave the answers
     except (ValueError, TypeError, RecursionError):
         # The row cannot be loaded; delete it by id without decoding it.
         db.rollback()
@@ -332,6 +336,7 @@ def delete_document(
         db.commit()
         if result.rowcount == 0:
             raise HTTPException(status_code=404, detail="Document not found") from None
+        query_cache.bump_docs_version(current_user.id)
 
 
 @router.post("/{document_id}/retry", response_model=DocumentRead)
@@ -352,6 +357,7 @@ async def retry_document(
     except (ValueError, TypeError, RecursionError):
         await asyncio.to_thread(db.rollback)
         return await _retry_undecodable(db, current_user, document_id)
+    await asyncio.to_thread(query_cache.bump_docs_version, current_user.id)
     await _queue(doc.id)
     return doc
 
@@ -391,6 +397,7 @@ def _reset_undecodable(db: Session, user: User, document_id: uuid.UUID) -> None:
 
 async def _retry_undecodable(db: Session, user: User, document_id: uuid.UUID) -> Any:
     await asyncio.to_thread(_reset_undecodable, db, user, document_id)
+    await asyncio.to_thread(query_cache.bump_docs_version, user.id)
     await _queue(document_id)
     rows = await asyncio.to_thread(
         _safe_read_rows, db, Document.id == document_id, Document.user_id == user.id

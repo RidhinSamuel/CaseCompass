@@ -42,8 +42,30 @@ class Settings(BaseSettings):
     # Serverless Postgres (e.g. Neon) can take a few seconds to wake from idle.
     db_connect_timeout: int = Field(default=15, gt=0, alias="DB_CONNECT_TIMEOUT")
 
-    # --- Redis ---
-    redis_url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
+    # --- Redis (optional: query cache + shared rate-limit counters; see README "Redis") ---
+    # Empty = Redis is not used at all. A password goes in the URL: redis://:password@host:6379/0
+    # (rediss:// for TLS). Redis is always optional: if it is unreachable the app keeps working
+    # (no cache, in-process rate limits).
+    redis_url: str = Field(default="", alias="REDIS_URL")
+    # Connect and command timeout, so a dead Redis costs a request at most this long.
+    redis_timeout_seconds: float = Field(default=0.25, gt=0, le=5, alias="REDIS_TIMEOUT_SECONDS")
+    # After a Redis error every Redis call is skipped for this long (circuit breaker), so an
+    # outage does not add the timeout to every request.
+    redis_cooldown_seconds: float = Field(default=5.0, ge=0, alias="REDIS_COOLDOWN_SECONDS")
+
+    # --- Query cache (POST /api/search; needs REDIS_URL) ---
+    query_cache_enabled: bool = Field(default=True, alias="QUERY_CACHE_ENABLED")
+    # Lifetime of one cached answer; Redis also evicts the least recently used keys when full.
+    query_cache_ttl_seconds: int = Field(default=3600, ge=1, alias="QUERY_CACHE_TTL_SECONDS")
+    # A different question whose embedding has at least this cosine similarity to a cached one
+    # (same user, case, documents version and settings) reuses its answer. 1.0 = exact matches only.
+    query_cache_semantic_threshold: float = Field(
+        default=0.95, ge=0, le=1, alias="QUERY_CACHE_SEMANTIC_THRESHOLD"
+    )
+    # Recent (embedding, answer) pairs kept per user for semantic matching. 0 = no semantic matching.
+    query_cache_max_entries_per_user: int = Field(
+        default=50, ge=0, le=1000, alias="QUERY_CACHE_MAX_ENTRIES_PER_USER"
+    )
 
     # --- RabbitMQ ---
     rabbitmq_url: str = Field(
@@ -108,8 +130,9 @@ class Settings(BaseSettings):
     # honours the server's Retry-After header.
     llm_timeout_seconds: float = Field(default=30.0, gt=0, alias="LLM_TIMEOUT_SECONDS")
     llm_max_retries: int = Field(default=2, ge=0, alias="LLM_MAX_RETRIES")
-    # Cap on outgoing LLM calls per API process (0 = no cap). Keep it at or
-    # below your Gemini quota divided by the number of API processes.
+    # Cap on outgoing LLM calls per minute (0 = no cap). With REDIS_URL set the count is shared
+    # by all API processes, so this is the global cap: keep it at or below your Gemini quota.
+    # Without Redis it applies per API process: divide the quota by the number of processes.
     llm_requests_per_minute: int = Field(default=10, ge=0, alias="LLM_REQUESTS_PER_MINUTE")
     hf_token: str | None = Field(default=None, alias="HF_TOKEN")
     embedding_dim: int = Field(default=384, alias="EMBEDDING_DIM")

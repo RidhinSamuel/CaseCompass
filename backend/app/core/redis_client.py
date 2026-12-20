@@ -1,0 +1,145 @@
+"""Optional Redis connection that never breaks the app (CC-060).
+
+Redis serves two optional features: the search query cache (`services/cache.py`) and shared
+rate-limit counters (`core/rate_limit.py`). Neither may become a point of failure, so:
+
+- `REDIS_URL` empty means "no Redis": every call raises `RedisUnavailableError` at once.
+- Connect and command timeouts are short (`REDIS_TIMEOUT_SECONDS`) and redis-py's own retries are
+  off, so a dead Redis costs a request at most that long.
+- After any error a circuit breaker skips Redis for `REDIS_COOLDOWN_SECONDS`, so an outage does
+  not add the timeout to every request. The first call after the cooldown probes Redis again.
+- The outage is logged as a warning at most once a minute, and a recovery once. Logs carry the
+  host and port and the error class only, never the URL (it can hold the password), the error
+  text or key or value contents.
+
+Callers catch `RedisUnavailableError` and degrade: skip the cache, count in process.
+The client is synchronous (`redis.Redis`): every caller is either a threadpool route, the
+in-process rate limiter or the ingest worker's thread, and none runs on the event loop.
+"""
+import logging
+import threading
+import time
+from collections.abc import Callable
+from typing import Any, TypeVar
+from urllib.parse import urlsplit
+
+import redis
+from redis.backoff import NoBackoff
+from redis.retry import Retry
+
+from app.core.config import settings
+
+log = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+_WARN_EVERY_SECONDS = 60.0
+
+
+class RedisUnavailableError(Exception):
+    """Redis is not configured, is in its cooldown, or the call failed."""
+
+
+def key_prefix() -> str:
+    """Namespace of every key this app writes: `cc:{APP_ENV}:` (no user text, no secrets)."""
+    return f"cc:{settings.app_env.lower()}:"
+
+
+def _describe(url: str) -> str:
+    """`host:port` of the Redis URL for log lines (never the password or path)."""
+    try:
+        parts = urlsplit(url)
+        return f"{parts.hostname or '?'}:{parts.port or 6379}"
+    except ValueError:
+        return "redis"
+
+
+class RedisGate:
+    """Lazy, timeout-bounded, circuit-broken access to one Redis server."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._client: Any = None
+        self._lock = threading.Lock()
+        self._down_until = 0.0
+        self._was_down = False
+        self._last_warning = float("-inf")
+
+    # ---- configuration ------------------------------------------------------------------
+    @property
+    def configured(self) -> bool:
+        """True if REDIS_URL is set (or a client was injected, as tests do)."""
+        return self._client is not None or bool(settings.redis_url.strip())
+
+    def use_client(self, client: Any) -> None:
+        """Use `client` instead of building one from REDIS_URL (tests; None = rebuild)."""
+        with self._lock:
+            self._client = client
+            self._down_until = 0.0
+            self._was_down = False
+
+    def reset(self) -> None:
+        """Drop the client and the breaker state (tests, or after changing REDIS_URL)."""
+        self.use_client(None)
+        self._last_warning = float("-inf")
+
+    def _build(self) -> Any:
+        return redis.Redis.from_url(
+            settings.redis_url.strip(),
+            socket_connect_timeout=settings.redis_timeout_seconds,
+            socket_timeout=settings.redis_timeout_seconds,
+            retry=Retry(NoBackoff(), 0),  # fail at once; the circuit breaker does the pacing
+            decode_responses=True,
+            health_check_interval=0,
+        )
+
+    # ---- calls ---------------------------------------------------------------------------
+    def call(self, fn: Callable[[Any], T]) -> T:
+        """Run `fn(client)`; raise `RedisUnavailableError` for any problem (never anything else)."""
+        if not self.configured:
+            raise RedisUnavailableError("REDIS_URL is not set")
+        now = self._clock()
+        if now < self._down_until:
+            raise RedisUnavailableError("Redis is in its cooldown after an error")
+        try:
+            with self._lock:
+                if self._client is None:
+                    self._client = self._build()
+                client = self._client
+            result = fn(client)
+        except Exception as exc:  # noqa: BLE001 - a Redis problem must never reach a user
+            self._record_failure(exc)
+            raise RedisUnavailableError(type(exc).__name__) from None
+        self._record_success()
+        return result
+
+    def _record_failure(self, exc: Exception) -> None:
+        now = self._clock()
+        self._down_until = now + settings.redis_cooldown_seconds
+        self._was_down = True
+        if now - self._last_warning >= _WARN_EVERY_SECONDS:
+            self._last_warning = now
+            log.warning(
+                "Redis at %s is unavailable (%s); the query cache is skipped and rate limits "
+                "are counted in this process until it is back",
+                _describe(settings.redis_url), type(exc).__name__,
+            )
+
+    def _record_success(self) -> None:
+        if self._was_down:
+            self._was_down = False
+            log.info("Redis at %s is reachable again", _describe(settings.redis_url))
+
+    # ---- state ---------------------------------------------------------------------------
+    def status(self) -> str:
+        """`"disabled"` (no REDIS_URL), `"up"` (PING answered) or `"down"`."""
+        if not self.configured:
+            return "disabled"
+        try:
+            self.call(lambda c: c.ping())
+        except RedisUnavailableError:
+            return "down"
+        return "up"
+
+
+redis_gate = RedisGate()

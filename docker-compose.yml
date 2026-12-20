@@ -31,13 +31,24 @@ services:
       timeout: 5s
       retries: 10
 
-  # Redis is NOT used by any code yet (planned, ticket CC-060): no service depends on it.
-  # Kept so the planned caching work has a service to point at.
+  # Optional cache and shared rate-limit counters (CC-060 to CC-063). Nothing depends on it
+  # being up: backend and worker work without it. A cache, not a database: no persistence,
+  # and when `maxmemory` is reached the least recently used keys are evicted. Not published
+  # to the host (only the backend and worker reach it on the compose network); if you publish
+  # it for debugging, set a password (`--requirepass`) and put it in REDIS_URL.
   redis:
     image: redis:7-alpine
     container_name: case_compass_redis
-    ports:
-      - "6379:6379"   # DEV ONLY
+    command:
+      - redis-server
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

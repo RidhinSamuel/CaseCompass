@@ -1,0 +1,103 @@
+{
+  "label": "CI fake LLM (no delay), real MiniLM + re-ranker, real Postgres/Redis",
+  "threshold": 0.95,
+  "miss": {
+    "n": 10,
+    "median_ms": 459.4,
+    "p95_ms": 525.9,
+    "min_ms": 417.3,
+    "max_ms": 525.9
+  },
+  "exact_hit": {
+    "n": 10,
+    "median_ms": 12.5,
+    "p95_ms": 23.7,
+    "min_ms": 5.5,
+    "max_ms": 23.7
+  },
+  "semantic_hit": {
+    "n": 7,
+    "median_ms": 30.7,
+    "p95_ms": 49.7,
+    "min_ms": 12.0,
+    "max_ms": 49.7
+  },
+  "rewordings": [
+    {
+      "question": "What interest rate did the court award the buyer for the delay in possession?",
+      "rewording": "Which interest rate did the court award the buyer for the delay in possession?",
+      "cosine": 0.995,
+      "rewording_result": "semantic-hit",
+      "rewording_ms": 44.0
+    },
+    {
+      "question": "Did the COVID-19 lockdown excuse the builder from the delay?",
+      "rewording": "Did the COVID-19 lockdown excuse the builder for the delay?",
+      "cosine": 0.9968,
+      "rewording_result": "semantic-hit",
+      "rewording_ms": 49.7
+    },
+    {
+      "question": "What was the total price of Flat No. B-704?",
+      "rewording": "What was the total price of the Flat No. B-704?",
+      "cosine": 0.9931,
+      "rewording_result": "semantic-hit",
+      "rewording_ms": 43.8
+    },
+    {
+      "question": "When was possession finally offered to the appellant?",
+      "rewording": "When was possession finally offered to the appellant buyer?",
+      "cosine": 0.8928,
+      "rewording_result": "miss",
+      "rewording_ms": 469.5
+    },
+    {
+      "question": "What percentage of the price had the appellant paid by December 2019?",
+      "rewording": "What percentage of the price had the appellant paid by December 2019 ?",
+      "cosine": 1.0,
+      "rewording_result": "semantic-hit",
+      "rewording_ms": 12.0
+    },
+    {
+      "question": "Who decided the civil appeal and on what date?",
+      "rewording": "Who decided the civil appeal, and on what date?",
+      "cosine": 0.9979,
+      "rewording_result": "semantic-hit",
+      "rewording_ms": 23.7
+    },
+    {
+      "question": "What did the State Consumer Commission award for the delay?",
+      "rewording": "What did the State Consumer Commission award for the delay in possession?",
+      "cosine": 0.9359,
+      "rewording_result": "miss",
+      "rewording_ms": 405.9
+    },
+    {
+      "question": "What is the project the flat was booked in called?",
+      "rewording": "What is the name of the project the flat was booked in?",
+      "cosine": 0.9774,
+      "rewording_result": "semantic-hit",
+      "rewording_ms": 30.7
+    },
+    {
+      "question": "Was a shortage of construction workers accepted as a defence?",
+      "rewording": "Was a shortage of construction workers accepted as a defence by the court?",
+      "cosine": 0.9037,
+      "rewording_result": "miss",
+      "rewording_ms": 394.3
+    },
+    {
+      "question": "What was the booking date of the flat?",
+      "rewording": "What was the date of the booking of the flat?",
+      "cosine": 0.9922,
+      "rewording_result": "semantic-hit",
+      "rewording_ms": 26.4
+    }
+  ],
+  "server_counters": {
+    "hits": 11,
+    "semantic_hits": 7,
+    "misses": 15,
+    "stored": 15
+  }
+}

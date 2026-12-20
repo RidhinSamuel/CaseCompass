@@ -23,36 +23,38 @@ Ticket-driven, test-driven development plan. The README is the spec. This file t
 | Partial | Part of the ticket is built; the gap is stated |
 | Not built | Nothing implemented |
 | Blocked | Cannot finish without something outside the repo (key, owner decision, human review) |
+| Won't do | Closed on purpose: the owner decided against it, or it is superseded; the reason is in the ticket |
 
 ## Summary
 
 | Status | Count |
 |---|---|
-| Done-Tested | 24 |
+| Done-Tested | 27 |
 | Done-Untested | 7 |
 | Partial | 16 |
-| Not built | 22 |
+| Not built | 17 |
 | Blocked | 3 |
+| Won't do | 2 |
 | **Total tickets** | **72** |
 
 
-| Area | Tickets | Done-Tested | Done-Untested | Partial | Not built | Blocked |
-|---|---|---|---|---|---|---|
-| Auth | 5 | 2 | 1 | 0 | 2 | 0 |
-| Documents | 7 | 3 | 1 | 1 | 2 | 0 |
-| Ingestion, chunking, embedding | 7 | 2 | 2 | 1 | 2 | 0 |
-| Retrieval | 5 | 4 | 0 | 0 | 1 | 0 |
-| Answer generation | 5 | 2 | 0 | 0 | 1 | 2 |
-| API and platform | 5 | 3 | 0 | 2 | 0 | 0 |
-| Redis (plan item a) | 4 | 0 | 0 | 0 | 4 | 0 |
-| Frontend | 8 | 0 | 2 | 4 | 2 | 0 |
-| Data model, config | 3 | 2 | 0 | 1 | 0 | 0 |
-| Cleanup and docs | 4 | 0 | 2 | 1 | 1 | 0 |
-| CI, Docker, deploy, observability | 5 | 0 | 1 | 4 | 0 | 0 |
-| Evaluation and tuning | 6 | 0 | 1 | 0 | 4 | 1 |
-| Security test suites and audits | 8 | 0 | 0 | 2 | 6 | 0 |
+| Area | Tickets | Done-Tested | Done-Untested | Partial | Not built | Blocked | Won't do |
+|---|---|---|---|---|---|---|---|
+| Auth | 5 | 2 | 1 | 0 | 2 | 0 | 0 |
+| Documents | 7 | 3 | 1 | 1 | 2 | 0 | 0 |
+| Ingestion, chunking, embedding | 7 | 2 | 2 | 1 | 2 | 0 | 0 |
+| Retrieval | 5 | 4 | 0 | 0 | 1 | 0 | 0 |
+| Answer generation | 5 | 2 | 0 | 0 | 1 | 2 | 0 |
+| API and platform | 5 | 3 | 0 | 2 | 0 | 0 | 0 |
+| Redis (plan item a) | 4 | 3 | 0 | 0 | 0 | 0 | 1 |
+| Frontend | 8 | 0 | 2 | 4 | 2 | 0 | 0 |
+| Data model, config | 3 | 2 | 0 | 1 | 0 | 0 | 0 |
+| Cleanup and docs | 4 | 0 | 2 | 1 | 0 | 0 | 1 |
+| CI, Docker, deploy, observability | 5 | 0 | 1 | 4 | 0 | 0 | 0 |
+| Evaluation and tuning | 6 | 0 | 1 | 0 | 4 | 1 | 0 |
+| Security test suites and audits | 8 | 0 | 0 | 2 | 6 | 0 | 0 |
 
-Two honest caveats: `Done-Tested` for a ticket means a test I ran covers the main behaviour, not that every edge case is covered (gaps are named in each ticket); and the three plan items the owner chose (Redis, Case detail/theme, chunk metadata) are all `Not built` or `Partial`.
+Two honest caveats: `Done-Tested` for a ticket means a test I ran covers the main behaviour, not that every edge case is covered (gaps are named in each ticket); and of the three plan items the owner chose, Redis is now built (CC-060, CC-061, CC-063 `Done-Tested`, CC-062 `Won't do`) while Case detail/theme and chunk metadata are `Not built` or `Partial`.
 
 In plain words: the core pipeline (auth, upload, PDF reading, chunking, hybrid retrieval, answer generation with a mock LLM, per-user isolation at retrieval level) is implemented and tested. What is not: the ingest worker has no tests at all, reliability work (idempotent worker, stuck-document re-queue, blocking DB calls) is unbuilt, security hardening beyond basics is unbuilt, none of the three plan items is complete (the Dashboard and Settings pages exist but are partial), the tuning target is unmet and untouched, and live Gemini behaviour has never been checked in this session.
 
@@ -182,13 +184,13 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Type:** Security. **Role:** Developer, Security tester.
 - **Source:** README section 10; plan `Further considerations`; own finding.
 - **Status:** Done-Tested
-- **Evidence:** `backend/app/api/routes/auth.py`: failed logins counted per lower-cased email and per client IP (`LOGIN_RATE_LIMIT_PER_MINUTE`, default 5, `0` = off), then `429` + `Retry-After` (also for the right password while blocked; successes do not count); unknown email runs one bcrypt verify against a dummy hash (unit test asserts the call); register limited per IP (`REGISTER_RATE_LIMIT_PER_MINUTE`); duplicate email stays `409` with the message `Email already registered. Try signing in instead.` (Q10). `SlidingWindowLimiter` gained `check` and `clear`. Tests in `tests/unit/test_auth_routes.py` and `tests/unit/test_rate_limit.py`. Limiters are per process; the shared store stays with CC-063. The CC-125 brute-force security test is not part of this ticket.
+- **Evidence:** `backend/app/api/routes/auth.py`: failed logins counted per lower-cased email and per client IP (`LOGIN_RATE_LIMIT_PER_MINUTE`, default 5, `0` = off), then `429` + `Retry-After` (also for the right password while blocked; successes do not count); unknown email runs one bcrypt verify against a dummy hash (unit test asserts the call); register limited per IP (`REGISTER_RATE_LIMIT_PER_MINUTE`); duplicate email stays `409` with the message `Email already registered. Try signing in instead.` (Q10). `SlidingWindowLimiter` gained `check` and `clear`. Tests in `tests/unit/test_auth_routes.py` and `tests/unit/test_rate_limit.py`. The limiters count in Redis when it is available (CC-063) and per process otherwise. The CC-125 brute-force security test is not part of this ticket.
 - **Acceptance criteria:**
   1. More than N failed logins per minute for one email or one client IP returns `429` with `Retry-After` (N configurable, default 5; `0` = off).
   2. Login for an unknown email takes about as long as a wrong password (verify against a dummy hash); a unit test asserts the dummy verify is called.
   3. Register rate-limited per IP.
   4. Decision recorded for enumeration via `409` (see Q10).
-  5. Limits use the in-process limiter now and the shared store after CC-063.
+  5. Limits use the shared Redis counters when Redis is available (CC-063, built) and the in-process limiter otherwise.
 - **Test plan:** unit tests first (fake clock like `tests/unit/test_rate_limit.py`); security test CC-125 loops 50 bad logins.
 - **Dependencies:** CC-063 (shared counters) for multi-replica correctness.
 
@@ -515,7 +517,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Type:** FR. **Role:** Developer (done).
 - **Source:** README sections 6.5, 8.
 - **Status:** Done-Tested
-- **Evidence:** `routes/search.py`; `tests/unit/test_search_route.py` (answer, per-minute `429` with `Retry-After`, friendly LLM failure) and `tests/unit/test_rate_limit.py` (5 tests). Limits are per process (limiter state in memory): see CC-063.
+- **Evidence:** `routes/search.py`; `tests/unit/test_search_route.py` (answer, per-minute `429` with `Retry-After`, friendly LLM failure) and `tests/unit/test_rate_limit.py` (5 tests). Limits are shared through Redis when it is available and per process otherwise: see CC-063.
 - **Acceptance criteria:** `top_k` 1-20, query 1-1024 chars, daily and per-minute limits, `Retry-After` header.
 - **Test plan:** exists; add validation boundary tests (`top_k` 0 and 21, empty and 1025-char query).
 - **Dependencies:** CC-063 for shared counters.
@@ -570,12 +572,12 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Infra (plan item a). **Role:** Developer, Tester.
 - **Source:** `planCaseCompass.prompt.md` steps 2 and 4.
-- **Status:** Not built
-- **Evidence:** `REDIS_URL` is defined in `core/config.py` and the `redis` package is a dependency, but no code under `backend/app` imports Redis (grep). Compose and CI start a Redis service that nothing uses. README section 13 states "Reserved for caching (not used by the code yet)".
+- **Status:** Done-Tested (developer; independent tester pending)
+- **Evidence:** `backend/app/core/redis_client.py` (`RedisGate`): one lazily built `redis.Redis` per process from `REDIS_URL` (empty = no Redis; password and `rediss://` in the URL), `REDIS_TIMEOUT_SECONDS` (0.25) connect and command timeouts, redis-py retries off, and a circuit breaker (`REDIS_COOLDOWN_SECONDS`, 5) so an outage costs one timeout, not one per request; every failure becomes `RedisUnavailableError`, warnings are logged at most once a minute with host and port only. `/ready` reports `"redis": "up" | "down" | "disabled"` and never fails because of Redis (`routes/health.py`). Keys are `cc:{APP_ENV}:{purpose}:...` with hashed user text. Tests: `tests/unit/test_redis_gate.py` (17: disabled, every error type, breaker and probe, recovery log, log once a minute and no password in logs, client built with the timeouts, password and no retries, a real unreachable port fails in under 1.5 s, `/ready` in three states), `tests/unit/test_redis_config.py`, and the physical check in `docs/test-evidence/B1/physical-check.txt` (`kill -9` on Redis with the real backend: searches `200`, `/ready` `200` with `redis: down`, recovery on restart).
 - **Acceptance criteria:**
-  1. A single `services/cache.py` (or similar) client using `REDIS_URL`, with short connect/command timeouts.
-  2. If Redis is down, search, login and upload still work (cache miss, in-process limiter) and a warning is logged once per minute; `/ready` reports Redis as optional status without failing readiness (see Q3).
-  3. Keys are namespaced `cc:{env}:{purpose}:...`; no user text or secrets in key names (hash them).
+  1. A single `services/cache.py` (or similar) client using `REDIS_URL`, with short connect/command timeouts. **Met.** The client is `core/redis_client.py`; the query cache is `services/cache.py`. It is the synchronous `redis.Redis` (not `redis.asyncio`) because every caller (search route, limiter, ingest worker thread) is synchronous code run in a thread.
+  2. If Redis is down, search, login and upload still work (cache miss, in-process limiter) and a warning is logged once per minute; `/ready` reports Redis as optional status without failing readiness (see Q3). **Met.** Search and `/ready` tested with a dead fake and with a killed real `redis-server`; upload and delete tested with a dead Redis; login uses the limiter fallback (`test_outage_falls_back_to_in_process_counting_and_still_limits`).
+  3. Keys are namespaced `cc:{env}:{purpose}:...`; no user text or secrets in key names (hash them). **Met** (`test_keys_hold_no_question_text_no_case_id_and_the_environment`, hashed rate-limit keys, functional `test_entries_have_a_ttl_and_keys_hold_no_question_text`).
 - **Test plan:** unit tests with `fakeredis`; failure-injection test (client raises `ConnectionError`) first.
 - **Dependencies:** Q1-Q3 answered.
 
@@ -583,43 +585,39 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR / NFR (plan item a). **Role:** Developer, Security tester.
 - **Source:** plan step 4 ("vector search cache").
-- **Status:** Not built
-- **Evidence:** none (no cache anywhere; every search embeds, queries and calls the LLM).
+- **Status:** Done-Tested (developer; independent tester pending)
+- **Evidence:** `backend/app/services/cache.py` (`QueryCache`), `routes/search.py`, invalidation calls in `routes/documents.py` (create, upload, delete, retry) and `workers/ingest_worker.py` (ingestion finished), `GET /api/system/cache` and a `cache` field plus `X-Cache` header on the search response. Design as approved by the owner: exact lookup by (user, case, per-user documents version, settings fingerprint, hash of the normalised question), then a semantic lookup (same MiniLM embedder, cosine >= `QUERY_CACHE_SEMANTIC_THRESHOLD` 0.95, bounded list of `QUERY_CACHE_MAX_ENTRIES_PER_USER` recent entries, no vector index); TTL `QUERY_CACHE_TTL_SECONDS` 3600; Redis `maxmemory-policy allkeys-lru` in compose. Never cached: LLM errors, "not found" answers, empty retrievals, answers computed while one of the user's documents (in that case) is pending or processing. Tests: `tests/unit/test_query_cache.py` (71), `tests/unit/test_search_cache_route.py` (26), `tests/unit/test_cache_invalidation_hooks.py` (11), `tests/functional/test_redis_cache_db.py` (17, real Postgres and Redis), CI compose smoke (`ci/api_smoke.sh`: second identical search must be `hit`). Measured (real backend, real MiniLM and re-ranker, fake LLM, 10 questions): miss 459 ms median, exact hit 12.5 ms, semantic hit 30.7 ms; with a simulated 1.5 s LLM: 1950 ms, 8.1 ms, 33.7 ms (`docs/test-evidence/B1/`).
 - **Acceptance criteria:** (recommended shape; see Q2)
-  1. Cache key = hash of (user id, case id, normalised query, top_k, pipeline settings version, per-user corpus version). Caches retrieval results and, separately, the final answer, with TTLs from config.
-  2. A document create, delete or status change for a user bumps that user's corpus version, so stale answers cannot be served after a delete (test: delete a document then repeat the query; the deleted text is absent).
-  3. User A's cache entry is never returned to user B for the same query (test).
-  4. A cache hit skips embedding, SQL, re-rank and the LLM and does not consume the per-user search quota or the LLM limiter (decision recorded).
-  5. Eval harness bypasses the cache (`CACHE_ENABLED=false` for `backend/eval`).
-  6. Hit/miss counts logged.
+  1. Cache key = hash of (user id, case id, normalised query, top_k, pipeline settings version, per-user corpus version). Caches retrieval results and, separately, the final answer, with TTLs from config. **Met except "retrieval results separately":** only the final answer with its sources and scores is cached (the approved design); the key has every listed part (case id hashed, settings fingerprint over top_k, retrieval, re-rank, embedding and answer models and the system prompt, a random per-user version token).
+  2. A document create, delete or status change for a user bumps that user's corpus version, so stale answers cannot be served after a delete (test: delete a document then repeat the query; the deleted text is absent). **Met** for create, upload, delete, retry and ingestion finished (`test_delete_invalidates_and_deleted_text_is_gone`, real Postgres and Redis). A failed ingestion changes nothing searchable and does not bump. **Limit:** if Redis is down at the moment of a delete the bump is lost and the deleted text can stay in a cached answer until the TTL (an upload cannot go stale this way, because nothing is cached while a document is unfinished).
+  3. User A's cache entry is never returned to user B for the same query (test). **Met** (user id in key and value, checked on read; `test_another_user_never_gets_the_entry`, `test_a_value_planted_under_another_users_key_is_rejected`, functional `test_another_user_never_gets_a_hit_and_never_sees_the_text`, semantic hits included).
+  4. A cache hit skips embedding, SQL, re-rank and the LLM and does not consume the per-user search quota or the LLM limiter (decision recorded). **Partly met, by decision:** an exact hit skips embedding, SQL, re-rank and the LLM; a semantic hit costs one embedding (the lookup needs it) and nothing else; neither uses the LLM limiter. Hits **do** count against the per-user search limits (anti-abuse; a lookup still costs CPU). The owner can reverse this in `routes/search.py` (move `_enforce_search_limits` after the cache lookup).
+  5. Eval harness bypasses the cache (`CACHE_ENABLED=false` for `backend/eval`). **Met without a switch:** the cache lives in the route, and `backend/eval` does not call the route (it calls retrieval directly), so it never sees the cache. `QUERY_CACHE_ENABLED=false` turns the cache off for the API.
+  6. Hit/miss counts logged. **Met:** each search logs `query cache hit|semantic-hit|miss|bypass` with this process's totals, and the totals are in `GET /api/system/cache` (shared through Redis).
 - **Test plan:** unit tests with `fakeredis` first (key isolation, invalidation); functional test for delete-then-search.
-- **Dependencies:** CC-060, CC-034 (key must include permissions/tag filters).
+- **Dependencies:** CC-060, CC-034 (key must include permissions/tag filters). CC-034 is not built: when chunk permissions or tags exist, their filters must go into the settings fingerprint or the key.
 
 ### CC-062 Sessions
 
 - **Type:** FR (plan item a). **Role:** Developer, Security tester.
 - **Source:** plan step 2 ("session state") and step 4 ("session-level context").
-- **Status:** Not built - definition pending, Q1
-- **Evidence:** auth is stateless JWT (24 h); there is no logout endpoint server-side, no token revocation, no conversation context.
-- **Acceptance criteria:** (assumes the recommended meaning: server-side session record for revocation + short per-session search history)
-  1. Each login creates a Redis session keyed by the token `jti` with TTL = token expiry; `get_current_user` rejects a token whose session is missing (when Redis is up).
-  2. `POST /api/auth/logout` deletes the session; the same token then returns `401`.
-  3. If Redis is unavailable, behaviour follows the decision in Q3 (fail-open with warning vs fail-closed); tested both ways.
-  4. Optional: last N queries per session returned by `GET /api/search/history` and never shared across users.
-- **Test plan:** unit tests with `fakeredis` first.
-- **Dependencies:** CC-005 (`jti`), CC-060, Q1, Q3.
+- **Status:** Won't do: superseded by Postgres refresh tokens
+- **Reason:** owner decision (Q1, Q10): login uses a short-lived access JWT cookie plus a refresh token stored (hashed) in Postgres, which already gives logout, rotation and revocation (CC-002, CC-005, `routes/auth.py`, `models/refresh_token.py`). Redis sessions would duplicate that and make login depend on Redis, so none are built. Redis is used for the query cache and shared rate limits only (CC-061, CC-063). The "last N queries per session" idea and conversation memory were never approved and are not built.
+- **Evidence (what covers the need instead):** `tests/functional/test_auth_flow.py::test_cookie_session_refresh_rotation_and_logout` (rotation, replay of an old refresh token is `401`, logout revokes it).
+- **Acceptance criteria:** none; ticket closed.
+- **Dependencies:** none.
 
 ### CC-063 Shared rate-limit counters
 
 - **Type:** NFR (plan item a). **Role:** Developer, Tester.
 - **Source:** README section 15; plan step 4 ("avoid overloading workers during bursts").
-- **Status:** Not built
-- **Evidence:** `core/rate_limit.py::SlidingWindowLimiter` keeps state in process memory (docstring says so); `rag.py::llm_limiter` is likewise per process, so with N API processes the effective limit is up to N times higher.
+- **Status:** Done-Tested (developer; independent tester pending)
+- **Evidence:** `backend/app/core/rate_limit.py`: `SlidingWindowLimiter(limit, window, name=...)` keeps its counters in Redis when it has a name and Redis works: one sorted set per hashed key, one small Lua script that trims, checks and records atomically, timestamps from the Redis server clock, the set never holds more than `limit` entries; same `hit`, `check`, `clear`, `reset` contract. Named limiters: search per minute and per day, login per email and per IP, register, and the global LLM call cap (`rag.llm_limiter`). On any Redis problem the call is counted in process instead (never unlimited). Tests: `tests/unit/test_rate_limit_redis.py` (29: the existing contract run against both the in-process and the Redis backend, two limiters on one Redis enforce one limit, hashed keys, bounded size, outage fallback, recovery), `tests/unit/test_rate_limit.py` unchanged and green, functional `test_two_limiter_instances_share_one_real_redis` and `test_search_limit_is_enforced_through_redis`. Physical (`docs/test-evidence/B1/rate-limit-two-workers.txt`): 2 uvicorn workers, limit 3 a minute, 8 searches by one user: 3 allowed with shared Redis, 6 without Redis, 6 with `REDIS_URL` pointing at a dead port.
 - **Acceptance criteria:**
-  1. A Redis-backed limiter (sorted-set sliding window or atomic Lua) with the same `hit(key) -> wait | None` contract; used for per-user search limits, the LLM cap and the auth limits of CC-004.
-  2. Two limiter instances sharing one Redis enforce one combined limit (test).
-  3. Redis outage falls back to the in-process limiter.
-  4. `LLM_REQUESTS_PER_MINUTE` documented as global, not per process.
+  1. A Redis-backed limiter (sorted-set sliding window or atomic Lua) with the same `hit(key) -> wait | None` contract; used for per-user search limits, the LLM cap and the auth limits of CC-004. **Met** (Lua + sorted set).
+  2. Two limiter instances sharing one Redis enforce one combined limit (test). **Met** (unit with `fakeredis`, functional with a real Redis, physical with two processes).
+  3. Redis outage falls back to the in-process limiter. **Met** (tested with a dead client and a dead port); the limit is then per process again until Redis returns.
+  4. `LLM_REQUESTS_PER_MINUTE` documented as global, not per process. **Met** in README, `.env.example` and `config.py`: global with `REDIS_URL`, per process without.
 - **Test plan:** unit tests written first against the existing `tests/unit/test_rate_limit.py` contract, parametrised over both backends.
 - **Dependencies:** CC-060.
 
@@ -775,10 +773,9 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Cleanup. **Role:** Developer.
 - **Source:** brief; README section 13.
-- **Status:** Not built - conditional, only if the owner declines CC-060
-- **Evidence:** unused `REDIS_URL`, `redis` dependency, compose service and `depends_on`, CI service container.
-- **Acceptance criteria:** if CC-060 to CC-063 are approved, this ticket is closed as "superseded". Otherwise remove `REDIS_URL`, the dependency (`uv lock`), compose and CI entries, README mentions (sections 5, 12, 13, 15), and plan references.
-- **Test plan:** CI green; grep for `redis` finds only intentional mentions.
+- **Status:** Won't do: superseded (Redis is approved and used)
+- **Reason:** CC-060, CC-061 and CC-063 are built, so the `REDIS_URL` setting, the `redis` dependency, the compose service and the CI service container are used, not leftovers. This ticket is not a cache metric (the hit and miss counters are part of CC-061).
+- **Acceptance criteria:** none; ticket closed. (`grep -ri redis` finds only intentional mentions: the client, the cache, the limiter, compose, CI, docs.)
 - **Dependencies:** Q1 to Q3.
 
 ### CC-093 Documentation sync
@@ -1061,9 +1058,9 @@ Recommended order if the owner approves any: P1, then P3, then P4 (all measurabl
 
 | Q | Decision | Status |
 |---|---|---|
-| Q1 Redis use | Two uses: (1) login sessions (logout / revocation), (2) a **query cache**: embed the query, and on a hit return the stored answer and skip retrieval and the LLM. Cache entries are scoped per user (and per `case_id`) so one user never sees another's cached answer, and they are invalidated when that user uploads or deletes a document. | Decided; match threshold and exact design to be confirmed |
+| Q1 Redis use | Two uses: (1) login sessions (logout / revocation) (**superseded**: login uses short JWT cookies plus refresh tokens in Postgres, so no Redis sessions are built, CC-062), (2) a **query cache**: embed the query, and on a hit return the stored answer and skip retrieval and the LLM. Cache entries are scoped per user (and per `case_id`) so one user never sees another's cached answer, and they are invalidated when that user uploads or deletes a document. | Decided; built as CC-061 with a semantic match threshold of 0.95 (`QUERY_CACHE_SEMANTIC_THRESHOLD`) |
 | Q2 Cache policy | Evict least recently used (LRU) when full, plus a TTL. Track hits and misses and expose them. | Decided |
-| Q3 Redis optional? | Not answered. Recommendation: Redis is optional; if it is down, the cache is skipped (cache miss) and the app keeps working. | Awaiting owner OK |
+| Q3 Redis optional? | Redis is optional and fails open: if it is down or `REDIS_URL` is empty, the cache is skipped (cache miss), rate limits are counted in process and `/ready` stays `200`. | Decided (owner-approved design); built as CC-060 |
 | Q4 What is a case | A "case" is a legal matter that groups documents (`case_id`). Recommendation: derive cases from `case_id`, no `cases` table. | Awaiting owner OK |
 | Q5 Chunk permissions, tags, source | Not answered. Recommendation: private-only scope. `permissions` defaults to `private`; `tags` are free labels filterable in search; `source` records upload or paste. | Awaiting owner answer |
 | Q6 Production compose / Caddy | Read as "no": remove the references to `docker-compose.prod.yml`, Caddy and `WORKER_REPLICAS` from `.env.example` and docs. | Decided (confirm) |

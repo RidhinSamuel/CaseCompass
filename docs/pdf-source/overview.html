@@ -171,7 +171,7 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
 </ul>
 <h3>3 · Performance and robustness</h3>
 <ul>
-  <li>Share rate-limit counters across API replicas (today they are per process).</li>
+  <li>Harden the optional Redis (password and TLS outside the dev stack; the query cache and shared rate-limit counters are built, see the README Redis section).</li>
   <li>Make the worker idempotent so a redelivered job cannot duplicate chunks.</li>
   <li>Re-queue documents left <code>pending</code> during a broker outage.</li>
   <li>Move blocking database calls out of async routes.</li>
@@ -180,7 +180,6 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
 <ul>
   <li>OCR for the scanned pages that are now detected and reported, and DOCX support.</li>
   <li>Streaming answers.</li>
-  <li>Redis caching of repeated questions.</li>
   <li>A shared, cached corpus of public statutes alongside private documents.</li>
   <li>Team workspaces.</li>
 </ul>
