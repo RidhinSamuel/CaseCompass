@@ -8,64 +8,40 @@ export interface User {
   created_at: string;
 }
 
+// The session lives in httpOnly cookies that JavaScript cannot read, so no token
+// is kept here or in localStorage. `isAuthenticated` is learned from the server
+// (GET /auth/me on load, or a successful login); `checked` is false until then.
 interface AuthState {
-  token: string | null;
   user: User | null;
   isAuthenticated: boolean;
+  checked: boolean;
 }
 
-// localStorage can throw (private mode, blocked storage); never crash the app.
-const readToken = (): string | null => {
-  try {
-    return localStorage.getItem('token');
-  } catch {
-    return null;
-  }
-};
-
-const writeToken = (token: string | null): void => {
-  try {
-    if (token) {
-      localStorage.setItem('token', token);
-    } else {
-      localStorage.removeItem('token');
-    }
-  } catch {
-    // Ignore: the session still works in memory.
-  }
-};
-
-const initialToken = readToken();
-
 const initialState: AuthState = {
-  token: initialToken,
   user: null,
-  isAuthenticated: !!initialToken,
+  isAuthenticated: false,
+  checked: false,
 };
 
 const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
-    setCredentials: (
-      state,
-      action: PayloadAction<{ token: string; user?: User }>
-    ) => {
-      state.token = action.payload.token;
+    // The server has accepted our cookies (login, or /auth/me succeeded).
+    setCredentials: (state, action: PayloadAction<{ user?: User } | undefined>) => {
       state.isAuthenticated = true;
-      if (action.payload.user) {
+      state.checked = true;
+      if (action.payload?.user) {
         state.user = action.payload.user;
       }
-      writeToken(action.payload.token);
     },
     setUser: (state, action: PayloadAction<User>) => {
       state.user = action.payload;
     },
     logout: (state) => {
-      state.token = null;
       state.user = null;
       state.isAuthenticated = false;
-      writeToken(null);
+      state.checked = true;
     },
   },
 });

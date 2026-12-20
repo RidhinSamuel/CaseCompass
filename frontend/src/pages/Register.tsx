@@ -22,8 +22,8 @@ export const Register: React.FC = () => {
     setErrorMsg(null);
     try {
       await registerUser({ email, password, full_name: fullName }).unwrap();
-      const loginRes = await loginUser({ email, password }).unwrap();
-      dispatch(setCredentials({ token: loginRes.access_token }));
+      await loginUser({ email, password }).unwrap();
+      dispatch(setCredentials());
       navigate('/dashboard');
     } catch (err) {
       setErrorMsg(errorDetail(err, 'Registration failed. Please try again.'));

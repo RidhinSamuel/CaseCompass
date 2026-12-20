@@ -160,7 +160,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Acceptance criteria:**
   1. Correct credentials return `{access_token, token_type: "bearer"}`.
   2. Wrong password and unknown email both return `401` with the same body.
-  3. Token `sub` is the user UUID and `exp` is `JWT_EXPIRE_MINUTES` ahead.
+  3. Token `sub` is the user UUID and `exp` is `ACCESS_TOKEN_EXPIRE_MINUTES` ahead.
 - **Test plan:** unit; criterion 2 needs a route-level unit test (not present today).
 - **Dependencies:** CC-004 for abuse protection.
 
@@ -168,8 +168,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR / Security. **Role:** Developer, Security tester.
 - **Source:** README section 10.
-- **Status:** Done-Untested
-- **Evidence:** `backend/app/api/deps.py::get_current_user` rejects bad tokens, non-UUID `sub`, missing and inactive users with `401`. No test in `backend/tests/` exercises a missing header, malformed token, expired token, deleted user or `is_active = false` (grep for `expired|inactive` in tests finds nothing).
+- **Status:** Done-Tested
+- **Evidence:** `backend/app/api/deps.py::get_current_user` reads a Bearer header or the `cc_access` cookie, validates the token on every request, loads the user and rejects bad tokens, non-UUID `sub`, missing and inactive users with `401` and `WWW-Authenticate: Bearer`. `tests/unit/test_auth_routes.py::test_every_non_public_route_rejects_missing_credentials` enumerates every operation from the OpenAPI schema (so a new unprotected route fails it) with an explicit public allow-list; `tests/security/test_jwt.py` covers expired, tampered, `alg: none`, other-secret, non-UUID `sub`, deleted and inactive user; `tests/functional/test_auth_flow.py::test_deleted_user_token_is_rejected` on a real database. Run 2026-12-20: unit 196, security 32, functional 25 passed (twice).
 - **Acceptance criteria:**
   1. Every route except register, login, `/health`, `/ready` returns `401` with `WWW-Authenticate: Bearer` when the header is missing.
   2. Expired token, tampered signature, `alg: none` token, token signed with another secret, and token whose `sub` is not a UUID each return `401`.
@@ -181,8 +181,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Security. **Role:** Developer, Security tester.
 - **Source:** README section 10; plan `Further considerations`; own finding.
-- **Status:** Not built
-- **Evidence:** `backend/app/api/routes/auth.py` has no rate limit on `/login` or `/register` (only `/search` uses `SlidingWindowLimiter`). `register` returns `409 "Email already registered"` (account enumeration). `login` skips the bcrypt verify when the email is unknown, so response time reveals whether the account exists.
+- **Status:** Done-Tested
+- **Evidence:** `backend/app/api/routes/auth.py`: failed logins counted per lower-cased email and per client IP (`LOGIN_RATE_LIMIT_PER_MINUTE`, default 5, `0` = off), then `429` + `Retry-After` (also for the right password while blocked; successes do not count); unknown email runs one bcrypt verify against a dummy hash (unit test asserts the call); register limited per IP (`REGISTER_RATE_LIMIT_PER_MINUTE`); duplicate email stays `409` with the message `Email already registered. Try signing in instead.` (Q10). `SlidingWindowLimiter` gained `check` and `clear`. Tests in `tests/unit/test_auth_routes.py` and `tests/unit/test_rate_limit.py`. Limiters are per process; the shared store stays with CC-063. The CC-125 brute-force security test is not part of this ticket.
 - **Acceptance criteria:**
   1. More than N failed logins per minute for one email or one client IP returns `429` with `Retry-After` (N configurable, default 5; `0` = off).
   2. Login for an unknown email takes about as long as a wrong password (verify against a dummy hash); a unit test asserts the dummy verify is called.
@@ -196,8 +196,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Security. **Role:** Developer, Security tester.
 - **Source:** README section 10; dependency audit.
-- **Status:** Not built
-- **Evidence:** `pip-audit` reports `python-jose 3.5.0` PYSEC-2026-4298 and `ecdsa` (2). `pyproject.toml` pins `bcrypt==3.2.0` for `passlib`, which is unmaintained. Tokens have only `sub` and `exp` (no `iat`, `jti`, `iss`, `aud`). The frontend keeps the token in `localStorage` (`frontend/src/features/authSlice.ts`), readable by any XSS.
+- **Status:** Done-Tested
+- **Evidence:** `python-jose` replaced by PyJWT (algorithm pinned, HS family only, `iat`/`jti`/`iss`/`aud`/`exp`/`sub` required, wrong `iss`/`aud` rejected, 8 KB cap); `passlib` and the `bcrypt==3.2.0` pin replaced by the `bcrypt` package, with a stored legacy hash verified in a unit test. `pip-audit` on 2026-12-20 no longer lists `python-jose`, `ecdsa`, `pyasn1` or `rsa` (remaining advisories are other packages: pillow, filelock, orjson, dnspython, langgraph-sdk, multidict). Token storage decided as httpOnly cookie plus refresh token (README section 10, Q10): `refresh_tokens` table (migration `0005_refresh_tokens`, upgrade/downgrade/upgrade run), `POST /api/auth/refresh` and `/logout`, CSRF origin check (`app/core/csrf.py`), frontend without `localStorage` token. Verified by unit, functional and Vitest tests; not verified in a real browser (cookie attributes, `SameSite` and `Secure` behaviour are asserted on the `Set-Cookie` headers only).
 - **Acceptance criteria:**
   1. JWT library replaced by a maintained one (for example PyJWT) with `algorithms` pinned to the configured algorithm; `pip-audit` shows no advisory for it.
   2. Tokens carry `iat`, `jti`, `iss`, `aud`; decode rejects wrong `iss`/`aud`.
@@ -978,8 +978,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Security. **Role:** Security tester.
 - **Source:** brief; README section 10.
-- **Status:** Not built
-- **Evidence:** token round trip and expiry tested in `test_security.py`; hostile tokens not.
+- **Status:** Done-Tested
+- **Evidence:** `backend/tests/security/test_jwt.py` (23 tests) written first and run against the python-jose code: 21 passed, `test_missing_exp_rejected` and `test_oversized_token_rejected` failed (the old code accepted a token without `exp` and one over 8 KB). Both pass after the PyJWT change; the alg `none` (three spellings), wrong secret, RS256 header confusion (with a foreign key and with the real secret), tampered payload, foreign `sub`, expired, non-UUID `sub`, garbage, deleted-user and inactive-user cases pass before and after.
 - **Acceptance criteria:** `alg: none`, HS256 token signed with the public/other secret, RS256-header confusion, tampered payload, `sub` of another user's UUID without a valid signature, missing `exp`, `exp` in the past, huge token (> 8 KB), and the token of a deleted or deactivated user all return `401`.
 - **Test plan:** `tests/security/test_jwt.py`, written first, expected to pass on current code; re-run after CC-005.
 - **Dependencies:** none.
@@ -1070,7 +1070,7 @@ Recommended order if the owner approves any: P1, then P3, then P4 (all measurabl
 | Q7 Chunk size | Keep 800 characters / 120 overlap for now. Hybrid chunking is a later step, after everything else is built, and needs the owner's approval first. Chunk size is not a tuning knob until then. | Decided |
 | Q8 Missed target | Record the result and continue. Never stop. Discuss next steps afterwards. | Decided |
 | Q9 Gemini model | Change the default to a smaller, cheaper model to avoid rate limits. Pick it from the model list once the key works. | Decided |
-| Q10 Auth | Duplicate email: keep `409` with a clear message. Token storage: owner unsure. Recommendation: `httpOnly` cookie (JavaScript cannot read it, which limits XSS theft) with `SameSite`, still accepting a Bearer header for API clients; the server validates the token on every request. `python-jose` to PyJWT: not answered, recommended. | Awaiting owner OK on cookie and PyJWT |
+| Q10 Auth | Duplicate email: keep `409` with a clear message. Token storage: owner delegated the choice; decided (orchestrator recommendation, owner binding: httpOnly cookie, server validates every request, Bearer header still accepted, `python-jose` to PyJWT). Design: short-lived access JWT (15 min, `ACCESS_TOKEN_EXPIRE_MINUTES`) in an httpOnly `SameSite=Lax` cookie (`Secure` in production); refresh token (7 days, random, only its SHA-256 stored in `refresh_tokens`, rotated on use, revoked on logout) via `POST /api/auth/refresh` and `/logout`; CSRF protection by `SameSite=Lax` plus an `Origin`/`Referer` check against `CORS_ORIGINS` on cookie-authenticated writes; login and register rate limits per email/IP. See README section 10. | Built (Batch A2) |
 | Q11 Quota | Build the per-user quota mechanism now, with the default value unlimited. Set real numbers later if API costs need it. | Decided |
 | Q12 Eval review | Owner is reviewing about 30 questions in parallel. Work continues meanwhile. | In progress (owner) |
 | Q13 Other files | `medical-research-idea.txt` is a separate project. It stays where it is and no agent may read it or take context from it. `planCaseCompass.prompt.md` stays as is. | Decided |

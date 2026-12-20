@@ -92,7 +92,7 @@ All retrieved passages: [`docs/screenshots/06-search-citations.jpg`](docs/screen
 
 ```mermaid
 flowchart LR
-    UI["React + Redux Toolkit<br/>(Vite, TypeScript)"] -- "/api (JWT)" --> API["FastAPI<br/>(stateless)"]
+    UI["React + Redux Toolkit<br/>(Vite, TypeScript)"] -- "/api (httpOnly cookie or Bearer JWT)" --> API["FastAPI<br/>(stateless access tokens)"]
     API -- "save document<br/>status = pending" --> PG[("PostgreSQL 16<br/>+ pgvector")]
     API -- "publish {document_id}" --> MQ[["RabbitMQ<br/>durable queue"]]
     MQ -- consume --> W1["Ingest worker 1"]
@@ -212,26 +212,30 @@ Both branches filter `WHERE c.user_id = :user_id` (and `case_id` if given). That
 
 ```
 users ──< documents ──< document_chunks
+  └──< refresh_tokens
 ```
 
 | Table | Key columns |
 |---|---|
 | `users` | `id` (UUID), `email` (unique), `full_name`, `hashed_password` (bcrypt), `is_active` |
+| `refresh_tokens` | `id`, `user_id` → users (cascade), `token_hash` (SHA-256 of the random refresh token, unique; the token itself is never stored), `expires_at`, `revoked`, `created_at` |
 | `documents` | `id`, `user_id` → users (cascade), `case_id`, `title`, `source_filename`, `mime_type`, `raw_text`, `status` (`pending → processing → ready / failed`), `chunk_count`, `doc_metadata` (JSONB, e.g. `page_count`; the worker keeps `ingest.attempts` and, on failure, `ingest.error` here) |
 | `document_chunks` | `id`, `document_id` → documents (cascade), **`user_id`** and `case_id` (denormalised for filtering), `chunk_index`, `content`, `embedding vector(384)`, `content_tsv` (generated `tsvector`), `content_len` (generated lexeme count, for BM25), `chunk_metadata` (JSONB) |
 
-All tables have `created_at` / `updated_at`. Schema is managed with **Alembic** (`backend/alembic/versions/`): `0001_initial` creates the tables, enables the `vector` extension and adds the indexes; `0002_hnsw_vector_index` replaces the original IVFFlat vector index with HNSW, which stays accurate as data grows; `0003_bm25_columns` adds the generated `content_tsv` / `content_len` columns, a GIN index on `content_tsv` and a `(user_id, case_id) INCLUDE (content_len)` index for BM25.
+All tables have `created_at` / `updated_at`. Schema is managed with **Alembic** (`backend/alembic/versions/`): `0001_initial` creates the tables, enables the `vector` extension and adds the indexes; `0002_hnsw_vector_index` replaces the original IVFFlat vector index with HNSW, which stays accurate as data grows; `0003_bm25_columns` adds the generated `content_tsv` / `content_len` columns, a GIN index on `content_tsv` and a `(user_id, case_id) INCLUDE (content_len)` index for BM25; `0004_unique_chunk_index` makes `(document_id, chunk_index)` unique; `0005_refresh_tokens` adds the `refresh_tokens` table.
 
 Deleting a document deletes its chunks (`ON DELETE CASCADE`). `raw_text` is kept so a failed ingestion can be retried without re-uploading.
 
 ## 8. API reference
 
-Base path `/api`. All routes except register, login and health need `Authorization: Bearer <JWT>`. Interactive docs at `http://localhost:8000/docs` (disabled when `APP_ENV=production`).
+Base path `/api`. All routes except register, login, refresh, logout and health/ready need an access token, sent either as the `cc_access` httpOnly cookie (set by login; what the web app uses) or as `Authorization: Bearer <JWT>` (curl, scripts, tests); the header wins if both are present. Cookie-authenticated writes also need an allowed `Origin`/`Referer` (see section 10). Interactive docs at `http://localhost:8000/docs` (disabled when `APP_ENV=production`).
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/auth/register` | Create account `{email, password (≥8), full_name?}` → `201` user |
-| `POST` | `/api/auth/login` | Form fields `username`, `password` → `{access_token, token_type}` |
+| `POST` | `/api/auth/register` | Create account `{email, password (≥8), full_name?}` → `201` user; `409` if the email is registered (`"Email already registered. Try signing in instead."`); `429` + `Retry-After` after `REGISTER_RATE_LIMIT_PER_MINUTE` requests per IP |
+| `POST` | `/api/auth/login` | Form fields `username`, `password` → `{access_token, token_type}` and sets the `cc_access` (15 min) and `cc_refresh` (7 days, path `/api/auth`) httpOnly cookies. Wrong password and unknown email both give the same `401`; `429` + `Retry-After` once `LOGIN_RATE_LIMIT_PER_MINUTE` failures per minute were seen for the email or the client IP |
+| `POST` | `/api/auth/refresh` | Uses the `cc_refresh` cookie: rotates it (the old one is revoked) and issues a new access token and cookies; `401` and cleared cookies if it is missing, unknown, revoked or expired |
+| `POST` | `/api/auth/logout` | Revokes the refresh token and clears both cookies → `204` (also without a session) |
 | `GET` | `/api/auth/me` | Current user |
 | `POST` | `/api/documents` | Create from text `{title, raw_text, case_id?, metadata?}` → `201`, queued |
 | `POST` | `/api/documents/upload` | Multipart `title`, `case_id?`, `file` (PDF ≤10 MB) → `201`, queued; the response's `extraction` field lists pages that were not read (scanned / blank). Errors: `413` too big, `415` not a PDF, `422` no page with extractable text / encrypted |
@@ -248,6 +252,8 @@ Example:
 ```bash
 TOKEN=$(curl -s -X POST localhost:8000/api/auth/login \
   -d 'username=me@example.com&password=supersecret' | jq -r .access_token)
+# (the token is valid for ACCESS_TOKEN_EXPIRE_MINUTES, default 15; log in again or use a cookie
+#  jar: curl -c jar -b jar ... and POST /api/auth/refresh with -H 'Origin: http://localhost:5173')
 
 curl -X POST localhost:8000/api/documents/upload -H "Authorization: Bearer $TOKEN" \
   -F title="Meera Raghavan v. Coastline Builders" -F case_id=CASE-2026-014 \
@@ -264,18 +270,22 @@ React 19 + TypeScript + Vite, state with **Redux Toolkit**, API calls with **RTK
 
 | Page | What it does |
 |---|---|
-| **Login / Register** | Create an account and sign in; the JWT is kept in Redux and `localStorage` |
+| **Login / Register** | Create an account and sign in; the session lives in httpOnly cookies, so no token is kept in Redux or `localStorage` |
 | **Dashboard** | Totals (documents, embedded chunks, documents still in the queue) and recent documents |
 | **Documents** | Upload a PDF or paste text, with title and optional case ID; list with live status (re-fetched every 3 s while any document is `pending` or `processing`, and not at all once all have settled), chunk count and pages read, **Retry** for failed and **Delete**; upload errors (`413`, `415`, `422`) show the server message inline |
 | **AI Search** | Ask a question, optionally filter by case ID and choose top-k; shows the generated answer and the cited passages with scores |
 | **Settings** | Account and system settings |
 
-Protected routes redirect to `/login`. The layout is responsive (CSS `@media` rules at 900 px and 640 px: the Documents grid stacks, the navbar collapses to a menu button, the search row stacks); no horizontal scroll was seen at 360, 390, 768 and 1280 px (Playwright check, screenshots in `docs/test-evidence/A7/`). If any request returns `401` (expired token), the user is logged out automatically. In development Vite proxies `/api` to `localhost:8000`; in Docker, nginx serves the build and proxies `/api` to the backend.
+Protected routes redirect to `/login`. The layout is responsive (CSS `@media` rules at 900 px and 640 px: the Documents grid stacks, the navbar collapses to a menu button, the search row stacks); no horizontal scroll was seen at 360, 390, 768 and 1280 px (Playwright check, screenshots in `docs/test-evidence/A7/`). On load the app calls `GET /auth/me` to find out whether the cookies are still valid. If any request returns `401` (expired access token), the client calls `POST /auth/refresh` once (parallel `401`s share that one call) and repeats the request; if the refresh fails the user is logged out and cached data is dropped. Logout calls `POST /auth/logout`. Requests use `credentials: 'include'`. In development Vite proxies `/api` to `localhost:8000`; in Docker, nginx serves the build and proxies `/api` to the backend.
 
 ## 10. Security and privacy
 
 - **Per-user isolation:** enforced in SQL on every retrieval query and on every document route (other users' documents return `404`, not `403`, so their existence isn't revealed).
-- **Auth:** bcrypt password hashes; HS256 JWTs carrying the user id, default 24 h expiry.
+- **Passwords:** bcrypt via the `bcrypt` package (passlib was dropped; hashes written by the old code still verify, covered by a unit test with a stored legacy hash). Only the first 72 bytes of a password count (a bcrypt property).
+- **Access tokens:** HS256 (HS384/HS512 allowed, nothing else) JWTs signed with PyJWT (`python-jose` was replaced: it had an open advisory and pulled in `ecdsa`). The algorithm is pinned on decode. Every token carries `sub`, `iat`, `exp` (default 15 minutes, `ACCESS_TOKEN_EXPIRE_MINUTES`), `jti`, `iss` and `aud`; decode rejects a missing claim, a wrong issuer/audience, an expired or `alg: none` token and anything over 8 KB. The user is loaded from the database on every request, so a deleted or deactivated user is locked out immediately. The attack cases are in `backend/tests/security/test_jwt.py`.
+- **Token storage (decision Q10):** login sets the access token as an httpOnly, `SameSite=Lax` cookie (`Secure` when `APP_ENV=production`), so page JavaScript, and therefore XSS, cannot read it; the web app keeps nothing in `localStorage`. The `Authorization: Bearer` header is still accepted for API clients. A random refresh token (7 days, `REFRESH_TOKEN_EXPIRE_DAYS`) is stored only as a SHA-256 hash in `refresh_tokens`, rotated on each use (single use) and revoked on logout, so logout is real. `GET /api/auth/me`, `POST /api/auth/refresh` and `POST /api/auth/logout` are the session endpoints. Not done: revoking all of a user's sessions at once or detecting refresh-token theft by reuse (a replayed token just fails).
+- **CSRF:** cookies are sent automatically, so besides `SameSite=Lax` a state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) authenticated by cookie must carry an `Origin` (or `Referer`) header that matches an entry of `CORS_ORIGINS`, otherwise `403`; a missing header is refused. Requests using the Bearer header skip the check (a browser never adds that header on its own). Consequence: `CORS_ORIGINS` must list the exact origin the browser loads the app from, also when nginx serves app and API from one origin. Unit tests are in `backend/tests/unit/test_csrf.py` and `test_auth_routes.py`. Login and register themselves are not CSRF-checked (no session exists yet).
+- **Brute-force and enumeration:** failed logins are counted per email (case-insensitive) and per client IP; at `LOGIN_RATE_LIMIT_PER_MINUTE` (5) the next attempt gets `429` with `Retry-After` (even with the right password) and successful logins do not count. Registration is limited per IP (`REGISTER_RATE_LIMIT_PER_MINUTE`). An unknown email still runs one bcrypt verify against a dummy hash, so timing does not reveal whether the account exists. Registering an existing email returns `409` with a clear message, which does reveal that the address is registered (owner decision; the rate limit bounds probing). The limiters are in process memory, so with several API processes the effective limit is multiplied; the client IP comes from uvicorn's `--proxy-headers`, which the Dockerfile enables with `--forwarded-allow-ips='*'`: only run it behind a proxy you control, otherwise `X-Forwarded-For` can be forged.
 - **Production guard:** with `APP_ENV=production` the app refuses to start if `JWT_SECRET_KEY` is a known placeholder or shorter than 32 characters, if `DEBUG` is on, or if CORS allows `*`; API docs are disabled.
 - **Errors:** unhandled exceptions are logged server-side and returned as a generic `500` (no stack traces to clients); credentials in broker URLs are redacted from logs.
 - **Uploads:** extension + magic-byte check, 10 MB cap (matches nginx), parsing off the event loop.
@@ -290,12 +300,12 @@ Protected routes redirect to `/login`. The layout is responsive (CSS `@media` ru
 | Tier | What it checks | Count | Result (local run, Dec 2026) |
 |---|---|---|---|
 | Smoke | App boots, `/health`, `/ready` (up and DB-down cases), OpenAPI served | 4 | ✅ all pass |
-| Unit | Chunker; config validation (incl. production safety rules and URL normalisation); JWT + bcrypt; password redaction in logged URLs; embeddings backend selection (with a fake embedder); PDF extraction and per-page report (text / scanned / blank / mixed pages, random bytes); upload route; delete/retry ownership rules (incl. "other user's document is 404"); rate limiter; LLM error handling and retries; search-route limits; **RRF fusion, re-rank ordering and re-ranker failure fallback**; **ingest worker (idempotency, retries, failure reasons, deleted-during-processing), RabbitMQ client (durable publish, retry/dead-letter, graceful shutdown) and the stuck-document sweeper**, all with fakes | 140 | ✅ all pass |
-| Functional | Against a real Postgres + pgvector after Alembic migrations: register → login → `/me`; **BM25 ranking matches an independent Python BM25 over the same lexemes, and another user's chunks change neither results nor statistics; long questions match on any term; keyword-only hits survive fusion; `case_id` scoping; ingest worker on real Postgres (one chunk set after redelivery, concurrent duplicate delivery costs no attempt, heartbeat keeps the sweeper away, garbage `ingest` metadata, unique `(document_id, chunk_index)`, delete during processing, sweeper query); migration 0004 removing duplicates and downgrade/upgrade** | 21 | ✅ all pass |
-| Security | Prompt-injection suite with a recording mock LLM: six hostile documents (ignore-instructions, forged `[1]` markers, fake closing fence, forged passage tags, role markers, NUL) cannot alter the system message or escape the `<retrieved_passages>` block (`pytest -m security`) | 9 | ✅ all pass (mock LLM; plus a one-off live check: 0 of 10 injections followed) |
-| Frontend | App renders; auth slice reducers; page-range formatting; error-message extraction; Login and Register (endpoint, token stored, redirect, server error); protected-route redirect and `401` logout; Documents (polling start/stop with fake timers, Retry only on failed, chunk count and page report, `413`/`415`/`422` upload messages); Search (loading, answer and citations as plain text, case filter, empty hits, `429`/`503` messages); mobile navbar menu | 29 | ✅ pass |
+| Unit | Chunker; config validation (incl. production safety rules and URL normalisation); JWT claims, size cap and algorithm pinning, bcrypt incl. a legacy hash; CSRF origin check; auth routes (cookies, every non-public route needs credentials, login and register rate limits, dummy-hash verify, refresh and logout); password redaction in logged URLs; embeddings backend selection (with a fake embedder); PDF extraction and per-page report (text / scanned / blank / mixed pages, random bytes); upload route; delete/retry ownership rules (incl. "other user's document is 404"); rate limiter; LLM error handling and retries; search-route limits; **RRF fusion, re-rank ordering and re-ranker failure fallback**; **ingest worker (idempotency, retries, failure reasons, deleted-during-processing), RabbitMQ client (durable publish, retry/dead-letter, graceful shutdown) and the stuck-document sweeper**, all with fakes | 196 | ✅ all pass |
+| Functional | Against a real Postgres + pgvector after Alembic migrations: register → login → `/me`; **BM25 ranking matches an independent Python BM25 over the same lexemes, and another user's chunks change neither results nor statistics; long questions match on any term; keyword-only hits survive fusion; `case_id` scoping; ingest worker on real Postgres (one chunk set after redelivery, concurrent duplicate delivery costs no attempt, heartbeat keeps the sweeper away, garbage `ingest` metadata, unique `(document_id, chunk_index)`, delete during processing, sweeper query); migration 0004 removing duplicates and downgrade/upgrade**; cookie session with refresh rotation, replay of a rotated token, logout revocation, expired refresh token, deleted user, duplicate email on a real database | 25 | ✅ all pass (run twice on one database) |
+| Security | Prompt-injection suite with a recording mock LLM: six hostile documents (ignore-instructions, forged `[1]` markers, fake closing fence, forged passage tags, role markers, NUL) cannot alter the system message or escape the `<retrieved_passages>` block; **JWT attack suite: `alg: none`, wrong secret, RS256 header confusion, tampered payload, foreign `sub`, missing and past `exp`, token over 8 KB, garbage, non-UUID `sub`, deleted and inactive user all return `401`** (`pytest -m security`) | 32 | ✅ all pass (mock LLM; plus a one-off live check: 0 of 10 injections followed) |
+| Frontend | App renders; auth slice reducers; page-range formatting; error-message extraction; Login and Register (endpoint, cookies sent with `credentials: 'include'`, nothing in `localStorage`, redirect, server error); session restore from cookies, protected-route redirect, one refresh on `401` then retry, logout when the refresh fails, no refresh after a wrong password; logout button calls the endpoint; Documents (polling start/stop with fake timers, Retry only on failed, chunk count and page report, `413`/`415`/`422` upload messages); Search (loading, answer and citations as plain text, case filter, empty hits, `429`/`503` messages); mobile navbar menu | 35 | ✅ pass |
 
-Frontend line coverage (`npm run test:coverage`): **79 %** overall (Login, Register, Search 100 %, Documents 84 %; Dashboard and Settings have no tests yet). Backend unit-test line coverage: **88 %** (`pytest -m unit --cov=app`; ingest worker 81 %, RabbitMQ client 92 %, requeue sweeper 85 %). What the unit tests cannot cover is behaviour against a real RabbitMQ broker.
+Frontend line coverage (`npm run test:coverage`): **81 %** overall (Login, Register, Search 100 %, Documents 84 %; Dashboard and Settings have no tests yet). Backend unit-test line coverage: **90 %** (`pytest -m unit --cov=app`; ingest worker 81 %, RabbitMQ client 92 %, requeue sweeper 85 %). What the unit tests cannot cover is behaviour against a real RabbitMQ broker.
 
 **CI pipeline** (`.github/workflows/ci.yml`, runs on every push to any branch and on pull requests to `main`): `ruff` lint (app, tests, eval) → smoke → unit with coverage → security tests → `pip-audit` (informational, does not fail the build yet); then functional tests against a `pgvector/pgvector:pg16` service container with migrations applied; in parallel the frontend runs ESLint (`@typescript-eslint` and `react-hooks` rules) plus `tsc --noEmit`, runs Vitest, runs `npm audit --omit=dev --audit-level=high` (high severity fails), and does a production build.
 
@@ -479,8 +489,13 @@ All settings are environment variables (or `backend/.env`), defined in `backend/
 | `RERANK_CANDIDATES` | `30` | Fused chunks sent to the re-ranker |
 | `RERANK_BATCH_SIZE` | `8` | Pairs per ONNX call (lower = less peak memory) |
 | `JWT_SECRET_KEY` | placeholder | **Set a random ≥32-char value in production** |
-| `JWT_ALGORITHM`, `JWT_EXPIRE_MINUTES` | `HS256`, `1440` | |
-| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | JSON list or comma-separated |
+| `JWT_ALGORITHM` | `HS256` | `HS256`, `HS384` or `HS512` only |
+| `JWT_ISSUER`, `JWT_AUDIENCE` | `case-compass`, `case-compass-api` | Written into every token and required on decode |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Lifetime of the access JWT / `cc_access` cookie (replaces `JWT_EXPIRE_MINUTES`) |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Lifetime of the refresh token / `cc_refresh` cookie |
+| `LOGIN_RATE_LIMIT_PER_MINUTE` | `5` | Failed logins per minute per email and per client IP, then `429` (`0` = off) |
+| `REGISTER_RATE_LIMIT_PER_MINUTE` | `5` | Registrations per minute per client IP (`0` = off) |
+| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | JSON list or comma-separated; also the allowed `Origin`/`Referer` for cookie-authenticated writes (CSRF check) |
 | `VITE_API_BASE_URL` (frontend build) | `/api` | Set if the API is on another domain |
 
 ## 14. Project structure
@@ -491,18 +506,18 @@ CaseCompass/
 │   ├── app/
 │   │   ├── main.py                # FastAPI app: CORS, error handler, routers, RabbitMQ lifespan
 │   │   ├── api/
-│   │   │   ├── deps.py            # get_current_user (JWT → User)
+│   │   │   ├── deps.py            # get_current_user (Bearer header or cookie → User, CSRF check)
 │   │   │   └── routes/            # auth.py, documents.py, search.py, health.py
-│   │   ├── core/                  # config.py (settings), security.py (bcrypt, JWT), logging.py
+│   │   ├── core/                  # config.py (settings), security.py (bcrypt, PyJWT), csrf.py, rate_limit.py, logging.py
 │   │   ├── db/                    # base.py (declarative base, timestamps), session.py (engine, get_db)
-│   │   ├── models/                # user.py, document.py, chunk.py
+│   │   ├── models/                # user.py, refresh_token.py, document.py, chunk.py
 │   │   ├── schemas/               # Pydantic request/response models
-│   │   ├── services/              # pdf_extract, chunker, embeddings, hybrid_search, fusion, reranker, rag
+│   │   ├── services/              # auth_tokens (refresh tokens), pdf_extract, chunker, embeddings, hybrid_search, fusion, reranker, rag
 │   │   ├── queue/rabbitmq.py      # aio-pika publish/consume client (retry queue, DLQ, graceful stop)
 │   │   └── workers/               # ingest_worker.py, requeue.py (stuck-document sweeper), ingest_meta.py
-│   ├── alembic/                   # migrations 0001_initial, 0002 HNSW, 0003 BM25 columns, 0004 unique chunk index
+│   ├── alembic/                   # migrations 0001_initial, 0002 HNSW, 0003 BM25 columns, 0004 unique chunk index, 0005 refresh tokens
 │   ├── eval/                      # RAGAS retrieval evaluation: dataset (13 judgments, 150 questions), harness, results
-│   ├── tests/{smoke,unit,functional}/
+│   ├── tests/{smoke,unit,functional,security}/
 │   ├── pyproject.toml, uv.lock
 │   └── Dockerfile                 # multi-stage, embedding + re-ranker models baked in, non-root
 ├── frontend/
@@ -539,7 +554,7 @@ CaseCompass/
 - Keep BM25 term statistics in their own tables once a user has tens of thousands of chunks (today they are computed per query).
 
 **Performance and robustness**
-- Move rate-limit counters to a shared store so limits hold across many API replicas.
+- Move rate-limit counters (search and auth) to a shared store so limits hold across many API replicas.
 - Move blocking DB calls out of `async` routes. (Idempotent ingestion, re-queueing of stuck documents and retry/dead-lettering are built, see [Ingestion reliability](#ingestion-reliability); still open: verify them against a real broker in CI, expose `doc_metadata["ingest"]["error"]` through the API, and consume or alert on the dead-letter queue.)
 
 **Features**

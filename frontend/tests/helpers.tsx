@@ -18,6 +18,7 @@ export interface Call {
   path: string;
   body: string;
   auth: string | null;
+  credentials: string;
 }
 
 // Replace global fetch with a router keyed by "METHOD /path" (path without /api).
@@ -32,6 +33,7 @@ export function mockApi(routes: Record<string, Handler | MockResponse>) {
       path,
       body: req.method === 'GET' ? '' : await req.clone().text(),
       auth: req.headers.get('Authorization'),
+      credentials: req.credentials,
     });
     const h = routes[key];
     if (!h) return new Response(JSON.stringify({ detail: `no mock for ${key}` }), { status: 404 });
@@ -52,10 +54,10 @@ function LocationProbe() {
 
 export function renderPage(
   ui: ReactElement,
-  opts: { route?: string; token?: string } = {},
+  opts: { route?: string; authed?: boolean } = {},
 ) {
   const store = createStore();
-  if (opts.token) store.dispatch(setCredentials({ token: opts.token }));
+  if (opts.authed) store.dispatch(setCredentials());
   const route = opts.route ?? '/';
   const utils = render(
     <Provider store={store}>

@@ -35,7 +35,7 @@ describe('Search page (CC-072)', () => {
         return { body: { query: 'q', answer: 'Answer <i>text</i> [1]', hits: [hit()] } };
       },
     });
-    renderPage(<Search />, { token: 't' });
+    renderPage(<Search />, { authed: true });
     await screen.findByRole('option', { name: 'C-1' });
     await ask();
     expect(screen.getByRole('button', { name: /searching/i })).toBeTruthy();
@@ -55,7 +55,7 @@ describe('Search page (CC-072)', () => {
       'GET /documents': { body: [makeDoc({ case_id: 'C-1' })] },
       'POST /search': { body: { query: 'q', answer: 'a', hits: [] } },
     });
-    renderPage(<Search />, { token: 't' });
+    renderPage(<Search />, { authed: true });
     await screen.findByRole('option', { name: 'C-1' });
     await userEvent.selectOptions(screen.getByLabelText(/filter case id/i), 'C-1');
     await ask();
@@ -68,7 +68,7 @@ describe('Search page (CC-072)', () => {
       'GET /documents': { body: [] },
       'POST /search': { body: { query: 'q', answer: 'I could not find that in your documents.', hits: [] } },
     });
-    renderPage(<Search />, { token: 't' });
+    renderPage(<Search />, { authed: true });
     await ask();
     expect(await screen.findByText('I could not find that in your documents.')).toBeTruthy();
     expect(screen.getByText(/Retrieved Context Chunks \(0\)/)).toBeTruthy();
@@ -82,7 +82,7 @@ describe('Search page (CC-072)', () => {
       'GET /documents': { body: [] },
       'POST /search': { status, body: { detail } },
     });
-    renderPage(<Search />, { token: 't' });
+    renderPage(<Search />, { authed: true });
     await ask();
     expect((await screen.findByRole('alert')).textContent).toContain(detail);
   });

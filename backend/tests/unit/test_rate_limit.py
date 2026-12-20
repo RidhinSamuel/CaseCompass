@@ -53,3 +53,20 @@ def test_rejected_hits_are_not_counted():
 def test_zero_limit_disables():
     limiter = SlidingWindowLimiter(0, 60)
     assert all(limiter.hit("u") is None for _ in range(100))
+
+
+def test_check_does_not_record_and_clear_forgets():
+    now = [0.0]
+    lim = SlidingWindowLimiter(2, 60, clock=lambda: now[0])
+    assert lim.check("k") is None
+    assert lim.hit("k") is None and lim.hit("k") is None
+    wait = lim.check("k")
+    assert wait is not None and wait > 0
+    lim.clear("k")
+    assert lim.check("k") is None
+
+
+def test_check_with_limit_zero_is_off():
+    lim = SlidingWindowLimiter(0, 60)
+    lim.hit("k")
+    assert lim.check("k") is None

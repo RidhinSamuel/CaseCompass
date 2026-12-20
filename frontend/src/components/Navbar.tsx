@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { logout } from '../features/authSlice';
+import { apiSlice, useLogoutUserMutation } from '../api/apiSlice';
 import { Compass, FileText, Search, LayoutDashboard, LogOut, User, Settings, Menu, X } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
@@ -10,9 +11,15 @@ export const Navbar: React.FC = () => {
   const location = useLocation();
   const { isAuthenticated, user } = useAppSelector((state) => state.auth);
 
-  const handleLogout = () => {
+  const [logoutUser] = useLogoutUserMutation();
+
+  const handleLogout = async () => {
     closeMenu();
+    // Revokes the refresh token and clears the cookies on the server. Even if the
+    // call fails (offline), sign out locally.
+    await logoutUser().unwrap().catch(() => undefined);
     dispatch(logout());
+    dispatch(apiSlice.util.resetApiState());
     navigate('/login');
   };
 

@@ -6,7 +6,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import settings
 from app.db.base import Base
-from app.models import chunk, document, user  # noqa: F401  (register models)
+from app.models import chunk, document, refresh_token, user  # noqa: F401  (register models)
 
 config = context.config
 # Escape "%" because alembic's config is parsed by configparser, which treats

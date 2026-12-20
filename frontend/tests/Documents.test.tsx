@@ -27,7 +27,7 @@ describe('Documents page polling (CC-071)', () => {
         return { body: [makeDoc({ status: n < 3 ? 'pending' : 'ready' })] };
       },
     });
-    renderPage(<Documents />, { token: 't' });
+    renderPage(<Documents />, { authed: true });
     expect(await screen.findByText('pending')).toBeTruthy();
 
     await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
@@ -44,7 +44,7 @@ describe('Documents page polling (CC-071)', () => {
     const { calls } = mockApi({
       'GET /documents': { body: [makeDoc(), makeDoc({ id: 'd2', status: 'failed' })] },
     });
-    renderPage(<Documents />, { token: 't' });
+    renderPage(<Documents />, { authed: true });
     await screen.findByText('failed');
     await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
     expect(listCalls(calls)).toBe(1);
@@ -52,7 +52,7 @@ describe('Documents page polling (CC-071)', () => {
 
   it('polls while a document is processing', async () => {
     const { calls } = mockApi({ 'GET /documents': { body: [makeDoc({ status: 'processing' })] } });
-    renderPage(<Documents />, { token: 't' });
+    renderPage(<Documents />, { authed: true });
     await screen.findByText('processing');
     // Advance in steps so the polling timer (armed after the first render) is reached.
     for (let i = 0; i < 4 && listCalls(calls) < 2; i += 1) {
@@ -76,7 +76,7 @@ describe('Documents page content (CC-071)', () => {
         ],
       },
     });
-    renderPage(<Documents />, { token: 't' });
+    renderPage(<Documents />, { authed: true });
     await screen.findByText('Ready Doc');
     expect(screen.getAllByRole('button', { name: /retry/i })).toHaveLength(1);
     expect(screen.getByText('7')).toBeTruthy();
@@ -88,7 +88,7 @@ describe('Documents page content (CC-071)', () => {
       'GET /documents': { body: [makeDoc({ id: 'dx', status: 'failed' })] },
       'POST /documents/dx/retry': { body: makeDoc({ id: 'dx', status: 'pending' }) },
     });
-    renderPage(<Documents />, { token: 't' });
+    renderPage(<Documents />, { authed: true });
     await userEvent.click(await screen.findByRole('button', { name: /retry/i }));
     await vi.waitFor(() => expect(calls.some((c) => c.path === '/documents/dx/retry')).toBe(true));
   });
@@ -102,7 +102,7 @@ describe('Documents page content (CC-071)', () => {
       'GET /documents': { body: [] },
       'POST /documents/upload': { status, body: { detail } },
     });
-    renderPage(<Documents />, { token: 't' });
+    renderPage(<Documents />, { authed: true });
     await screen.findByText(/no documents uploaded yet/i);
     await userEvent.type(screen.getByLabelText(/document title/i), 'T');
     const file = new File(['%PDF-1.4'], 'a.pdf', { type: 'application/pdf' });
@@ -117,7 +117,7 @@ describe('Documents page content (CC-071)', () => {
       'GET /documents': { body: [] },
       'POST /documents': { status: 422, body: { detail: [{ msg: 'text too short' }] } },
     });
-    renderPage(<Documents />, { token: 't' });
+    renderPage(<Documents />, { authed: true });
     await screen.findByText(/no documents uploaded yet/i);
     await userEvent.click(screen.getByRole('button', { name: /paste text/i }));
     await userEvent.type(screen.getByLabelText(/document title/i), 'T');

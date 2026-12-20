@@ -86,3 +86,16 @@ def test_production_accepts_safe_config(monkeypatch):
 def test_database_url_uses_psycopg_driver(monkeypatch, url):
     monkeypatch.setenv("DATABASE_URL", url)
     assert Settings().database_url == "postgresql+psycopg://u:p@ep-x.neon.tech/db?sslmode=require"
+
+
+@pytest.mark.unit
+def test_jwt_algorithm_must_be_an_hmac_algorithm():
+    import pytest as _pytest
+
+    from app.core.config import Settings
+
+    with _pytest.raises(ValueError):
+        Settings(JWT_ALGORITHM="none")
+    with _pytest.raises(ValueError):
+        Settings(JWT_ALGORITHM="RS256")
+    assert Settings(JWT_ALGORITHM="HS512").jwt_algorithm == "HS512"

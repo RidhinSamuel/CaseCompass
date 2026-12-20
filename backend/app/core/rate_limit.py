@@ -47,6 +47,27 @@ class SlidingWindowLimiter:
             hits.append(now)
             return None
 
+    def check(self, key: str) -> float | None:
+        """Like `hit` but records nothing: None if a hit would be allowed now,
+        else the seconds until it would be. Used to count only failures."""
+        if self.limit <= 0:
+            return None
+        now = self._clock()
+        with self._lock:
+            hits = self._hits.get(key)
+            if not hits:
+                return None
+            while hits and hits[0] <= now - self.window:
+                hits.popleft()
+            if len(hits) >= self.limit:
+                return max(hits[0] + self.window - now, 0.0)
+            return None
+
+    def clear(self, key: str) -> None:
+        """Forget all hits for `key`."""
+        with self._lock:
+            self._hits.pop(key, None)
+
     def reset(self) -> None:
         with self._lock:
             self._hits.clear()

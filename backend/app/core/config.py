@@ -128,8 +128,30 @@ class Settings(BaseSettings):
 
     # --- Auth ---
     jwt_secret_key: str = Field(default="change-me-in-prod", alias="JWT_SECRET_KEY")
-    jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
-    jwt_expire_minutes: int = Field(default=60 * 24, alias="JWT_EXPIRE_MINUTES")
+    # HMAC algorithms only: the key is a shared secret, so asymmetric or "none"
+    # algorithms are refused at startup rather than trusted at decode time.
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = Field(
+        default="HS256", alias="JWT_ALGORITHM"
+    )
+    jwt_issuer: str = Field(default="case-compass", min_length=1, alias="JWT_ISSUER")
+    jwt_audience: str = Field(default="case-compass-api", min_length=1, alias="JWT_AUDIENCE")
+    # Short-lived access JWT (sent as an httpOnly cookie or a Bearer header).
+    access_token_expire_minutes: int = Field(
+        default=15, ge=1, le=24 * 60, alias="ACCESS_TOKEN_EXPIRE_MINUTES"
+    )
+    # Long-lived opaque refresh token (httpOnly cookie, only its hash is stored).
+    refresh_token_expire_days: int = Field(
+        default=7, ge=1, le=90, alias="REFRESH_TOKEN_EXPIRE_DAYS"
+    )
+    # Failed logins allowed per minute for one email and (separately) one client IP;
+    # the next attempt gets 429 + Retry-After. 0 = off.
+    login_rate_limit_per_minute: int = Field(
+        default=5, ge=0, alias="LOGIN_RATE_LIMIT_PER_MINUTE"
+    )
+    # Registrations allowed per minute per client IP. 0 = off.
+    register_rate_limit_per_minute: int = Field(
+        default=5, ge=0, alias="REGISTER_RATE_LIMIT_PER_MINUTE"
+    )
 
     # --- CORS ---
     # Accepts a JSON list or a comma-separated string, e.g.

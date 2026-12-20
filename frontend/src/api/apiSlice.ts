@@ -48,6 +48,8 @@ export interface SearchResponse {
   hits: SearchHit[];
 }
 
+// The login body repeats the access token for API clients; the web app ignores it
+// and relies on the httpOnly cookie.
 export interface TokenResponse {
   access_token: string;
   token_type: string;
@@ -82,27 +84,60 @@ export interface SearchRequest {
 // `||` (not `??`): the Docker build passes an empty string when the arg is unset.
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
+// `credentials: 'include'` sends the httpOnly session cookies on every call. There is
+// no Authorization header: the token is never visible to JavaScript.
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: API_BASE_URL,
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as RootState).auth.token;
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
-    }
-    return headers;
-  },
+  credentials: 'include',
 });
 
-// Log the user out when the token is expired or invalid, instead of
-// leaving them on a page where every request fails.
+// Auth endpoints that must never trigger a refresh-and-retry (a wrong password is
+// a plain 401, and refresh/logout failing must not loop).
+const NO_REFRESH_URLS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
+const urlOf = (args: string | FetchArgs) => (typeof args === 'string' ? args : args.url);
+
+// One refresh at a time: parallel 401s share the same attempt (the refresh token
+// is single use, so two concurrent refreshes would fail one of them).
+let refreshing: Promise<boolean> | null = null;
+const refreshSession = (
+  api: Parameters<typeof rawBaseQuery>[1],
+  extraOptions: Parameters<typeof rawBaseQuery>[2],
+): Promise<boolean> => {
+  if (!refreshing) {
+    refreshing = Promise.resolve(
+      rawBaseQuery({ url: '/auth/refresh', method: 'POST' }, api, extraOptions),
+    )
+      .then((r) => !r.error)
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
+};
+
+// On a 401: try to refresh the session once and repeat the request; if that fails,
+// log the user out (and drop cached data) instead of leaving them on a page where
+// every request fails.
 const baseQueryWithAuth: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
   args,
   api,
   extraOptions,
 ) => {
-  const result = await rawBaseQuery(args, api, extraOptions);
-  if (result.error?.status === 401 && (api.getState() as RootState).auth.token) {
-    api.dispatch(logout());
+  let result = await rawBaseQuery(args, api, extraOptions);
+  if (result.error?.status === 401 && !NO_REFRESH_URLS.includes(urlOf(args))) {
+    if (await refreshSession(api, extraOptions)) {
+      result = await rawBaseQuery(args, api, extraOptions);
+    }
+    if (result.error?.status === 401) {
+      const wasSignedIn = (api.getState() as RootState).auth.isAuthenticated;
+      api.dispatch(logout());
+      // Only when a signed-in session just ended: an anonymous visitor's failed
+      // /auth/me must not reset the cache, or the refetch would loop. Deferred
+      // because resetting from inside a running query would cancel it.
+      if (wasSignedIn) {
+        setTimeout(() => api.dispatch(apiSlice.util.resetApiState()), 0);
+      }
+    }
   }
   return result;
 };
@@ -133,10 +168,16 @@ export const apiSlice = createApi({
           },
         };
       },
+      // Only after a successful login (a wrong password must not refetch /auth/me).
+      invalidatesTags: (_result, error) => (error ? [] : ['User']),
+    }),
+    logoutUser: builder.mutation<void, void>({
+      query: () => ({ url: '/auth/logout', method: 'POST' }),
     }),
     getMe: builder.query<User, void>({
       query: () => '/auth/me',
-      providesTags: ['User'],
+      // Function form so a failed (401) result is also tagged and refetches after login.
+      providesTags: () => ['User'],
     }),
     getDocuments: builder.query<Document[], void>({
       query: () => '/documents',
@@ -180,6 +221,7 @@ export const apiSlice = createApi({
 export const {
   useRegisterUserMutation,
   useLoginUserMutation,
+  useLogoutUserMutation,
   useGetMeQuery,
   useGetDocumentsQuery,
   useCreateDocumentMutation,

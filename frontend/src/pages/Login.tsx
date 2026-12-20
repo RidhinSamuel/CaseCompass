@@ -19,8 +19,8 @@ export const Login: React.FC = () => {
     e.preventDefault();
     setErrorMsg(null);
     try {
-      const res = await loginUser({ email, password }).unwrap();
-      dispatch(setCredentials({ token: res.access_token }));
+      await loginUser({ email, password }).unwrap();
+      dispatch(setCredentials());
       navigate('/dashboard');
     } catch (err) {
       setErrorMsg(errorDetail(err, 'Invalid email or password'));

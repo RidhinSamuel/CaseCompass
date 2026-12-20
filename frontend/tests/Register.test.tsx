@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 describe('Register page', () => {
-  it('registers, logs in, stores the token and redirects', async () => {
+  it('registers, logs in (cookie session) and redirects', async () => {
     const { calls } = mockApi({
       'POST /auth/register': { status: 201, body: { id: 'u1', email: 'a@b.com' } },
       'POST /auth/login': { body: { access_token: 'tok', token_type: 'bearer' } },
@@ -21,7 +21,7 @@ describe('Register page', () => {
     await userEvent.type(screen.getByLabelText(/password/i), 'longenough1');
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));
 
-    await waitFor(() => expect(store.getState().auth.token).toBe('tok'));
+    await waitFor(() => expect(store.getState().auth.isAuthenticated).toBe(true));
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /auth/register', 'POST /auth/login']);
     expect(JSON.parse(calls[0].body)).toEqual({ email: 'a@b.com', password: 'longenough1', full_name: 'Ada Lovelace' });
     expect((await screen.findByTestId('location')).textContent).toBe('/dashboard');
@@ -36,6 +36,6 @@ describe('Register page', () => {
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));
 
     expect(await screen.findByText('Email already registered')).toBeTruthy();
-    expect(store.getState().auth.token).toBeNull();
+    expect(store.getState().auth.isAuthenticated).toBe(false);
   });
 });
