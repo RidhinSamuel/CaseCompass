@@ -1075,3 +1075,17 @@ Recommended order if the owner approves any: P1, then P3, then P4 (all measurabl
 | Q12 Eval review | Owner is reviewing about 30 questions in parallel. Work continues meanwhile. | In progress (owner) |
 | Q13 Other files | `medical-research-idea.txt` is a separate project. It stays where it is and no agent may read it or take context from it. `planCaseCompass.prompt.md` stays as is. | Decided |
 | Q14 react-router upgrade | Not answered. Explanation: `npm audit` flags `react-router-dom` 6.x (open redirect, ReDoS). The fix is the 7.x release, a major upgrade needing small code changes and tests. Recommendation: yes. | Awaiting owner OK |
+
+## Follow-up defects raised by testers
+
+| ID | Severity | Ticket | Defect | Fix idea | Status |
+|---|---|---|---|---|---|
+| N1 | Medium | CC-022 | A DB row whose `ingest.attempts` has more than 4300 digits makes JSONB decoding raise before the per-document try/except, so the sweeper stops for every other row and that user's document list returns 500 (needs direct DB write access; the API path is closed) | Sweeper selects only ids then loads each row inside the try; cap `attempts`; treat decode errors as a permanent failure of that one document | Open |
+| N2 | Low | CC-021 | Heartbeat only fires between embedding batches; one batch slower than `PROCESSING_TIMEOUT_SECONDS` lets the sweeper reset a live worker | Heartbeat from a timer thread, or document the limit | Open |
+| N3 | Low | CC-022 | Failure reason and log line not length-capped when `attempts` is huge | Cap `attempts`, truncate reason | Open (fold into N1) |
+| N4 | Low | CC-021 | A non-dict top-level `doc_metadata` (DB-only) makes the worker raise `TypeError`; the message is dead-lettered and the sweeper re-publishes forever | Use `{}` when `doc_metadata` is not a dict | Open (fold into N1) |
+| N5 | Low | CC-022 | README does not state the worst-case recovery delay after kill -9 or a failed release (about 900 + 300 s) or that `INGEST_SWEEP_INTERVAL_SECONDS=0` leaves stuck documents stuck | Document; optionally re-publish skipped messages with a delay | Open |
+| N6 | Info | CC-100 | `ruff check .` reports 6 older issues in `backend/alembic/`; CI lints only `app tests` | Fix or exclude alembic in ruff config | Open |
+| L1 | Medium | CC-043 | Default model `gemini-3.8-flash` took 58 s per call and timed out in the app | Default changed to `gemini-3.5-flash-lite` | Fixed |
+| L2 | High | CC-042 | Live injection: 2 of 5 payloads followed against the old prompt | Fenced, escaped prompt merged; live re-test running | Open until re-test |
+| L3 | Low | CC-043 | Answers lacked `[n]` citation markers | Prompt asks for inline citations | Fixed, to verify live |
