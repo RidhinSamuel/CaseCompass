@@ -1,5 +1,9 @@
 #!/bin/bash
 # Cloud environment setup script (paste into the environment's setup script field).
+# pgvector for the local Postgres (the cloud image may not include it)
+if command -v pg_lsclusters >/dev/null 2>&1; then
+  apt-get install -y -q postgresql-16-pgvector >/dev/null 2>&1 || true
+fi
 # graphify: knowledge-graph CLI + Claude Code skill (non-fatal if it fails)
 if command -v uv >/dev/null 2>&1; then
   uv tool install graphifyy -q || true

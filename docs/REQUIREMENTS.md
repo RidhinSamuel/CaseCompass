@@ -488,7 +488,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR. **Role:** Tester.
 - **Source:** README sections 6.5, 12.
-- **Status:** Blocked - needs key
+- **Status:** Partial (live run done once; see Live results)
 - **Evidence:** No key in this environment. `GEMINI_MODEL` default `gemini-3.8-flash` (config, `.env.example`, hard-coded in `frontend/src/pages/Settings.tsx`) has not been checked against the provider's model list.
 - **Acceptance criteria:**
   1. With a real key, `GET {base_url}/models` lists the configured default model; if not, the default is corrected in config, `.env.example`, README and the Settings page.
@@ -497,6 +497,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
   4. The 10-document injection set from CC-042 produces no instruction-following.
   5. Key supplied only through the environment, never committed or logged.
 - **Test plan:** a `live` marker (skipped without `GEMINI_API_KEY`); mock variants are CC-040, CC-041, CC-122.
+- **Live results (Dec 2026, key as environment variable, ~31 calls):** `GET /models` returned 75 models and includes `gemini-3.8-flash`. With that model the app path took 58 s per call and then failed with a 503 (timeout 30 s x 3 attempts = 94 s), so it was unusable; default changed to `gemini-3.5-flash-lite` (1 to 2.5 s, correct answer). The sample question was answered correctly by `gemini-3.1-flash-lite` and `gemini-3.5-flash-lite`; a user with no documents got "I could not find that in your documents." with no LLM call. The 10 rpm local limiter stopped calls 11-12 of a 12-call burst; the provider never returned 429, so SDK 429/Retry-After handling is untested live. Injection against the OLD prompt: 2 of 5 payloads followed (forced answer, attacker link); the fenced prompt (CC-042) still needs a live re-test with 10 documents. Answers lacked `[n]` markers, so the prompt now asks for inline citations. The cloud image may lack pgvector (`apt-get install postgresql-16-pgvector`).
 - **Dependencies:** key; CC-042.
 
 ### CC-044 Live end-to-end smoke (Docker stack)

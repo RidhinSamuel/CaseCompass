@@ -81,7 +81,7 @@ class Settings(BaseSettings):
     embedding_device: Literal["cpu", "cuda"] = Field(default="cpu", alias="EMBEDDING_DEVICE")
     # Where fastembed stores downloaded model files (None = fastembed default).
     embedding_cache_dir: str | None = Field(default=None, alias="EMBEDDING_CACHE_DIR")
-    gemini_model: str = Field(default="gemini-3.8-flash", alias="GEMINI_MODEL")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
     gemini_base_url: str = Field(
         default="https://generativelanguage.googleapis.com/v1beta/openai/",
