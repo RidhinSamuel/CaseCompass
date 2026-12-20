@@ -87,7 +87,15 @@ def test_docs_page_is_not_broken_by_csp(client):
 
 
 @pytest.mark.security
-def test_auth_responses_are_no_store(client):
+def test_auth_responses_are_no_store(client, app):
+    app.dependency_overrides[get_db] = lambda: _Db()  # no real database in the fast CI job
+    try:
+        _check_no_store(client)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def _check_no_store(client):
     r = client.post("/api/auth/login", data={"username": "a@b.co", "password": "x" * 9})
     assert r.headers["Cache-Control"] == "no-store"
     assert client.get("/api/auth/me").headers["Cache-Control"] == "no-store"
