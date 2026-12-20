@@ -83,6 +83,21 @@ describe('Documents page content (CC-071)', () => {
     expect(screen.getByText('4 / 4')).toBeTruthy();
   });
 
+  it('shows the failure reason for a failed document only', async () => {
+    mockApi({
+      'GET /documents': {
+        body: [
+          makeDoc({ id: 'd1', title: 'Fine Doc' }),
+          makeDoc({ id: 'd2', title: 'Broken Doc', status: 'failed', failure_reason: 'Processing failed. Try again or re-upload the document.' }),
+        ],
+      },
+    });
+    renderPage(<Documents />, { authed: true });
+    await screen.findByText('Broken Doc');
+    expect(screen.getAllByTestId('failure-reason')).toHaveLength(1);
+    expect(screen.getByText('Processing failed. Try again or re-upload the document.')).toBeTruthy();
+  });
+
   it('retries a failed document via POST /documents/{id}/retry', async () => {
     const { calls } = mockApi({
       'GET /documents': { body: [makeDoc({ id: 'dx', status: 'failed' })] },

@@ -27,6 +27,8 @@ export interface Document {
   chunk_count: number;
   created_at: string;
   extraction?: ExtractionReport | null;
+  // Short fixed sentence, set only when status is "failed".
+  failure_reason?: string | null;
 }
 
 export interface SearchHit {

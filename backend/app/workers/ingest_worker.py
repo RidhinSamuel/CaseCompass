@@ -24,6 +24,8 @@ Start locally:
 import asyncio
 import logging
 import signal
+import threading
+import time
 import uuid
 from collections.abc import Callable
 from contextlib import suppress
@@ -42,7 +44,13 @@ from app.models.document import Document
 from app.queue.rabbitmq import TransientError, rabbitmq
 from app.services.chunker import chunk_text
 from app.services.embeddings import embed_texts
-from app.workers.ingest_meta import ingest_state, parse_attempts
+from app.workers.ingest_meta import (
+    failure_state,
+    ingest_state,
+    mark_failed_raw,
+    meta_dict,
+    parse_attempts,
+)
 
 log = logging.getLogger(__name__)
 
@@ -69,12 +77,16 @@ def _reason(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"[:500]
 
 
-def _fail(doc: Document, attempts: int, reason: str) -> None:
-    """Mark a document failed; `exhausted` lets a later user retry start a fresh count."""
+def _fail(doc: Document, attempts: int, reason: str, code: str = "error") -> None:
+    """Mark a document failed; `exhausted` lets a later user retry start a fresh count.
+
+    `code` ("error" or "timeout") picks the fixed sentence the API shows; `reason` is the
+    raw, length-capped text kept for operators only.
+    """
     doc.status = "failed"
     doc.doc_metadata = {
-        **(doc.doc_metadata or {}),
-        "ingest": {"attempts": attempts, "error": reason, "exhausted": True},
+        **meta_dict(doc.doc_metadata),
+        "ingest": failure_state(code, attempts, reason),
     }
 
 
@@ -117,13 +129,64 @@ def _release(session_factory: Callable[[], Any], document_id: uuid.UUID) -> None
         log.warning("Could not release document %s before retry", document_id, exc_info=True)
 
 
+def _max_processing_seconds() -> float:
+    """Longest a live worker keeps one document looking alive (T-A1b-03)."""
+    return float(settings.processing_max_seconds or 3 * settings.processing_timeout_seconds)
+
+
+class _HeartbeatTimer:
+    """Refresh `updated_at` from a background thread while the embedder is busy (N2).
+
+    One embedding batch can take longer than `PROCESSING_TIMEOUT_SECONDS`; refreshing
+    only between batches would let the sweeper reset a live worker. The thread beats
+    every `PROCESSING_TIMEOUT_SECONDS / 3` seconds (at least 1) and stops cleanly when
+    the block exits (the stop event wakes it at once; `join` waits for a beat in flight).
+    It uses its own session, so it shares nothing with the worker's session.
+    Hard deadline: once the document has been processing for `_max_processing_seconds()`
+    (`PROCESSING_MAX_SECONDS`, default 3 x `PROCESSING_TIMEOUT_SECONDS`) the thread stops
+    beating, so a hung embedding call goes stale and the sweeper recovers the document.
+    Limit: a thread cannot beat while the whole process is frozen or killed; that
+    case is what the sweeper is for.
+    """
+
+    def __init__(self, session_factory: Callable[[], Any], document_id: uuid.UUID) -> None:
+        self._session_factory = session_factory
+        self._document_id = document_id
+        self._stop = threading.Event()
+        self.started = time.monotonic()
+        self._thread = threading.Thread(target=self._run, name="ingest-heartbeat", daemon=True)
+
+    def _run(self) -> None:
+        interval = max(1.0, settings.processing_timeout_seconds / 3)
+        while not self._stop.wait(interval):
+            if self.expired():
+                log.error("Document %s exceeded the processing deadline; no more heartbeats",
+                          self._document_id)
+                return
+            _heartbeat(self._session_factory, self._document_id)
+
+    def expired(self) -> bool:
+        return time.monotonic() - self.started >= _max_processing_seconds()
+
+    def __enter__(self) -> "_HeartbeatTimer":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._stop.set()
+        self._thread.join(timeout=30)
+
+
 def _embed_with_heartbeat(
     session_factory: Callable[[], Any], document_id: uuid.UUID, chunks: list[str]
 ) -> list[list[float]]:
+    """Embed in batches; refresh the heartbeat after each batch and from a timer thread."""
     vectors: list[list[float]] = []
-    for start in range(0, len(chunks), _EMBED_BATCH):
-        vectors.extend(embed_texts(chunks[start : start + _EMBED_BATCH]))
-        _heartbeat(session_factory, document_id)
+    with _HeartbeatTimer(session_factory, document_id) as timer:
+        for start in range(0, len(chunks), _EMBED_BATCH):
+            vectors.extend(embed_texts(chunks[start : start + _EMBED_BATCH]))
+            if not timer.expired():
+                _heartbeat(session_factory, document_id)
     return vectors
 
 
@@ -150,13 +213,16 @@ def _claim(db: Any, document_id: uuid.UUID) -> str | _Claim:
         ingest = {}
     attempts = parse_attempts(ingest)
     if attempts >= settings.max_ingest_attempts:
-        _fail(doc, attempts, f"gave up after {attempts} attempts (worker crashed or timed out)")
+        _fail(
+            doc, attempts,
+            f"gave up after {attempts} attempts (worker crashed or timed out)", "timeout",
+        )
         db.commit()
         log.error("Document %s failed: exceeded %d attempts", document_id, attempts)
         return "failed"
 
     doc.status = "processing"
-    doc.doc_metadata = {**(doc.doc_metadata or {}), "ingest": {"attempts": attempts + 1}}
+    doc.doc_metadata = {**meta_dict(doc.doc_metadata), "ingest": {"attempts": attempts + 1}}
     db.commit()
     return _Claim(doc.raw_text, doc.user_id, doc.case_id, doc.source_filename, attempts + 1)
 
@@ -204,12 +270,13 @@ def _write_chunks(db: Any, document_id: uuid.UUID, claim: _Claim, chunks: list[s
 
 
 def _record_failure(
-    session_factory: Callable[[], Any], document_id: uuid.UUID, attempts: int, reason: str
+    session_factory: Callable[[], Any], document_id: uuid.UUID, attempts: int, reason: str,
+    code: str = "error",
 ) -> None:
     with session_factory() as db:
         doc = db.get(Document, document_id, with_for_update=True)
         if doc is not None and doc.status == "processing":
-            _fail(doc, attempts, reason)
+            _fail(doc, attempts, reason, code)
             db.commit()
 
 
@@ -225,6 +292,15 @@ def process_document(
             claim = _claim(db, document_id)
     except _DB_DOWN as exc:
         raise TransientError(_reason(exc)) from exc
+    except (ValueError, TypeError) as exc:
+        # The row cannot be decoded (for example a corrupt JSONB value): retrying cannot
+        # help, so fail this one document without reading it again (N1).
+        log.error("Document %s cannot be read (%s); marking it failed", document_id, type(exc).__name__)
+        try:
+            mark_failed_raw(session_factory, document_id, "stored document data could not be read")
+        except _DB_DOWN as db_exc:
+            raise TransientError(_reason(db_exc)) from db_exc
+        return "failed"
     if isinstance(claim, str):
         return claim
 
@@ -246,12 +322,12 @@ def process_document(
             _release(session_factory, document_id)
             raise TransientError(_reason(exc)) from exc
         if isinstance(exc, _TRANSIENT):
-            reason = f"transient error after {claim.attempts} attempts: {_reason(exc)}"
+            reason, code = f"transient error after {claim.attempts} attempts: {_reason(exc)}", "timeout"
         else:
-            reason = _reason(exc)
+            reason, code = _reason(exc), "error"
         log.exception("Ingestion failed for document %s", document_id)
         try:
-            _record_failure(session_factory, document_id, claim.attempts, reason)
+            _record_failure(session_factory, document_id, claim.attempts, reason, code)
         except _DB_DOWN as db_exc:
             raise TransientError(_reason(db_exc)) from db_exc
         return "failed"
