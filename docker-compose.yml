@@ -1,13 +1,28 @@
+# LOCAL / DEV compose stack. Not a production deployment (there is no production compose
+# file or reverse proxy in this repo, owner decision Q6). Everything marked DEV ONLY below
+# (published ports, guest/postgres credentials, the JWT secret) must not be exposed publicly.
+#
+#   docker compose up --build        # migrations run automatically (migrate service)
+#
+# CI overlay (docker-compose.ci.yml) adds a fake LLM so the stack can be tested with no API key.
+
+x-backend-build: &backend-build
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+  # One image tag shared by backend, migrate and worker.
+  image: case-compass-backend:local
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
     container_name: case_compass_postgres
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: postgres   # DEV ONLY credential
       POSTGRES_DB: case_compass
     ports:
-      - "5432:5432"
+      - "5432:5432"   # DEV ONLY: database exposed to the host
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -16,11 +31,13 @@ services:
       timeout: 5s
       retries: 10
 
+  # Redis is NOT used by any code yet (planned, ticket CC-060): no service depends on it.
+  # Kept so the planned caching work has a service to point at.
   redis:
     image: redis:7-alpine
     container_name: case_compass_redis
     ports:
-      - "6379:6379"
+      - "6379:6379"   # DEV ONLY
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -31,24 +48,37 @@ services:
     image: rabbitmq:3-management-alpine
     container_name: case_compass_rabbitmq
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "5672:5672"     # DEV ONLY
+      - "15672:15672"   # DEV ONLY: management UI
     environment:
       RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_PASS: guest   # DEV ONLY credential
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
 
+  # One-shot: applies Alembic migrations, then exits. backend and worker wait for it.
+  migrate:
+    <<: *backend-build
+    container_name: case_compass_migrate
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/case_compass
+      JWT_SECRET_KEY: docker-dev-secret-key-change-me   # DEV ONLY
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    <<: *backend-build
     container_name: case_compass_backend
+    mem_limit: 2g    # about 580 MB per process; default WEB_CONCURRENCY=2 (README section 12)
     ports:
-      - "8000:8000"
+      - "8000:8000"   # DEV ONLY: API also exposed directly (the web app uses nginx /api)
     # API keys (HF_TOKEN, GEMINI_API_KEY). `environment` below wins on conflicts.
     env_file:
       - path: ./backend/.env
@@ -59,22 +89,21 @@ services:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/case_compass
       REDIS_URL: redis://redis:6379/0
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
-      JWT_SECRET_KEY: docker-dev-secret-key-change-me
+      JWT_SECRET_KEY: docker-dev-secret-key-change-me   # DEV ONLY
       EMBEDDING_CACHE_DIR: /app/models   # model baked into the image; overrides backend/.env
       CORS_ORIGINS: '["http://localhost:5173", "http://localhost:3000"]'
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    <<: *backend-build
     container_name: case_compass_worker
+    mem_limit: 1g    # about 580 MB per process (README section 12)
     command: ["python", "-m", "app.workers.ingest_worker"]
     env_file:
       - path: ./backend/.env
@@ -84,23 +113,35 @@ services:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/case_compass
       REDIS_URL: redis://redis:6379/0
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
-      JWT_SECRET_KEY: docker-dev-secret-key-change-me
+      JWT_SECRET_KEY: docker-dev-secret-key-change-me   # DEV ONLY
       EMBEDDING_CACHE_DIR: /app/models   # model baked into the image; overrides backend/.env
+    # Process liveness only: PID 1 must be the ingest worker. (The worker has no heartbeat
+    # or broker probe yet, so this does not detect a hung consumer.)
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys; sys.exit(0 if b'ingest_worker' in open('/proc/1/cmdline','rb').read() else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: case_compass_frontend
+    mem_limit: 128m
     ports:
       - "5173:80"   # nginx listens on 80 inside the container
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres_data:

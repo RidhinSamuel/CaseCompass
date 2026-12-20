@@ -1,10 +1,12 @@
 """Document endpoints: upload (raw text or PDF) and list your own docs."""
 import asyncio
+import json
 import logging
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import Text, case, cast, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -14,6 +16,7 @@ from app.models.user import User
 from app.queue.rabbitmq import rabbitmq
 from app.schemas.document import DocumentCreate, DocumentRead
 from app.services.pdf_extract import PdfExtractionError, extract_pdf_text
+from app.workers.ingest_meta import public_failure_reason, valid_extraction
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +37,12 @@ async def _save_and_queue(
     source_filename: str | None = None,
     mime_type: str | None = None,
 ) -> Document:
-    """Persist a pending document and publish its ingestion job."""
+    """Persist a pending document and publish its ingestion job.
+
+    The `ingest` metadata key belongs to the worker (attempt counter, failure reason),
+    so a client-supplied one is dropped.
+    """
+    metadata = {k: v for k, v in metadata.items() if k != "ingest"}
     doc = Document(
         user_id=user.id,
         case_id=case_id,
@@ -148,21 +156,71 @@ async def upload_document(
     )
 
 
+def _safe_read_rows(db: Session, *where: Any) -> list[DocumentRead]:
+    """Read documents without decoding `doc_metadata` as one value (T-A1b-01/02).
+
+    Used when the ORM load fails because a stored JSONB value cannot be decoded (for
+    example a number with thousands of digits). Only the pieces the API shows are taken
+    out of the JSON on the server: the failure code as text and the extraction report as
+    text. A piece that is missing, of the wrong type or unreadable is dropped, so one
+    odd row never fails the list and the user can still see and delete it.
+    """
+    meta = Document.doc_metadata
+    code = case(
+        (func.jsonb_typeof(meta["ingest"]["code"]) == "string", meta["ingest"]["code"].astext),
+        else_=None,
+    )
+    extraction = case(
+        (func.jsonb_typeof(meta["extraction"]) == "object", cast(meta["extraction"], Text)),
+        else_=None,
+    )
+    stmt = (
+        select(
+            Document.id, Document.user_id, Document.case_id, Document.title,
+            Document.source_filename, Document.status, Document.chunk_count,
+            Document.created_at, code.label("code"), extraction.label("extraction"),
+        )
+        .where(*where)
+        .order_by(Document.created_at.desc())
+    )
+    out: list[DocumentRead] = []
+    for row in db.execute(stmt):
+        try:
+            report = valid_extraction(json.loads(row.extraction)) if row.extraction else None
+        except (ValueError, RecursionError):
+            report = None
+        reason = public_failure_reason(row.status, {"ingest": {"code": row.code}})
+        out.append(
+            DocumentRead(
+                id=row.id, user_id=row.user_id, case_id=row.case_id, title=row.title,
+                source_filename=row.source_filename, status=row.status,
+                chunk_count=row.chunk_count, created_at=row.created_at,
+                extraction=report, failure_reason=reason,
+            )
+        )
+    return out
+
+
 @router.get("", response_model=list[DocumentRead])
 def list_documents(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[Document]:
+) -> list[Any]:
     """List documents owned by the current user."""
-    return list(
-        db.execute(
-            select(Document)
-            .where(Document.user_id == current_user.id)
-            .order_by(Document.created_at.desc())
+    try:
+        return list(
+            db.execute(
+                select(Document)
+                .where(Document.user_id == current_user.id)
+                .order_by(Document.created_at.desc())
+            )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .all()
-    )
+    except (ValueError, TypeError, RecursionError):  # a stored JSONB value the driver cannot decode
+        log.exception("Document list: a stored value could not be decoded; using the safe read")
+        db.rollback()
+        return _safe_read_rows(db, Document.user_id == current_user.id)
 
 
 @router.get("/{document_id}", response_model=DocumentRead)
@@ -170,8 +228,17 @@ def get_document(
     document_id: uuid.UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Document:
-    return _get_owned(db, current_user, document_id)
+) -> Any:
+    try:
+        return _get_owned(db, current_user, document_id)
+    except (ValueError, TypeError, RecursionError):
+        log.exception("Document %s: a stored value could not be decoded; using the safe read",
+                      document_id)
+        db.rollback()
+        rows = _safe_read_rows(db, Document.id == document_id, Document.user_id == current_user.id)
+        if not rows:
+            raise HTTPException(status_code=404, detail="Document not found") from None
+        return rows[0]
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -181,9 +248,19 @@ def delete_document(
     current_user: User = Depends(get_current_user),
 ) -> None:
     """Delete a document; its chunks are removed by the ON DELETE CASCADE."""
-    doc = _get_owned(db, current_user, document_id)
-    db.delete(doc)
-    db.commit()
+    try:
+        doc = _get_owned(db, current_user, document_id)
+        db.delete(doc)
+        db.commit()
+    except (ValueError, TypeError, RecursionError):
+        # The row cannot be loaded; delete it by id without decoding it.
+        db.rollback()
+        result = db.execute(
+            delete(Document).where(Document.id == document_id, Document.user_id == current_user.id)
+        )
+        db.commit()
+        if result.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Document not found") from None
 
 
 @router.post("/{document_id}/retry", response_model=DocumentRead)
@@ -192,8 +269,18 @@ async def retry_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Document:
-    """Re-queue a failed document using its stored text (no re-upload needed)."""
-    doc = _get_owned(db, current_user, document_id)
+    """Re-queue a failed document using its stored text (no re-upload needed).
+
+    A row whose stored metadata cannot be decoded (the sweeper/worker mark these
+    `corrupt`) is repaired with plain SQL: only that user's own failed row is touched,
+    its metadata is reset to `{}` (the raw text and chunks are unaffected) and it is
+    queued again (T-A1b-08).
+    """
+    try:
+        doc = _get_owned(db, current_user, document_id)
+    except (ValueError, TypeError, RecursionError):
+        db.rollback()
+        return await _retry_undecodable(db, current_user, document_id)
     if doc.status != "failed":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -204,3 +291,25 @@ async def retry_document(
     db.refresh(doc)
     await _queue(doc.id)
     return doc
+
+
+async def _retry_undecodable(db: Session, user: User, document_id: uuid.UUID) -> Any:
+    current = db.execute(
+        select(Document.status).where(Document.id == document_id, Document.user_id == user.id)
+    ).scalar_one_or_none()
+    if current is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    if current != "failed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Only failed documents can be retried (status is '{current}')",
+        )
+    db.execute(
+        update(Document)
+        .where(Document.id == document_id, Document.user_id == user.id)
+        .values(status="pending", doc_metadata={})
+    )
+    db.commit()
+    await _queue(document_id)
+    rows = _safe_read_rows(db, Document.id == document_id, Document.user_id == user.id)
+    return rows[0]

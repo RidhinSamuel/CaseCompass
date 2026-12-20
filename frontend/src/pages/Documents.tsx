@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   useGetDocumentsQuery,
   useCreateDocumentMutation,
@@ -8,7 +8,11 @@ import {
   type ExtractionReport,
 } from '../api/apiSlice';
 import { Upload, FileText, Plus, RefreshCw, Trash2, RotateCcw, AlertTriangle } from 'lucide-react';
+import { errorDetail } from '../utils/errors';
 import { describeSkippedPages, formatPageList } from '../utils/extraction';
+
+// How often the list is refetched while a document is still being processed.
+export const POLL_INTERVAL_MS = 3000;
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -16,7 +20,14 @@ const formatSize = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 export const Documents: React.FC = () => {
-  const { data: documents = [], isLoading, refetch } = useGetDocumentsQuery();
+  // Poll only while some document is pending or processing; stop when all have settled.
+  const [pollingInterval, setPollingInterval] = useState(0);
+  const { data, isLoading, isError, refetch } = useGetDocumentsQuery(undefined, { pollingInterval });
+  const documents = data ?? [];
+  const hasActive = documents.some((d) => d.status === 'pending' || d.status === 'processing');
+  useEffect(() => {
+    setPollingInterval(hasActive ? POLL_INTERVAL_MS : 0);
+  }, [hasActive]);
   const [createDocument, { isLoading: isCreating }] = useCreateDocumentMutation();
   const [uploadDocument, { isLoading: isUploading }] = useUploadDocumentMutation();
   const busy = isCreating || isUploading;
@@ -24,14 +35,17 @@ export const Documents: React.FC = () => {
   const [retryDocument] = useRetryDocumentMutation();
   // Id of the document whose Delete/Retry request is in flight.
   const [actionId, setActionId] = useState<string | null>(null);
+  // Last Delete/Retry/Upload failure, shown inline (no browser alert).
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleDelete = async (id: string, docTitle: string) => {
     if (!window.confirm(`Delete "${docTitle}"? This also removes its search data and cannot be undone.`)) return;
     setActionId(id);
+    setErrorMsg(null);
     try {
       await deleteDocument(id).unwrap();
-    } catch (err: any) {
-      alert('Delete failed: ' + (err.data?.detail || 'Unknown error'));
+    } catch (err) {
+      setErrorMsg('Delete failed: ' + errorDetail(err, 'Unknown error'));
     } finally {
       setActionId(null);
     }
@@ -39,10 +53,11 @@ export const Documents: React.FC = () => {
 
   const handleRetry = async (id: string) => {
     setActionId(id);
+    setErrorMsg(null);
     try {
       await retryDocument(id).unwrap();
-    } catch (err: any) {
-      alert('Retry failed: ' + (err.data?.detail || 'Unknown error'));
+    } catch (err) {
+      setErrorMsg('Retry failed: ' + errorDetail(err, 'Unknown error'));
     } finally {
       setActionId(null);
     }
@@ -62,6 +77,7 @@ export const Documents: React.FC = () => {
     e.preventDefault();
     setSuccessMsg(null);
     setWarningMsg(null);
+    setErrorMsg(null);
     let report: ExtractionReport | null | undefined;
     try {
       if (mode === 'pdf') {
@@ -101,14 +117,14 @@ export const Documents: React.FC = () => {
             : 'Document uploaded! It will be chunked and embedded shortly.',
         );
       }
-    } catch (err: any) {
-      alert('Upload failed: ' + (err.data?.detail || 'Unknown error'));
+    } catch (err) {
+      setErrorMsg('Upload failed: ' + errorDetail(err, 'Unknown error'));
     }
   };
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 1rem 3rem' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr', gap: '2rem' }}>
+    <div className="page-wrap" style={{ maxWidth: '1200px' }}>
+      <div className="docs-grid">
         {/* Upload Form */}
         <div>
           <div className="glass-panel" style={{ padding: '2rem' }}>
@@ -118,6 +134,12 @@ export const Documents: React.FC = () => {
               </div>
               <h2 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Upload Case File</h2>
             </div>
+
+            {errorMsg && (
+              <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: '#fca5a5', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+                {errorMsg}
+              </div>
+            )}
 
             {successMsg && (
               <div style={{ background: 'rgba(34, 197, 94, 0.15)', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: '#4ade80', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
@@ -134,8 +156,9 @@ export const Documents: React.FC = () => {
 
             <form onSubmit={handleUpload} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Document Title *</label>
+                <label htmlFor="doc-title" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Document Title *</label>
                 <input
+                  id="doc-title"
                   type="text"
                   required
                   className="input-field"
@@ -146,8 +169,9 @@ export const Documents: React.FC = () => {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Case ID / Reference (Optional)</label>
+                <label htmlFor="doc-case" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Case ID / Reference (Optional)</label>
                 <input
+                  id="doc-case"
                   type="text"
                   className="input-field"
                   placeholder="e.g. CASE-2024-884"
@@ -177,8 +201,9 @@ export const Documents: React.FC = () => {
 
               {mode === 'pdf' ? (
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>PDF File * (max 10 MB)</label>
+                  <label htmlFor="doc-file" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>PDF File * (max 10 MB)</label>
                   <input
+                    id="doc-file"
                     type="file"
                     accept="application/pdf,.pdf"
                     className="input-field"
@@ -204,8 +229,9 @@ export const Documents: React.FC = () => {
                 </div>
               ) : (
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Case Text Content *</label>
+                  <label htmlFor="doc-text" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Case Text Content *</label>
                   <textarea
+                    id="doc-text"
                     required
                     rows={8}
                     className="input-field"
@@ -227,7 +253,7 @@ export const Documents: React.FC = () => {
         {/* Documents List */}
         <div>
           <div className="glass-panel" style={{ padding: '2rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+            <div className="docs-list-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <FileText size={20} color="#c084fc" />
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Your Documents ({documents.length})</h2>
@@ -239,6 +265,11 @@ export const Documents: React.FC = () => {
 
             {isLoading ? (
               <p style={{ color: 'var(--text-muted)' }}>Loading documents...</p>
+            ) : isError && data === undefined ? (
+              <div role="alert" data-testid="documents-error" style={{ textAlign: 'center', padding: '3rem 1rem', color: '#fca5a5' }}>
+                <p>Could not load your documents. Please try again.</p>
+                <button type="button" className="btn-secondary" onClick={() => refetch()}>Retry</button>
+              </div>
             ) : documents.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
                 <FileText size={40} style={{ marginBottom: '0.75rem', opacity: 0.5 }} />
@@ -248,8 +279,8 @@ export const Documents: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 {documents.map((doc) => (
                   <div key={doc.id} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '10px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div>
+                    <div className="doc-card-head">
+                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                         <h4 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.25rem' }}>{doc.title}</h4>
                         {doc.source_filename && (
                           <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.4rem' }}>{doc.source_filename}</p>
@@ -265,6 +296,12 @@ export const Documents: React.FC = () => {
                       </span>
                     </div>
 
+                    {doc.status === 'failed' && doc.failure_reason && (
+                      <p data-testid="failure-reason" style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: '#fca5a5' }}>
+                        <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                        <span>{doc.failure_reason}</span>
+                      </p>
+                    )}
                     {doc.extraction && describeSkippedPages(doc.extraction) && (
                       <p style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: '#fbbf24' }}>
                         <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '0.1rem' }} />

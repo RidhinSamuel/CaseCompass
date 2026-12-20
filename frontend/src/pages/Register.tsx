@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useRegisterUserMutation, useLoginUserMutation } from '../api/apiSlice';
 import { useAppDispatch } from '../app/hooks';
 import { setCredentials } from '../features/authSlice';
+import { errorDetail } from '../utils/errors';
 import { UserPlus, Mail, Lock, User, AlertCircle } from 'lucide-react';
 
 export const Register: React.FC = () => {
@@ -21,11 +22,11 @@ export const Register: React.FC = () => {
     setErrorMsg(null);
     try {
       await registerUser({ email, password, full_name: fullName }).unwrap();
-      const loginRes = await loginUser({ email, password }).unwrap();
-      dispatch(setCredentials({ token: loginRes.access_token }));
+      await loginUser({ email, password }).unwrap();
+      dispatch(setCredentials());
       navigate('/dashboard');
-    } catch (err: any) {
-      setErrorMsg(err.data?.detail || 'Registration failed. Please try again.');
+    } catch (err) {
+      setErrorMsg(errorDetail(err, 'Registration failed. Please try again.'));
     }
   };
 
@@ -41,7 +42,7 @@ export const Register: React.FC = () => {
         </div>
 
         {errorMsg && (
-          <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: '#fca5a5', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
+          <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: '#fca5a5', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
             <AlertCircle size={18} />
             <span>{errorMsg}</span>
           </div>
@@ -49,9 +50,10 @@ export const Register: React.FC = () => {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Full Name</label>
+            <label htmlFor="full-name" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Full Name</label>
             <div style={{ position: 'relative' }}>
               <input
+                id="full-name"
                 type="text"
                 required
                 className="input-field"
@@ -65,9 +67,10 @@ export const Register: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Email Address</label>
+            <label htmlFor="email" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Email Address</label>
             <div style={{ position: 'relative' }}>
               <input
+                id="email"
                 type="email"
                 required
                 className="input-field"
@@ -81,9 +84,10 @@ export const Register: React.FC = () => {
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Password</label>
+            <label htmlFor="password" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Password</label>
             <div style={{ position: 'relative' }}>
               <input
+                id="password"
                 type="password"
                 required
                 minLength={8}

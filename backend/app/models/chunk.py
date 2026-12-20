@@ -7,7 +7,7 @@ for per-user isolation.
 import uuid
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import ForeignKey, Index, Integer, String, Text
+from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -43,6 +43,8 @@ class DocumentChunk(Base, TimestampMixin):
     document = relationship("Document", back_populates="chunks")
 
     __table_args__ = (
+        # One chunk per (document, index): re-processing a document cannot duplicate chunks.
+        UniqueConstraint("document_id", "chunk_index", name="uq_chunks_document_chunk_index"),
         # Composite index accelerates user-scoped retrieval.
         Index("ix_chunks_user_case", "user_id", "case_id"),
     )

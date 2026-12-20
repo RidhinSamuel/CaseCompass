@@ -48,6 +48,29 @@ class Settings(BaseSettings):
     rabbitmq_ingest_queue: str = Field(
         default="case_compass.ingest", alias="RABBITMQ_INGEST_QUEUE"
     )
+    # Ingestion reliability (see app/workers/ingest_worker.py and requeue.py).
+    # A document is tried at most this many times, then marked failed with a reason.
+    max_ingest_attempts: int = Field(default=3, ge=1, le=20, alias="MAX_INGEST_ATTEMPTS")
+    # Delay before the first retry of a transient error; doubles per attempt, capped at 5 min.
+    ingest_retry_backoff_seconds: float = Field(
+        default=5.0, ge=0, alias="INGEST_RETRY_BACKOFF_SECONDS"
+    )
+    # Sweeper: re-publish documents still `pending` after this long (queue was down).
+    pending_requeue_after_seconds: int = Field(
+        default=300, ge=1, alias="PENDING_REQUEUE_AFTER_SECONDS"
+    )
+    # Sweeper: a `processing` document older than this is assumed to belong to a dead worker.
+    processing_timeout_seconds: int = Field(
+        default=900, ge=1, alias="PROCESSING_TIMEOUT_SECONDS"
+    )
+    # Hard processing deadline: the worker stops refreshing `updated_at` once one document has
+    # been processing this long, so a hung embedding call becomes "stuck" and the sweeper
+    # recovers it. 0 = 3 x PROCESSING_TIMEOUT_SECONDS.
+    processing_max_seconds: int = Field(default=0, ge=0, alias="PROCESSING_MAX_SECONDS")
+    # The worker runs the sweeper this often (seconds); 0 turns the built-in sweeper off.
+    ingest_sweep_interval_seconds: int = Field(
+        default=300, ge=0, alias="INGEST_SWEEP_INTERVAL_SECONDS"
+    )
 
     # --- Hugging Face / RAG ---
     hf_embedding_model: str = Field(
@@ -62,7 +85,7 @@ class Settings(BaseSettings):
     embedding_device: Literal["cpu", "cuda"] = Field(default="cpu", alias="EMBEDDING_DEVICE")
     # Where fastembed stores downloaded model files (None = fastembed default).
     embedding_cache_dir: str | None = Field(default=None, alias="EMBEDDING_CACHE_DIR")
-    gemini_model: str = Field(default="gemini-3.8-flash", alias="GEMINI_MODEL")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
     gemini_base_url: str = Field(
         default="https://generativelanguage.googleapis.com/v1beta/openai/",
@@ -109,8 +132,30 @@ class Settings(BaseSettings):
 
     # --- Auth ---
     jwt_secret_key: str = Field(default="change-me-in-prod", alias="JWT_SECRET_KEY")
-    jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
-    jwt_expire_minutes: int = Field(default=60 * 24, alias="JWT_EXPIRE_MINUTES")
+    # HMAC algorithms only: the key is a shared secret, so asymmetric or "none"
+    # algorithms are refused at startup rather than trusted at decode time.
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = Field(
+        default="HS256", alias="JWT_ALGORITHM"
+    )
+    jwt_issuer: str = Field(default="case-compass", min_length=1, alias="JWT_ISSUER")
+    jwt_audience: str = Field(default="case-compass-api", min_length=1, alias="JWT_AUDIENCE")
+    # Short-lived access JWT (sent as an httpOnly cookie or a Bearer header).
+    access_token_expire_minutes: int = Field(
+        default=15, ge=1, le=24 * 60, alias="ACCESS_TOKEN_EXPIRE_MINUTES"
+    )
+    # Long-lived opaque refresh token (httpOnly cookie, only its hash is stored).
+    refresh_token_expire_days: int = Field(
+        default=7, ge=1, le=90, alias="REFRESH_TOKEN_EXPIRE_DAYS"
+    )
+    # Failed logins allowed per minute for one email and (separately) one client IP;
+    # the next attempt gets 429 + Retry-After. 0 = off.
+    login_rate_limit_per_minute: int = Field(
+        default=5, ge=0, alias="LOGIN_RATE_LIMIT_PER_MINUTE"
+    )
+    # Registrations allowed per minute per client IP. 0 = off.
+    register_rate_limit_per_minute: int = Field(
+        default=5, ge=0, alias="REGISTER_RATE_LIMIT_PER_MINUTE"
+    )
 
     # --- CORS ---
     # Accepts a JSON list or a comma-separated string, e.g.

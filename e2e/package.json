@@ -1,0 +1,12 @@
+{
+  "name": "case-compass-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Browser end-to-end tests (Playwright, Chromium) run against the Docker Compose stack in CI.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.49.1"
+  }
+}

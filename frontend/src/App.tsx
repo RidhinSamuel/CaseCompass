@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from './app/hooks';
 import { useGetMeQuery } from './api/apiSlice';
-import { setUser } from './features/authSlice';
+import { setCredentials, logout } from './features/authSlice';
 import { Navbar } from './components/Navbar';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
@@ -12,20 +12,31 @@ import { Search } from './pages/Search';
 import { Settings } from './pages/Settings';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated } = useAppSelector((state) => state.auth);
+  const { isAuthenticated, checked } = useAppSelector((state) => state.auth);
+  // Until the server has said whether our cookies are valid, show nothing rather
+  // than bounce a signed-in user to /login on every page load.
+  if (!checked) return <p role="status" style={{ padding: '2rem', textAlign: 'center' }}>Loading...</p>;
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />;
 };
 
 export const App: React.FC = () => {
   const dispatch = useAppDispatch();
-  const { isAuthenticated } = useAppSelector((state) => state.auth);
-  const { data: user } = useGetMeQuery(undefined, { skip: !isAuthenticated });
+  const { isAuthenticated, checked } = useAppSelector((state) => state.auth);
+  // Asks the server who we are: succeeds when the session cookies are valid
+  // (refreshing them if needed, see baseQueryWithAuth), fails with 401 otherwise.
+  const { data: user, isError } = useGetMeQuery();
 
   useEffect(() => {
     if (user) {
-      dispatch(setUser(user));
+      dispatch(setCredentials({ user }));
     }
   }, [user, dispatch]);
+
+  useEffect(() => {
+    if (isError) {
+      dispatch(logout());
+    }
+  }, [isError, dispatch]);
 
   return (
     <BrowserRouter>
@@ -67,7 +78,16 @@ export const App: React.FC = () => {
                 </ProtectedRoute>
               }
             />
-            <Route path="*" element={<Navigate to={isAuthenticated ? "/dashboard" : "/login"} replace />} />
+            <Route
+              path="*"
+              element={
+                checked ? (
+                  <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />
+                ) : (
+                  <p role="status" style={{ padding: '2rem', textAlign: 'center' }}>Loading...</p>
+                )
+              }
+            />
           </Routes>
         </main>
       </div>

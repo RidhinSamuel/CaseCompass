@@ -1,104 +1,162 @@
-# Graph Report - CaseCompass  (2026-12-20)
+# Graph Report - agent-a03618ef09d9871ba  (2026-12-20)
 
 ## Corpus Check
-- 140 files · ~93,312 words
+- 151 files · ~133,038 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 24 file(s) not represented in the graph (top: .jsonl 13, (none) 6, .example 1)
+- Unclassified: 25 file(s) not represented in the graph (top: .jsonl 13, (none) 7, .example 1)
 
 ## Summary
-- 1015 nodes · 1804 edges · 76 communities (55 shown, 21 thin omitted)
-- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 86 edges (avg confidence: 0.89)
+- 1758 nodes · 3528 edges · 120 communities (91 shown, 29 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 191 edges (avg confidence: 0.89)
 - Token cost: 0 input · 0 output
 
+## Graph Freshness
+- Built from commit: `a794b24e`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
+
 ## Community Hubs (Navigation)
-- Community 0
-- Community 1
-- Community 2
-- Community 3
-- Community 4
-- Community 5
-- Community 6
-- Community 7
-- Community 8
-- Community 9
-- Community 10
-- Community 11
-- Community 12
-- Community 13
-- Community 14
-- Community 15
-- Community 16
-- Community 17
-- Community 18
-- Community 19
-- Community 20
-- Community 21
-- Community 22
-- Community 23
-- Community 24
-- Community 25
-- Community 26
-- Community 27
-- Community 28
-- Community 29
-- Community 30
-- Community 31
-- Community 32
-- Community 33
-- Community 34
-- Community 35
-- Community 36
-- Community 37
-- Community 38
-- Community 39
-- Community 40
-- Community 41
-- Community 42
-- Community 43
-- Community 44
-- Community 45
-- Community 46
-- Community 47
-- Community 48
-- Community 49
-- Community 50
-- Community 51
-- Community 52
-- Community 53
-- Community 54
-- Community 55
-- Community 56
-- Community 57
-- Community 58
-- Community 59
-- Community 61
-- Community 62
-- Community 74
-- Community 75
+- ingest.py
+- test_search_route.py
+- Project Overview PDF Concepts
+- run.py
+- create_access_token
+- pytest
+- Register.tsx
+- embed_query
+- Sliding-Window Rate Limiter
+- auth.py
+- TypeScript Config
+- Upload Route Tests
+- Dashboard Screenshot
+- test_upload_route.py
+- Documents Page Screenshot
+- test_ingest_worker.py
+- Welcome Hero Panel
+- documents.py
+- Documents.tsx
+- Upload Case File Form
+- User Isolation Screenshot
+- RabbitMQClient
+- Answer generation (rag.py, Gemini via OpenAI SDK)
+- Search Answer Screenshot
+- CI Step Definitions
+- AI Judicial Research Assistant
+- Documentation must match the code
+- worker
+- AI Search Page (AI Judicial Research Assistant)
+- Compose Backend Env Vars
+- Partial Scan Warning Screenshot
+- search.py
+- Eval README
+- Hybrid retrieval (hybrid_search.py)
+- environment
+- Compose Build Config
+- Compose Postgres Service
+- CI Functional Job
+- Tickets
+- frontend
+- Compose Volumes & Redis
+- authSlice.ts
+- backend-functional
+- services
+- postgres
+- Plan: Case Compass RAG Judicial AI Platform
+- redact_url
+- Compose Backend Service
+- Compose RabbitMQ Service
+- Compose Healthchecks
+- Login Screenshot
+- Register Screenshot
+- CI Frontend Job
+- backend-fast
+- env
+- CI Env Vars
+- Favicon Branding
+- CI Triggers
+- render.js
+- Vite Env Types
+- API Package
+- Core Package
+- test_rabbitmq.py
+- test_a1b_tester.py
+- ingest_worker.py
+- case-compass-backend
+- test_ingest_worker_db.py
+- test_auth_routes.py
+- test_requeue.py
+- test_jwt.py
+- sweep_once
+- helpers.tsx
+- test_auth_flow.py
+- test_a1b_retest.py
+- upload_document
+- Rules
+- test_a1b_retest_db.py
+- SlidingWindowLimiter
+- FakeDB
+- build_messages
+- Rules
+- _safe_read_rows
+- config.py
+- chunk_text
+- security.py
+- FakeIterator
+- Case Compass requirements and tickets
+- report.py
+- User
+- schemas/document.py
+- datetime
+- test_rag_llm.py
+- asyncio
+- Okapi BM25 in SQL
+- sqlalchemy
+- rag.py
+- FakeExchange
+- answer_question
+- legacy.py
+- FakeConnection
+- FakeClient
+- retry_delay_seconds
+- me
+- browser-1/README.md
+- cloud-setup.sh
+- {
+  useRegisterUserMutation,
+  useLoginUserMutation,
+  useLogoutUserMutation,
+  useGetMeQuery,
+  useGetDocumentsQuery,
+  useCreateDocumentMutation,
+  useUploadDocumentMutation,
+  useDeleteDocumentMutation,
+  useRetryDocumentMutation,
+  useSearchCasesMutation,
+}
 
 ## God Nodes (most connected - your core abstractions)
-1. `User` - 23 edges
-2. `compilerOptions` - 18 edges
-3. `Document` - 17 edges
-4. `extract_pdf_text()` - 17 edges
-5. `Settings` - 16 edges
-6. `retrieve_candidates()` - 14 edges
-7. `_generate()` - 14 edges
-8. `SlidingWindowLimiter` - 13 edges
-9. `App()` - 13 edges
-10. `get_current_user()` - 12 edges
+1. `Tickets` - 73 edges
+2. `Document` - 36 edges
+3. `sweep_once()` - 33 edges
+4. `create_access_token()` - 33 edges
+5. `Store` - 28 edges
+6. `_doc()` - 25 edges
+7. `Settings` - 23 edges
+8. `process_document()` - 22 edges
+9. `User` - 22 edges
+10. `SlidingWindowLimiter` - 20 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `Verification runs (2026-12-20, this worktree)` --references--> `test_register_login_me()`  [INFERRED]
+  docs/REQUIREMENTS.md → backend/tests/functional/test_auth_flow.py
 - `Okapi BM25 in SQL` --semantically_similar_to--> `Okapi BM25 in SQL`  [INFERRED] [semantically similar]
   docs/pdf-source/overview.html → README.md
-- `Retrieval stage: dense + BM25, RRF, cross-encoder` --semantically_similar_to--> `Hybrid retrieval (hybrid_search.py)`  [INFERRED] [semantically similar]
-  docs/pdf-source/overview.html → README.md
-- `RAGAS before/after table` --semantically_similar_to--> `RAGAS retrieval evaluation (V0-V5)`  [INFERRED] [semantically similar]
-  docs/pdf-source/overview.html → README.md
-- `Architecture: React, FastAPI, RabbitMQ, workers, Postgres, Gemini` --semantically_similar_to--> `RabbitMQ ingest queue`  [INFERRED] [semantically similar]
-  docs/pdf-source/overview.html → README.md
-- `Privacy via user_id filter` --semantically_similar_to--> `Per-user isolation (user_id filter)`  [INFERRED] [semantically similar]
-  docs/pdf-source/overview.html → README.md
+- `CC-022 Re-queue stuck documents` --references--> `_queue()`  [INFERRED]
+  docs/REQUIREMENTS.md → backend/app/api/routes/documents.py
+- `CC-013 List, get, delete, retry documents with owner isolation` --references--> `_get_owned()`  [INFERRED]
+  docs/REQUIREMENTS.md → backend/app/api/routes/documents.py
+- `Follow-up defects raised by testers` --references--> `public_failure_reason()`  [INFERRED]
+  docs/REQUIREMENTS.md → backend/app/workers/ingest_meta.py
 
 ## Import Cycles
 - None detected.
@@ -114,236 +172,381 @@
 - **Tenant isolation demo: second user query yields zero chunks and refusal answer** — docs_screenshots_07_isolation_second_user, docs_screenshots_07_isolation_covid_delay_query, docs_screenshots_07_isolation_retrieved_context_chunks, docs_screenshots_07_isolation_empty_answer [INFERRED 0.85]
 - **Partial scan disclosure flow: detect missing text layer, warn on upload, show pages read on document card** — docs_screenshots_08_partial_scan_warning_text_layer_detection, docs_screenshots_08_partial_scan_warning_scanned_pages_warning, docs_screenshots_08_partial_scan_warning_document_card_pages_read, docs_screenshots_08_partial_scan_warning_ocr_recommendation [INFERRED 0.85]
 
-## Communities (76 total, 21 thin omitted)
+## Communities (120 total, 29 thin omitted)
 
-### Community 0 - "Community 0"
-Cohesion: 0.05
-Nodes (24): upgrade(), create_document(), delete_document(), get_document(), _get_owned(), list_documents(), _queue(), retry_document() (+16 more)
+### Community 0 - "ingest.py"
+Cohesion: 0.17
+Nodes (3): Base, TimestampMixin, DocumentChunk
 
-### Community 1 - "Community 1"
+### Community 1 - "test_search_route.py"
+Cohesion: 0.18
+Nodes (9): SearchResponse, LLMUnavailableError, _ok(), setup(), test_llm_failure_returns_friendly_error(), _fail(), test_per_user_minute_limit_returns_429(), test_search_returns_answer() (+1 more)
+
+### Community 2 - "Project Overview PDF Concepts"
 Cohesion: 0.06
-Nodes (33): _enforce_search_limits(), _retry_headers(), search(), DocumentCreate, DocumentRead, ExtractionReport, SearchHit, SearchRequest (+25 more)
+Nodes (34): _enforce_search_limits(), _retry_headers(), rrf(), apply_rerank(), fuse(), hybrid_search(), retrieve_candidates(), RetrievedChunk (+26 more)
 
-### Community 2 - "Community 2"
-Cohesion: 0.08
-Nodes (27): rrf(), apply_rerank(), fuse(), hybrid_search(), retrieve_candidates(), RetrievedChunk, _model(), rerank() (+19 more)
+### Community 3 - "run.py"
+Cohesion: 0.13
+Nodes (14): attach_references(), chunk_spans(), database_url(), load_corpus(), load_questions(), norm(), Question, split_of() (+6 more)
 
-### Community 3 - "Community 3"
+### Community 4 - "create_access_token"
+Cohesion: 0.19
+Nodes (15): create_access_token(), decode_access_token(), test_bearer_header_still_works_without_origin(), test_bearer_write_ignores_csrf(), test_cookie_alone_authenticates_a_read(), test_inactive_user_is_rejected(), test_default_access_token_lifetime_is_15_minutes(), test_each_token_has_a_unique_jti() (+7 more)
+
+### Community 5 - "pytest"
 Cohesion: 0.07
-Nodes (19): attach_references(), chunk_spans(), database_url(), load_corpus(), load_questions(), norm(), Question, split_of() (+11 more)
+Nodes (31): get_settings(), Settings, _normalise(), verify_csrf(), check(), norm(), test_cors_origins_accepts_comma_separated(), test_cors_origins_accepts_json_list() (+23 more)
 
-### Community 4 - "Community 4"
-Cohesion: 0.08
-Nodes (15): get_current_user(), login(), me(), register(), create_access_token(), decode_access_token(), hash_password(), verify_password() (+7 more)
+### Community 6 - "Register.tsx"
+Cohesion: 0.20
+Nodes (7): useAppDispatch(), Login(), handleSubmit(), Register(), handleSubmit(), Search(), errorDetail()
 
-### Community 5 - "Community 5"
-Cohesion: 0.10
-Nodes (12): get_settings(), Settings, test_register_login_me(), test_cors_origins_accepts_comma_separated(), test_cors_origins_accepts_json_list(), test_database_url_uses_psycopg_driver(), test_production_accepts_safe_config(), test_production_rejects_debug() (+4 more)
-
-### Community 6 - "Community 6"
+### Community 7 - "embed_query"
 Cohesion: 0.15
-Nodes (14): App(), useAppDispatch(), useAppSelector, ProtectedRoute(), Navbar(), User, Dashboard(), Login() (+6 more)
+Nodes (6): embed_query(), _clear_cache(), _FakeEmbedder, test_empty_batch_skips_model(), test_hf_backend_requires_token(), test_local_backend_is_default()
 
-### Community 7 - "Community 7"
-Cohesion: 0.09
-Nodes (11): embed_query(), embed_texts(), _Embedder, _get_model(), _hf_embedder(), _LocalEmbedder, _clear_cache(), _FakeEmbedder (+3 more)
+### Community 8 - "Sliding-Window Rate Limiter"
+Cohesion: 0.08
+Nodes (35): devDependencies, eslint@^10.17.0, @eslint/js@^10.0.1, eslint-plugin-react-hooks@^7.1.1, globals@^17.15.0, happy-dom@^15.11.0, @testing-library/dom@^10.4.0, @types/node@^20.11.0 (+27 more)
 
-### Community 8 - "Community 8"
-Cohesion: 0.09
-Nodes (27): devDependencies, happy-dom@^15.11.0, @testing-library/dom@^10.4.0, @testing-library/react@^16.0.0, @types/node@^20.11.0, @types/react@^18.2.55, @types/react-dom@^18.2.19, typescript@^5.2.2 (+19 more)
+### Community 9 - "auth.py"
+Cohesion: 0.13
+Nodes (14): _clear_auth_cookies(), _client_ip(), login(), logout(), refresh(), register(), _set_auth_cookies(), _too_many() (+6 more)
 
-### Community 9 - "Community 9"
-Cohesion: 0.11
-Nodes (7): SlidingWindowLimiter, FakeClock, test_allows_up_to_limit_then_blocks(), test_keys_are_independent(), test_rejected_hits_are_not_counted(), test_window_slides(), test_zero_limit_disables()
-
-### Community 10 - "Community 10"
+### Community 10 - "TypeScript Config"
 Cohesion: 0.15
 Nodes (14): extract_pdf_text(), ExtractionReport, _image_coverage(), PdfExtractionError, _make_pdf(), _scan_pixmap(), test_blank_and_photo_pages_are_reported(), test_blank_pdf_raises() (+6 more)
 
-### Community 11 - "Community 11"
-Cohesion: 0.13
-Nodes (9): _doc(), FakeDb, setup(), _with(), test_delete_other_users_document_is_404(), test_delete_own_document(), test_retry_failed_document_requeues(), test_retry_non_failed_document_is_409() (+1 more)
+### Community 11 - "Upload Route Tests"
+Cohesion: 0.06
+Nodes (22): health(), ready(), _DownEngine, _FakeConn, _HealthyEngine, test_health_endpoint(), test_openapi_available(), test_ready_endpoint() (+14 more)
 
-### Community 12 - "Community 12"
+### Community 12 - "Dashboard Screenshot"
 Cohesion: 0.10
 Nodes (19): compilerOptions, allowImportingTsExtensions, baseUrl, isolatedModules, jsx, lib, module, moduleResolution (+11 more)
 
-### Community 13 - "Community 13"
-Cohesion: 0.16
-Nodes (9): FakeDb, _pdf(), test_upload_blank_pdf(), test_upload_non_pdf_content(), test_upload_partly_scanned_pdf_reports_skipped_pages(), test_upload_too_large(), test_upload_valid_pdf(), test_upload_wrong_extension() (+1 more)
+### Community 13 - "test_upload_route.py"
+Cohesion: 0.14
+Nodes (12): FakeDb, _pdf(), test_create_document_drops_client_supplied_ingest_key(), test_save_and_queue_strips_ingest_key_for_every_caller(), test_upload_blank_pdf(), test_upload_non_pdf_content(), test_upload_partly_scanned_pdf_reports_skipped_pages(), test_upload_too_large() (+4 more)
 
-### Community 14 - "Community 14"
-Cohesion: 0.15
-Nodes (14): dependencies, lucide-react@^0.344.0, react@^18.2.0, react-dom@^18.2.0, react-redux@^9.1.0, react-router-dom@^6.22.0, @reduxjs/toolkit@^2.2.0, apiSlice (+6 more)
+### Community 14 - "Documents Page Screenshot"
+Cohesion: 0.12
+Nodes (23): dependencies, lucide-react@^1.94.0, react@^19.3.1, react-dom@^19.3.1, react-redux@^9.1.0, react-router-dom@^7.18.8, @reduxjs/toolkit@^2.2.0, apiSlice (+15 more)
 
-### Community 15 - "Community 15"
-Cohesion: 0.16
-Nodes (7): _DownEngine, _FakeConn, _HealthyEngine, test_health_endpoint(), test_openapi_available(), test_ready_endpoint(), test_ready_returns_503_when_db_down()
+### Community 15 - "test_ingest_worker.py"
+Cohesion: 0.07
+Nodes (36): TransientError, _doc(), env(), run(), FakeSession, Store, test_attempts_already_exhausted_fails_without_embedding(), test_database_error_on_write_is_transient() (+28 more)
 
-### Community 16 - "Community 16"
+### Community 16 - "Welcome Hero Panel"
 Cohesion: 0.15
 Nodes (17): Dashboard Screenshot, AI Research CTA, Asynchronous Vector Chunking, Document Status (READY), Embedded Chunks Card, 384-dim HuggingFace Embeddings, Ingestion Queue Card, Privacy Protection Card (+9 more)
 
-### Community 17 - "Community 17"
-Cohesion: 0.17
-Nodes (4): create_app(), lifespan(), app(), client()
+### Community 17 - "documents.py"
+Cohesion: 0.13
+Nodes (3): setup_logging(), lifespan(), _main()
 
-### Community 18 - "Community 18"
-Cohesion: 0.21
-Nodes (6): ExtractionReport, Documents(), handleUpload(), formatSize(), describeSkippedPages(), formatPageList()
+### Community 18 - "Documents.tsx"
+Cohesion: 0.18
+Nodes (9): ExtractionReport, Documents(), handleDelete(), handleRetry(), handleUpload(), formatSize(), POLL_INTERVAL_MS, describeSkippedPages() (+1 more)
 
-### Community 19 - "Community 19"
+### Community 19 - "Upload Case File Form"
 Cohesion: 0.18
 Nodes (15): AI Search, Case ID Tag, Document Chunking and Embedding, Delete Document Action, Document Card (Meera Raghavan v. Coastline Builders), Document Ingestion Status Badge (READY), Documents Page Screenshot, Queue Ingestion Job Button (+7 more)
 
-### Community 20 - "Community 20"
+### Community 20 - "User Isolation Screenshot"
 Cohesion: 0.21
 Nodes (13): AI Search Page Screenshot (AI Judicial Research Assistant), Filter Case ID Dropdown, Force Majeure Clause (COVID-19 delay), Hybrid Vector + Keyword Search, Inline Numbered Citations, Meera Raghavan v. Coastline Builders (fictional test case), Relevance Score Badge, Retrieved Context Chunks List (+5 more)
 
-### Community 22 - "Community 22"
-Cohesion: 0.17
-Nodes (12): V1 dense only, V3 RRF(dense,BM25), Configuration reference (config.py env vars), Dense search (pgvector cosine, HNSW, top 50), Google Gemini LLM, HNSW_EF_SEARCH 200, Hybrid retrieval (hybrid_search.py), Run offline with Qwen2.5-3B via llama.cpp (+4 more)
+### Community 21 - "RabbitMQClient"
+Cohesion: 0.13
+Nodes (3): _attempt_of(), _message(), RabbitMQClient
 
-### Community 23 - "Community 23"
+### Community 22 - "Answer generation (rag.py, Gemini via OpenAI SDK)"
+Cohesion: 0.50
+Nodes (4): Google Gemini LLM, Run offline with Qwen2.5-3B via llama.cpp, Answer generation (rag.py, Gemini via OpenAI SDK), Rate limits (per user 6/min, 200/day; LLM 10/min per process, in memory)
+
+### Community 23 - "Search Answer Screenshot"
 Cohesion: 0.20
 Nodes (12): Architecture: React, FastAPI, RabbitMQ, workers, Postgres, Gemini, Privacy via user_id filter, API reference (/api auth, documents, search, health, ready), Chunker (chunker.py, 800/120 RecursiveCharacterTextSplitter), Embeddings (all-MiniLM-L6-v2, 384-d, fastembed), Ingest worker (ingest_worker.py), Deploying with Neon, PDF extraction (pdf_extract.py, PyMuPDF) (+4 more)
 
-### Community 24 - "Community 24"
-Cohesion: 0.17
-Nodes (12): Project Overview HTML (source of PDF), Improvements list, Overview sections: problem, approach, architecture, pipeline, walkthrough, measurement, improvements, Automated test tiers, PDF source README, Render overview.html to PDF via Playwright Chromium (render.js), Open items: tuning on dev, spot-check 30 questions, merge approval, Redis leftovers, Test non-idempotence: test_register_login_me 409 if alice exists (+4 more)
+### Community 24 - "CI Step Definitions"
+Cohesion: 0.22
+Nodes (9): Project Overview HTML (source of PDF), Improvements list, Overview sections: problem, approach, architecture, pipeline, walkthrough, measurement, improvements, Automated test tiers, PDF source README, Render overview.html to PDF via Playwright Chromium (render.js), GitHub Actions CI pipeline, Known limitations and improvements (OCR, page numbers, Redis cache, idempotent worker) (+1 more)
 
-### Community 25 - "Community 25"
+### Community 25 - "AI Judicial Research Assistant"
 Cohesion: 0.21
 Nodes (12): AI Judicial Research Assistant, AI Search Screen - User Isolation Demo (Second User), Filter Case ID (All My Cases), Query: COVID-19 pandemic excuse for possession delay, Empty Answer (I could not find that in your documents), Hybrid Vector + Keyword Search, Retrieved Context Chunks (0), Second User (logged-in account) (+4 more)
 
-### Community 26 - "Community 26"
-Cohesion: 0.24
-Nodes (11): CLAUDE.md project instructions, Documentation must match the code, graphify knowledge graph rules, Branch main-9v676o vs main, Hybrid retrieval build: dense 50 + BM25 50 -> RRF k=60 -> rerank 30 -> 5, Session handoff, Migration 0003_bm25_columns.py, Standing rules: docs updated in same commit, approval for architecture changes (+3 more)
+### Community 26 - "Documentation must match the code"
+Cohesion: 0.25
+Nodes (9): CLAUDE.md project instructions, Documentation must match the code, graphify knowledge graph rules, Branch main-9v676o vs main, Session handoff, Open items: tuning on dev, spot-check 30 questions, merge approval, Redis leftovers, Standing rules: docs updated in same commit, approval for architecture changes, Test non-idempotence: test_register_login_me 409 if alice exists (+1 more)
 
-### Community 27 - "Community 27"
+### Community 27 - "worker"
 Cohesion: 0.20
 Nodes (11): depends_on, postgres, rabbitmq, redis, condition, condition, condition, worker (+3 more)
 
-### Community 28 - "Community 28"
+### Community 28 - "AI Search Page (AI Judicial Research Assistant)"
 Cohesion: 0.24
 Nodes (11): AI Search Page (AI Judicial Research Assistant), Filter Case ID Dropdown, COVID-19 Force Majeure Possession Delay, Hybrid Vector + Keyword Search, Meera Raghavan v. Coastline Builders, Retrieved Context Chunks List, Search Query Form (Run Search), Synthesized RAG Answer Panel (+3 more)
 
-### Community 29 - "Community 29"
-Cohesion: 0.20
-Nodes (10): baseQueryWithAuth(), CreateDocumentRequest, Document, LoginRequest, rawBaseQuery, RegisterRequest, SearchHit, SearchRequest (+2 more)
+### Community 29 - "Compose Backend Env Vars"
+Cohesion: 0.19
+Nodes (13): baseQueryWithAuth(), CreateDocumentRequest, Document, LoginRequest, NO_REFRESH_URLS, rawBaseQuery, refreshSession(), RegisterRequest (+5 more)
 
-### Community 30 - "Community 30"
-Cohesion: 0.29
-Nodes (11): steps, steps, steps, name, run, uses, with, cache (+3 more)
+### Community 30 - "Partial Scan Warning Screenshot"
+Cohesion: 0.26
+Nodes (12): steps, steps, steps, continue-on-error, name, run, uses, with (+4 more)
 
-### Community 32 - "Community 32"
+### Community 31 - "search.py"
+Cohesion: 0.15
+Nodes (3): get_current_user(), get_db(), CC-062 Sessions
+
+### Community 32 - "Eval README"
 Cohesion: 0.20
 Nodes (10): Caveat: machine-written questions only partly human-checked, CAP corpus (Caselaw Access Project Georgia opinions), Dataset: 13 judgments, 376 chunks, 150 questions, Eval README, Metrics: context_precision, context_recall, hit@5, mrr@10, ndcg@10, Precision ceiling ~0.27, Question types exact/paraphrase/multi_chunk/unanswerable, Relevance: chunk holds >=50% of evidence quote (+2 more)
 
-### Community 33 - "Community 33"
-Cohesion: 0.27
-Nodes (10): V0 legacy (cosine + ts_rank_cd, frozen legacy.py), V2 BM25 only, V4 RRF + re-rank (shipped), V5 dense + re-rank, Variants V0-V5, Retrieval evaluation summary (test split), Latency: v0 p50 2 ms vs v4 p50 667 ms, Test-split results table: n=91, k=5, paired bootstrap CIs (+2 more)
+### Community 33 - "Hybrid retrieval (hybrid_search.py)"
+Cohesion: 0.17
+Nodes (17): V0 legacy (cosine + ts_rank_cd, frozen legacy.py), V1 dense only, V3 RRF(dense,BM25), V4 RRF + re-rank (shipped), V5 dense + re-rank, Variants V0-V5, Retrieval evaluation summary (test split), Latency: v0 p50 2 ms vs v4 p50 667 ms (+9 more)
 
-### Community 34 - "Community 34"
+### Community 34 - "environment"
 Cohesion: 0.31
 Nodes (10): environment, APP_ENV, CORS_ORIGINS, DATABASE_URL, DEBUG, EMBEDDING_CACHE_DIR, JWT_SECRET_KEY, RABBITMQ_URL (+2 more)
 
-### Community 35 - "Community 35"
+### Community 35 - "Compose Build Config"
 Cohesion: 0.22
 Nodes (10): Document Card with Pages Read (30/60) and PENDING Status, OCR Re-upload Recommendation, Partial Scan Warning Screen (Documents page), Queue Ingestion Job Action, Scanned Pages Warning Banner, Text Layer Detection (scanned page detection), Top Navigation (Dashboard, Documents, AI Search, Settings), Upload Case File Panel (+2 more)
 
-### Community 36 - "Community 36"
-Cohesion: 0.20
-Nodes (9): defaults, name, runs-on, concurrency, cancel-in-progress, group, jobs, backend-fast (+1 more)
+### Community 36 - "Compose Postgres Service"
+Cohesion: 0.22
+Nodes (8): concurrency, cancel-in-progress, group, name, runs-on, jobs, frontend, name
 
-### Community 37 - "Community 37"
+### Community 37 - "CI Functional Job"
 Cohesion: 0.24
 Nodes (10): Coastline Builders Pvt. Ltd. (respondent), Delay Interest at 9% p.a., Issue: COVID-19 Excusing Possession Delay, Force Majeure Clause 14, High Court of Judicature at Northgate, Meera Raghavan v. Coastline Builders Pvt. Ltd. (fictional judgment), Meera Raghavan (appellant), Order: appeal partly allowed, 12% default interest (+2 more)
 
-### Community 39 - "Community 39"
+### Community 38 - "Tickets"
+Cohesion: 0.04
+Nodes (53): CC-005 JWT and auth-library hardening, CC-012 PDF per-page extraction report, CC-021 Idempotent ingestion (no duplicate chunks), CC-023 Consumer failure handling, CC-024 RabbitMQ client behaviour, CC-025 Chunking, CC-026 Embeddings, CC-030 Hybrid SQL: dense + BM25 candidates (+45 more)
+
+### Community 39 - "frontend"
 Cohesion: 0.28
 Nodes (9): build, context, dockerfile, build, container_name, depends_on, ports, frontend (+1 more)
 
-### Community 40 - "Community 40"
+### Community 40 - "Compose Volumes & Redis"
 Cohesion: 0.22
 Nodes (9): POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, container_name, environment, image, ports, volumes (+1 more)
 
-### Community 41 - "Community 41"
-Cohesion: 0.25
-Nodes (5): authSlice, AuthState, initialState, initialToken, writeToken()
+### Community 41 - "authSlice.ts"
+Cohesion: 0.18
+Nodes (7): Navbar(), closeMenu(), handleLogout(), authSlice, AuthState, initialState, User
 
-### Community 42 - "Community 42"
+### Community 42 - "backend-functional"
 Cohesion: 0.22
 Nodes (9): name, needs, runs-on, services, backend-functional, image, options, ports (+1 more)
 
-### Community 43 - "Community 43"
+### Community 43 - "services"
 Cohesion: 0.25
 Nodes (7): container_name, image, ports, services, redis, volumes, postgres_data
 
-### Community 44 - "Community 44"
+### Community 44 - "postgres"
 Cohesion: 0.25
 Nodes (8): POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, env, image, options, ports, postgres
 
-### Community 45 - "Community 45"
-Cohesion: 0.25
-Nodes (7): Learn Mode (study/flashcards), MediQuery Navigator (medical RAG project spec), User-Scoped RAG for Medical Documents, Plan: Case Compass RAG Judicial AI Platform, Redis Session/Cache Layer (planned), Plan Verification Steps, Root Python Requirements (FastAPI, aio-pika, langchain, pgvector, torch)
+### Community 45 - "Plan: Case Compass RAG Judicial AI Platform"
+Cohesion: 0.29
+Nodes (6): Learn Mode (study/flashcards), MediQuery Navigator (medical RAG project spec), User-Scoped RAG for Medical Documents, Plan: Case Compass RAG Judicial AI Platform, Redis Session/Cache Layer (planned), Plan Verification Steps
 
-### Community 46 - "Community 46"
+### Community 46 - "redact_url"
 Cohesion: 0.43
 Nodes (3): redact_url(), test_redact_url_hides_password(), test_redact_url_without_password_is_unchanged()
 
-### Community 47 - "Community 47"
+### Community 47 - "Compose Backend Service"
 Cohesion: 0.33
 Nodes (7): container_name, env_file, ports, path, required, backend, env_file
 
-### Community 48 - "Community 48"
+### Community 48 - "Compose RabbitMQ Service"
 Cohesion: 0.29
 Nodes (7): RABBITMQ_DEFAULT_PASS, RABBITMQ_DEFAULT_USER, container_name, environment, image, ports, rabbitmq
 
-### Community 49 - "Community 49"
+### Community 49 - "Compose Healthchecks"
 Cohesion: 0.57
 Nodes (7): interval, retries, test, timeout, healthcheck, healthcheck, healthcheck
 
-### Community 50 - "Community 50"
+### Community 50 - "Login Screenshot"
 Cohesion: 0.33
 Nodes (7): Email/Password Authentication, Judicial Documents, Login Form (email + password, Sign In), CaseCompass Login Page Screenshot, RAG Search, Register Now Link, Top Navbar (CaseCompass logo, Login/Register buttons)
 
-### Community 51 - "Community 51"
+### Community 51 - "Register Screenshot"
 Cohesion: 0.33
 Nodes (7): CaseCompass Brand, Dark Theme UI Design, Register Page Screenshot, Registration Form (Create Account), Sign In Link, Top Navigation Bar, User-Isolated AI Legal Research
 
-### Community 52 - "Community 52"
-Cohesion: 0.29
-Nodes (7): scripts, build, dev, lint, preview, test, typecheck
+### Community 52 - "CI Frontend Job"
+Cohesion: 0.25
+Nodes (8): scripts, build, dev, lint, preview, test, test:coverage, typecheck
 
-### Community 53 - "Community 53"
-Cohesion: 0.29
-Nodes (7): defaults, run, defaults, name, runs-on, frontend, working-directory
+### Community 53 - "backend-fast"
+Cohesion: 0.25
+Nodes (8): defaults, name, runs-on, defaults, run, defaults, backend-fast, working-directory
 
-### Community 54 - "Community 54"
+### Community 54 - "env"
 Cohesion: 0.33
 Nodes (6): env, DATABASE_URL, JWT_SECRET_KEY, RABBITMQ_URL, REDIS_URL, RUN_FUNCTIONAL_TESTS
 
-### Community 55 - "Community 55"
+### Community 55 - "CI Env Vars"
 Cohesion: 0.40
 Nodes (5): Okapi BM25 in SQL, RAGAS before/after table, Retrieval stage: dense + BM25, RRF, cross-encoder, Case Compass README, RAGAS retrieval evaluation (V0-V5)
 
-### Community 56 - "Community 56"
+### Community 56 - "Favicon Branding"
 Cohesion: 0.40
 Nodes (5): Brand Blue #3b82f6, CaseCompass Brand Identity (navigation/guidance metaphor), Compass Dial Ring, CaseCompass Favicon (Compass Logo), Compass Needle (diagonal rhombus)
 
-### Community 57 - "Community 57"
+### Community 57 - "CI Triggers"
 Cohesion: 0.40
 Nodes (5): on, pull_request, push, branches, branches
 
+### Community 66 - "test_rabbitmq.py"
+Cohesion: 0.15
+Nodes (18): _by_key(), _client(), FakeChannel, FakeMessage, _noop(), test_consume_sets_prefetch_and_declares_queues(), test_malformed_json_goes_to_dlq_and_is_acked(), test_message_is_requeued_if_dead_lettering_itself_fails() (+10 more)
+
+### Community 68 - "test_a1b_tester.py"
+Cohesion: 0.10
+Nodes (10): parse_attempts(), public_failure_reason(), api(), _DownDb, test_create_document_rejects_non_finite_metadata_numbers(), test_failure_reason_is_always_one_of_the_fixed_sentences(), test_failure_reason_survives_unhashable_code(), test_parse_attempts_odd_json_types() (+2 more)
+
+### Community 74 - "ingest_worker.py"
+Cohesion: 0.18
+Nodes (12): Document, _claim(), _Claim, _embed_with_heartbeat(), _fail(), _heartbeat(), process_document(), _reason() (+4 more)
+
+### Community 76 - "test_ingest_worker_db.py"
+Cohesion: 0.08
+Nodes (21): _attempts(), _chunk_count(), fake_models(), _insert_raw_meta(), make_doc(), _make(), session_factory(), test_concurrent_duplicate_delivery_does_not_burn_an_attempt() (+13 more)
+
+### Community 77 - "test_auth_routes.py"
+Cohesion: 0.09
+Nodes (20): _all_routes(), _cookie_client(), _login(), _protected_routes(), test_cookie_read_needs_no_origin(), test_cookie_write_with_allowed_origin_passes_csrf(), test_cookie_write_with_foreign_origin_is_403(), test_cookie_write_without_origin_is_403() (+12 more)
+
+### Community 78 - "test_requeue.py"
+Cohesion: 0.11
+Nodes (22): cfg(), _Ctx, _doc(), FakeDb, _run(), go(), test_broker_down_leaves_document_pending_and_counts_the_error(), test_decode_error_fails_that_document_only() (+14 more)
+
+### Community 79 - "test_jwt.py"
+Cohesion: 0.12
+Nodes (22): api(), _b64(), _claims(), _FakeDB, _forge(), _get(), test_alg_none_rejected(), test_alg_none_with_non_empty_signature_rejected() (+14 more)
+
+### Community 80 - "sweep_once"
+Cohesion: 0.14
+Nodes (11): failure_state(), ingest_state(), mark_failed_raw(), meta_dict(), valid_extraction(), sweep_once(), _handle_doc(), select_and_update() (+3 more)
+
+### Community 81 - "helpers.tsx"
+Cohesion: 0.16
+Nodes (17): @testing-library/react@^16.0.0, @testing-library/user-event@^14.6.15, vitest@^1.3.0, createStore(), denied, renderApp(), user, Call (+9 more)
+
+### Community 82 - "test_auth_flow.py"
+Cohesion: 0.27
+Nodes (9): account(), _login_cookies(), _register_login_me(), test_cookie_session_refresh_rotation_and_logout(), test_deleted_user_token_is_rejected(), test_duplicate_register_is_409(), test_expired_refresh_token_is_rejected(), test_register_login_me() (+1 more)
+
+### Community 83 - "test_a1b_retest.py"
+Cohesion: 0.08
+Nodes (16): _HeartbeatTimer, _max_processing_seconds(), api(), _post(), test_deadline_shorter_than_the_beat_interval_sends_no_beat(), test_deeply_nested_metadata_is_rejected_not_500(), test_huge_integer_in_metadata_is_rejected_not_500(), test_huge_processing_max_seconds_does_not_crash_the_timer() (+8 more)
+
+### Community 84 - "upload_document"
+Cohesion: 0.18
+Nodes (9): create_document(), _queue(), retry_document(), _save_and_queue(), upload_document(), CC-010 Create a document from pasted text, CC-011 PDF upload validation, CC-015 Database calls off the event loop (+1 more)
+
+### Community 85 - "Rules"
+Cohesion: 0.12
+Nodes (15): 1. Answer first, 2. Kill ceremony, 3. Short word, 4. Articles optional, meaning never, 5. One idea per sentence, 6. Payload verbatim, 7. Tool runs: bounded status, 8. User's language (+7 more)
+
+### Community 86 - "test_a1b_retest_db.py"
+Cohesion: 0.05
+Nodes (35): create_app(), app(), client(), _auth(), client(), _exists(), _insert(), _new_user() (+27 more)
+
+### Community 88 - "SlidingWindowLimiter"
+Cohesion: 0.13
+Nodes (11): SlidingWindowLimiter, FakeClock, test_allows_up_to_limit_then_blocks(), test_check_does_not_record_and_clear_forgets(), test_check_with_limit_zero_is_off(), test_keys_are_independent(), test_rejected_hits_are_not_counted(), test_window_slides() (+3 more)
+
+### Community 89 - "FakeDB"
+Cohesion: 0.14
+Nodes (4): env(), FakeDB, FakeResult, user()
+
+### Community 90 - "build_messages"
+Cohesion: 0.21
+Nodes (8): build_messages(), _escape_passage(), test_delimiters_inside_passage_are_neutralised(), test_passages_are_fenced_in_user_message_and_query_follows(), test_passages_are_numbered_individually(), test_system_prompt_does_not_contain_passages(), test_system_prompt_marks_passages_untrusted_and_keeps_grounding(), CC-042 Prompt-injection hardening of the answer prompt
+
+### Community 91 - "Rules"
+Cohesion: 0.15
+Nodes (12): 1. Fragments, 2. One word when one word is enough, 3. Each fact once, 4. Cut conjunctions only when order survives, 5. Tool runs, 6. Never perform, Floor, Persistence (+4 more)
+
+### Community 92 - "_safe_read_rows"
+Cohesion: 0.23
+Nodes (6): delete_document(), get_document(), _get_owned(), list_documents(), _safe_read_rows(), CC-013 List, get, delete, retry documents with owner isolation
+
+### Community 93 - "config.py"
+Cohesion: 0.11
+Nodes (6): embed_texts(), _Embedder, _get_model(), _hf_embedder(), _LocalEmbedder, CC-020 Ingest worker happy path
+
+### Community 94 - "chunk_text"
+Cohesion: 0.29
+Nodes (4): chunk_text(), test_chunk_empty_input_returns_empty(), test_chunk_long_text_splits_into_multiple(), test_chunk_short_text_returns_single_chunk()
+
+### Community 95 - "security.py"
+Cohesion: 0.33
+Nodes (5): hash_password(), _pw_bytes(), verify_password(), test_long_password_is_handled_like_before(), test_password_hash_verifies()
+
+### Community 97 - "Case Compass requirements and tickets"
+Cohesion: 0.12
+Nodes (15): Batch 0 - hygiene (serial, small, do first), Batch A - independent, run in parallel, Batch B - after Batch A merged, Batch C - after A1, A3 merged, Batch D - integration, serial, last, Batch E - blocked on the Gemini key, Binding decisions from the owner, Case Compass requirements and tickets (+7 more)
+
+### Community 98 - "report.py"
+Cohesion: 0.32
+Nodes (3): boot_ci(), load(), main()
+
+### Community 99 - "User"
+Cohesion: 0.23
+Nodes (6): RefreshToken, User, hash_token(), issue_refresh_token(), revoke_refresh_token(), rotate_refresh_token()
+
+### Community 100 - "schemas/document.py"
+Cohesion: 0.17
+Nodes (7): _all_finite(), DocumentCreate, DocumentRead, ExtractionReport, SearchHit, SearchRequest, CC-014 Upload and storage abuse limits
+
+### Community 101 - "datetime"
+Cohesion: 0.24
+Nodes (7): _load_stuck(), _stuck_filter(), _stuck_ids(), test_a_hung_embedding_call_is_eventually_treated_as_stuck(), hung_embed(), test_sweeper_does_not_reset_a_slow_live_worker(), slow_embed()
+
+### Community 102 - "test_rag_llm.py"
+Cohesion: 0.27
+Nodes (10): _generate(), _reply(), _status_error(), test_bad_request_maps_to_502(), test_missing_api_key_is_reported_not_crashed(), test_outgoing_calls_are_capped(), test_rate_limit_maps_to_503_with_retry_after(), test_server_error_maps_to_503() (+2 more)
+
+### Community 103 - "asyncio"
+Cohesion: 0.28
+Nodes (4): handle_message(), InvalidMessageError, main(), _sweep_forever()
+
+### Community 104 - "Okapi BM25 in SQL"
+Cohesion: 0.40
+Nodes (6): V2 BM25 only, Hybrid retrieval build: dense 50 + BM25 50 -> RRF k=60 -> rerank 30 -> 5, Migration 0003_bm25_columns.py, Okapi BM25 in SQL, Data model: users, documents, document_chunks, Alembic migrations 0001 initial, 0002 HNSW, 0003 BM25 columns
+
+### Community 106 - "rag.py"
+Cohesion: 0.29
+Nodes (3): _get_client(), _retry_after(), test_client_uses_configured_timeout_and_retries()
+
+### Community 110 - "FakeConnection"
+Cohesion: 0.40
+Nodes (3): FakeConnection, test_connect_is_idempotent(), fake_connect_robust()
+
+### Community 111 - "FakeClient"
+Cohesion: 0.33
+Nodes (3): FakeClient, use_client(), _use()
+
 ## Ambiguous Edges - Review These
-- `Meera Raghavan v. Coastline Builders` → `COVID-19 Force Majeure Possession Delay`  [AMBIGUOUS]
+- `COVID-19 Force Majeure Possession Delay` → `Meera Raghavan v. Coastline Builders`  [AMBIGUOUS]
   docs/screenshots/05-search-answer.jpg · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **70 isolated node(s):** `case-compass-backend`, `{
+- **68 isolated node(s):** `{
   useRegisterUserMutation,
   useLoginUserMutation,
+  useLogoutUserMutation,
   useGetMeQuery,
   useGetDocumentsQuery,
   useCreateDocumentMutation,
@@ -351,20 +554,21 @@ Nodes (5): on, pull_request, push, branches, branches
   useDeleteDocumentMutation,
   useRetryDocumentMutation,
   useSearchCasesMutation,
-}`, `Teacher Agent`, `Frontend HTML Entry (index.html)`, `Learn Mode (study/flashcards)` (+65 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 419 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **21 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+}`, `case-compass-backend`, `Data model: users, documents, document_chunks`, `Document Status (READY)`, `384-dim HuggingFace Embeddings` (+63 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 708 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **29 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `User` connect `Community 0` to `Community 1`, `Community 4`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
-- **Are the 12 inferred relationships involving `User` (e.g. with `get_current_user()` and `login()`) actually correct?**
-  _`User` has 12 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `case-compass-backend`, `{
+- **Why does `Tickets` connect `Tickets` to `Case Compass requirements and tickets`, `Project Overview PDF Concepts`, `run.py`, `schemas/document.py`, `test_search_route.py`, `pytest`, `auth.py`, `test_auth_routes.py`, `test_jwt.py`, `test_auth_flow.py`, `upload_document`, `SlidingWindowLimiter`, `build_messages`, `_safe_read_rows`, `config.py`, `search.py`?**
+  _High betweenness centrality (0.044) - this node is a cross-community bridge._
+- **Are the 19 inferred relationships involving `Document` (e.g. with `create_document()` and `delete_document()`) actually correct?**
+  _`Document` has 19 INFERRED edges - model-reasoned connections that need verification._
+- **What connects `{
   useRegisterUserMutation,
   useLoginUserMutation,
+  useLogoutUserMutation,
   useGetMeQuery,
   useGetDocumentsQuery,
   useCreateDocumentMutation,
@@ -372,17 +576,17 @@ _Questions this graph is uniquely positioned to answer:_
   useDeleteDocumentMutation,
   useRetryDocumentMutation,
   useSearchCasesMutation,
-}`, `Teacher Agent` to the rest of the system?**
-  _70 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Community 0` be split into smaller, more focused modules?**
-  _Cohesion score 0.05209397344228805 - nodes in this community are weakly interconnected._
-- **Why does `RabbitMQClient` connect `Community 21` to `Community 31`?**
-  _High betweenness centrality (0.014) - this node is a cross-community bridge._
-- **Are the 7 inferred relationships involving `Document` (e.g. with `create_document()` and `get_document()`) actually correct?**
-  _`Document` has 7 INFERRED edges - model-reasoned connections that need verification._
+}`, `case-compass-backend`, `Data model: users, documents, document_chunks` to the rest of the system?**
+  _68 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Project Overview PDF Concepts` be split into smaller, more focused modules?**
+  _Cohesion score 0.06286748077792854 - nodes in this community are weakly interconnected._
+- **Why does `sweep_once()` connect `sweep_once` to `test_a1b_tester.py`, `datetime`, `asyncio`, `ingest_worker.py`, `test_ingest_worker_db.py`, `test_requeue.py`, `documents.py`, `test_a1b_retest_db.py`?**
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._
+- **Are the 2 inferred relationships involving `sweep_once()` (e.g. with `Document` and `select_and_update()`) actually correct?**
+  _`sweep_once()` has 2 INFERRED edges - model-reasoned connections that need verification._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
 
-- **What is the exact relationship between `Meera Raghavan v. Coastline Builders` and `COVID-19 Force Majeure Possession Delay`?**
+- **What is the exact relationship between `COVID-19 Force Majeure Possession Delay` and `Meera Raghavan v. Coastline Builders`?**
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._

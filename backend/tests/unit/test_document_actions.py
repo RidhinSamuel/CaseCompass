@@ -9,6 +9,8 @@ from app.api.deps import get_current_user
 from app.api.routes import documents as documents_route
 from app.db.session import get_db
 
+pytestmark = pytest.mark.unit
+
 OWNER = uuid.uuid4()
 
 
@@ -111,3 +113,53 @@ def test_retry_other_users_document_is_404(setup):
     with_docs(doc)
     assert client.post(f"/api/documents/{doc.id}/retry").status_code == 404
     assert published == []
+
+
+# --- CC-022 criterion 3: failure reason in the API response ----------------------------
+
+def _real_doc(status, meta):
+    from app.models.document import Document
+
+    return Document(
+        id=uuid.uuid4(), user_id=OWNER, case_id="C", title="t", source_filename="a.pdf",
+        status=status, chunk_count=0, created_at=datetime.now(UTC), doc_metadata=meta,
+        raw_text="x",
+    )
+
+
+SECRET = "OperationalError: (psycopg.errors) SELECT * FROM documents at /srv/app/worker.py line 9"
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [("timeout", "did not finish"), ("corrupt", "could not be read"), ("error", "Processing failed"),
+     (None, "Processing failed")],
+)
+def test_failed_document_returns_short_fixed_reason_not_internals(setup, code, expected):
+    client, with_docs, _ = setup
+    ingest = {"attempts": 3, "error": SECRET, "exhausted": True}
+    if code:
+        ingest["code"] = code
+    doc = _real_doc("failed", {"ingest": ingest})
+    with_docs(doc)
+
+    for body in (client.get(f"/api/documents/{doc.id}").json(),):
+        assert expected in body["failure_reason"]
+        assert len(body["failure_reason"]) <= 120
+        assert "SELECT" not in str(body) and "/srv/app" not in str(body)
+        assert "doc_metadata" not in body and "error" not in body
+
+
+def test_non_failed_document_has_no_failure_reason(setup):
+    client, with_docs, _ = setup
+    doc = _real_doc("ready", {"ingest": {"attempts": 1, "error": SECRET, "code": "error"}})
+    with_docs(doc)
+    assert client.get(f"/api/documents/{doc.id}").json()["failure_reason"] is None
+
+
+@pytest.mark.parametrize("meta", [[1], "x", 5, None, {"ingest": "bad"}])
+def test_failure_reason_survives_garbage_metadata(setup, meta):
+    client, with_docs, _ = setup
+    doc = _real_doc("failed", meta)
+    with_docs(doc)
+    assert client.get(f"/api/documents/{doc.id}").json()["failure_reason"].startswith("Processing failed")

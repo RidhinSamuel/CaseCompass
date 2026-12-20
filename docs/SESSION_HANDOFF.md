@@ -20,7 +20,7 @@ Eval DB: `case_compass_eval` (start Postgres with `service postgresql start`, pa
 1. Tuning agent died on a usage limit (reset 17:00 UTC). It should tune ONLY on the dev split; any architecture proposal goes to the user first. If settings change: re-run test split once, update README s11/s13, `.env.example`, PDF, graphify.
 2. User must spot-check ~20% (about 30) of the 150 questions (`backend/eval/dataset/questions/*.jsonl`).
 3. Merge `main-9v676o` -> `main`: awaiting approval.
-4. Leftovers: Redis still configured but unused (CI, REDIS_URL, root requirements.txt); stale torch/transformers line in root requirements.txt; offered features: OCR for scanned PDFs, page numbers on chunks, Postgres job queue.
+4. Leftovers: Redis still configured but unused (CI, REDIS_URL) until the Redis tickets land; the stale root requirements.txt was deleted (dependencies live in backend/pyproject.toml); offered features: OCR for scanned PDFs, page numbers on chunks, Postgres job queue.
 5. Pre-existing test non-idempotence: functional `test_register_login_me` fails with 409 if user `alice` is left in the DB.
 
 ## Environment notes
@@ -30,3 +30,19 @@ Eval DB: `case_compass_eval` (start Postgres with `service postgresql start`, pa
 ## Cloud tooling
 `scripts/cloud-setup.sh` installs graphify and pre-fetches the caveman CLI. It only runs automatically if it is saved as the environment's setup script (and `api.caveman.so` must be an allowed host for `cave login`). Without that, install by hand in each new session.
 `.claude/skills/caveman-learn/SKILL.md` is the Caveman skill (installed with `cave tools skills install --no-pixel`). It is committed, so every cloud session that clones the repo gets it. Invoke as `/caveman-learn`. It needs the `caveman` binaries (`cave setup --install`) to produce reports.
+
+## Agent roles (owner's standing instruction)
+- Architect and tester agents run on the strongest available model at medium effort; raise the effort for security and penetration testing or hard design work.
+- Developer agents run on the faster model.
+- Each developer works in its own worktree and branch with its own test database. Worktrees branch from `main`, not from the working branch, so merge by cherry-pick and update `docs/REQUIREMENTS.md` ticket status in the working branch.
+- The owner must not be asked to approve the same decision twice; decisions are recorded in `docs/REQUIREMENTS.md` (section "Owner answers and decisions").
+- **Tester rule (owner):** besides code-driven smoke, functional and security tests, the tester must physically drive the running app in a real browser (Playwright with the pre-installed Chromium), click through every page and flow, and save screenshots as proof in `docs/test-evidence/<ticket-or-batch>/`. Any failure is raised as a defect ticket to the developer and architect, not just noted.
+- **Autonomy limits:** agents may implement tickets and push to the working branch only. Merging to `main`, architecture proposals (query rewriting, parent-child or semantic chunking, GraphRAG, agentic RAG, LLM judge, re-ranker swap, metadata boosting) and spending decisions still need the owner's explicit approval.
+- Gemini key: stored as an environment variable on the environment (applies from the next session start, not to a running session). If a live call returns 401/403, the fallback is a network secret for `generativelanguage.googleapis.com`.
+
+## Branch workflow (owner approved)
+
+- One branch per ticket, named `ticket/<batch>-<short-name>` (for example `ticket/A3-documents-api`), created from `main-9v676o`, built in its own git worktree by one developer agent. Pushing these branches is approved; pushing any other branch is not.
+- CI runs on every branch push, so old regression tests are re-run by machine, not by agents.
+- Tester step 1: check every acceptance criterion of the ticket against the code. If any is missing, return the ticket to the developer without further testing. Step 2 (only for complete tickets): test the ticket's changes and what CI cannot do (browser walkthrough with screenshots, pen tests, live model). Do not re-test old code.
+- A passing ticket is merged into `main-9v676o`. Merging `main-9v676o` into `main` happens only through a pull request the owner approves.

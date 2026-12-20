@@ -1,0 +1,1106 @@
+# Case Compass requirements and tickets
+
+Ticket-driven, test-driven development plan. The README is the spec. This file turns the README (plus three chosen items from `planCaseCompass.prompt.md`) into tickets, and records the real status of each.
+
+- Written: 2026-12-20, from a read of the code at commit `cf98c74` plus real command runs (listed under "Verification runs").
+- Status is based on the code and on tests that were run, not on README claims. Where the README overstates, the ticket says so.
+- Orchestrator rule: a ticket is closed only when its acceptance criteria pass in a run the Tester has repeated, and README, `.env.example`, docstrings and (if affected) the overview PDF match the code in the same commit (see `CLAUDE.md`).
+
+## Binding decisions from the owner
+
+1. The README is the spec. Only three unbuilt plan items are in scope: (a) Redis query cache, sessions and shared rate-limit counters; (b) frontend Dashboard, Case detail and Settings/theme-toggle pages; (c) chunk-level `permissions`, `tags` and `source` metadata used to scope retrieval. LangChain agents, a `/documents` docs folder and the medical-research spec are out of scope.
+2. Tuning target on the **held-out test split**: context recall >= 0.85 and hit@5 >= 0.90 (today 0.742 and 0.791, from `backend/eval/results/summary_test.md`). Tuning uses the 50-question **dev** split only. The test split is measured once, at the end. Never tune on test.
+3. **No precision target.** Precision@5 cannot exceed about 0.27 on this dataset (mean 1.33 relevant chunks per question, so at most 1.33 / 5), and today's 0.198 is already about 75% of that ceiling.
+4. Architecture changes need the owner's approval first. They are listed only under "Proposals needing user approval", never as ready tickets.
+5. The Gemini key is not available yet. Tickets that need the live API are `Blocked` and have a mock-based variant where one is possible.
+
+## Status key
+
+| Status | Meaning |
+|---|---|
+| Done-Tested | Implemented, and an automated test I ran covers the behaviour |
+| Done-Untested | Implemented (code read), but no automated test covers it, or only incidentally |
+| Partial | Part of the ticket is built; the gap is stated |
+| Not built | Nothing implemented |
+| Blocked | Cannot finish without something outside the repo (key, owner decision, human review) |
+
+## Summary
+
+| Status | Count |
+|---|---|
+| Done-Tested | 24 |
+| Done-Untested | 7 |
+| Partial | 16 |
+| Not built | 22 |
+| Blocked | 3 |
+| **Total tickets** | **72** |
+
+
+| Area | Tickets | Done-Tested | Done-Untested | Partial | Not built | Blocked |
+|---|---|---|---|---|---|---|
+| Auth | 5 | 2 | 1 | 0 | 2 | 0 |
+| Documents | 7 | 3 | 1 | 1 | 2 | 0 |
+| Ingestion, chunking, embedding | 7 | 2 | 2 | 1 | 2 | 0 |
+| Retrieval | 5 | 4 | 0 | 0 | 1 | 0 |
+| Answer generation | 5 | 2 | 0 | 0 | 1 | 2 |
+| API and platform | 5 | 3 | 0 | 2 | 0 | 0 |
+| Redis (plan item a) | 4 | 0 | 0 | 0 | 4 | 0 |
+| Frontend | 8 | 0 | 2 | 4 | 2 | 0 |
+| Data model, config | 3 | 2 | 0 | 1 | 0 | 0 |
+| Cleanup and docs | 4 | 0 | 2 | 1 | 1 | 0 |
+| CI, Docker, deploy, observability | 5 | 0 | 1 | 4 | 0 | 0 |
+| Evaluation and tuning | 6 | 0 | 1 | 0 | 4 | 1 |
+| Security test suites and audits | 8 | 0 | 0 | 2 | 6 | 0 |
+
+Two honest caveats: `Done-Tested` for a ticket means a test I ran covers the main behaviour, not that every edge case is covered (gaps are named in each ticket); and the three plan items the owner chose (Redis, Case detail/theme, chunk metadata) are all `Not built` or `Partial`.
+
+In plain words: the core pipeline (auth, upload, PDF reading, chunking, hybrid retrieval, answer generation with a mock LLM, per-user isolation at retrieval level) is implemented and tested. What is not: the ingest worker has no tests at all, reliability work (idempotent worker, stuck-document re-queue, blocking DB calls) is unbuilt, security hardening beyond basics is unbuilt, none of the three plan items is complete (the Dashboard and Settings pages exist but are partial), the tuning target is unmet and untouched, and live Gemini behaviour has never been checked in this session.
+
+
+### Verification runs (2026-12-20, this worktree)
+
+| Command | Result |
+|---|---|
+| `cd backend && uv run pytest -m unit -q` | 58 passed, 20 deselected |
+| `uv run pytest -m smoke -q` | 4 passed |
+| `uv run ruff check app tests` | all checks passed |
+| `RUN_FUNCTIONAL_TESTS=1 DATABASE_URL=...case_compass_test uv run pytest -m functional` (after `alembic upgrade head`) | First run: 4 passed, **1 failed** (`test_register_login_me`, `409`: user `alice@example.com` left in the test DB by an earlier run). After deleting that user: 5 passed. Immediate re-run: 1 failed again. The test is not repeatable |
+| `uv run pytest -m unit --cov=app` | total 78%; `workers/ingest_worker.py` 0%, `queue/rabbitmq.py` 45%, `api/routes/documents.py` 73% |
+| `cd frontend && npm ci && npm test -- --run` | 3 files, 5 tests passed |
+| `npm run lint` | passes, but `lint` is only `tsc --noEmit` (no ESLint) |
+| `npm audit --omit=dev` | 2 vulnerabilities (1 high, 1 moderate): `react-router` / `react-router-dom` 6.x (open-redirect, ReDoS advisories) |
+| `uv run --with pip-audit pip-audit` (Python 3.13 env from `uv.lock`) | advisories in `pillow` (42), `filelock` (39), `pyasn1` (4), `orjson` (3), `langgraph-sdk` (2), `ecdsa` (2), `dnspython` (2), `cryptography` (2), `python-jose` (1, PYSEC-2026-4298), `multidict` (1) |
+
+Not run: anything needing RabbitMQ, a live Gemini key, Docker, or the eval harness (its DB and `eval` extra were not rebuilt). Eval numbers below are quoted from the committed `backend/eval/results/summary_test.md`.
+
+## Ordered build plan
+
+Rules for parallel worktrees:
+
+- One worktree and branch per batch item. Merge order is the order below.
+- **Shared files** (`README.md`, `.env.example`, `docs/CaseCompass_Project_Overview.pdf`, `graphify-out/`) are touched by almost every ticket. To avoid conflicts: each branch edits only its own README section(s) and `.env.example` lines; the PDF and `graphify update .` are regenerated once per batch by the orchestrator after merging, never in a feature branch (binary conflict).
+- Alembic revisions are numbered by merge order: `0004` goes to CC-021, `0005` to CC-034. Do not create two heads.
+- TDD inside every ticket: write the failing tests first (red), implement (green), then refactor.
+
+### Batch 0 - hygiene (serial, small, do first)
+
+| Item | Tickets | Files touched |
+|---|---|---|
+| 0a | CC-016 (test idempotency) | `backend/tests/functional/test_auth_flow.py` |
+| 0b | CC-090, CC-091 | `requirements.txt`, `.claude/settings.json` |
+| 0c | CC-082 | `.env.example`, README section 13 |
+
+### Batch A - independent, run in parallel
+
+| Item | Tickets | Files touched (exclusive to the item) |
+|---|---|---|
+| A1 Worker reliability | CC-020, CC-021, CC-022, CC-023, CC-024 | `backend/app/workers/ingest_worker.py`, `backend/app/queue/rabbitmq.py`, new `backend/app/workers/requeue.py`, `backend/app/models/chunk.py` (unique constraint only), `backend/alembic/versions/0004_*.py`, new `backend/tests/unit/test_ingest_worker.py`, `backend/tests/unit/test_rabbitmq.py` |
+| A2 Auth hardening | CC-003, CC-004, CC-005, CC-124 | `backend/app/api/routes/auth.py`, `backend/app/api/deps.py`, `backend/app/core/security.py`, `backend/pyproject.toml` + `uv.lock` (jose swap), new `backend/tests/unit/test_auth_routes.py`, `backend/tests/security/test_jwt.py` |
+| A3 Documents API | CC-010, CC-014, CC-015, CC-053, CC-054 | `backend/app/api/routes/documents.py`, `backend/app/schemas/document.py`, `backend/app/services/pdf_extract.py`, `backend/app/main.py` (error handler and security headers only), new `backend/tests/unit/test_documents_create.py` |
+| A4 Prompt hardening | CC-042, CC-122 | `backend/app/services/rag.py`, `backend/tests/unit/test_rag_prompt.py`, `backend/tests/security/test_prompt_injection.py` |
+| A5 Security test suites for existing behaviour | CC-120, CC-121, CC-123, CC-125, CC-126 | new files only under `backend/tests/security/`, plus a `security` marker in `backend/pyproject.toml` (one line; coordinate with A2 which also edits `pyproject.toml` - rebase) |
+| A6 Eval hygiene + dev baseline + tuning | CC-110, CC-111, CC-113, CC-114 | `backend/eval/**` (new tests, `tune.py`, `results/dev_*.json`, `results/tuning_log.md`). Config defaults are **not** changed here; the tuned values are applied in Batch D |
+| A7 Frontend foundations | CC-070, CC-071, CC-072, CC-076, CC-077 | `frontend/src/pages/{Login,Register,Documents,Search}.tsx`, `frontend/src/index.css`, `frontend/package.json` (ESLint), new `frontend/tests/**` |
+| A8 CI and Docker | CC-100, CC-101, CC-102, CC-103, CC-104, CC-127 | `.github/workflows/ci.yml`, `backend/Dockerfile`, `docker-compose.yml`, `frontend/nginx.conf`, `backend/app/api/routes/health.py`, `backend/app/core/logging.py`. Does **not** touch the Redis service lines (CC-060 owns them) |
+
+Conflict notes: A2 and A3 both may touch `backend/app/main.py` - A3 owns it, A2 must not edit it. A2 and A5 both edit `pyproject.toml` - trivial rebase.
+
+### Batch B - after Batch A merged
+
+| Item | Tickets | Files touched |
+|---|---|---|
+| B1 Redis | CC-060, CC-061, CC-062, CC-063, CC-092 | `backend/app/core/config.py`, new `backend/app/services/cache.py`, `backend/app/core/rate_limit.py`, `backend/app/api/routes/search.py`, `backend/app/api/routes/auth.py`, `backend/app/api/deps.py`, `docker-compose.yml`, `.github/workflows/ci.yml`, `backend/app/api/routes/health.py`. Depends on A2 (auth files) and A8 (compose, CI, health) |
+| B2 Cases API + frontend pages | CC-073, CC-074, CC-075 | new `backend/app/api/routes/cases.py`, `backend/app/schemas/case.py`, one line in `backend/app/main.py`, `frontend/src/pages/{Dashboard,CaseDetail,Settings}.tsx`, `frontend/src/api/apiSlice.ts`, `frontend/src/App.tsx`, `frontend/src/components/Navbar.tsx`, `frontend/src/features/themeSlice.ts`, `frontend/src/index.css`. Depends on A7 and A3 |
+
+B1 and B2 touch disjoint files and can run in parallel.
+
+### Batch C - after A1, A3 merged
+
+| Item | Tickets | Files touched |
+|---|---|---|
+| C1 Chunk permissions, tags, source | CC-034 | `backend/app/models/chunk.py`, `backend/alembic/versions/0005_*.py`, `backend/app/workers/ingest_worker.py`, `backend/app/services/hybrid_search.py` (scope clause and SELECT only), `backend/app/schemas/document.py`, `backend/app/api/routes/documents.py`, `backend/app/api/routes/search.py`, `backend/eval/ingest.py` (so the eval DB still builds). Needs owner answers to Q4 and Q5 |
+
+C1 is serial after A1 (shares `ingest_worker.py`, `chunk.py`) and after A3 (shares `documents.py`, `schemas/document.py`). If B1 is still open, C1 rebases on `search.py`.
+
+### Batch D - integration, serial, last
+
+| Item | Tickets | Files touched |
+|---|---|---|
+| D1 Apply tuned defaults, run the test split once | CC-114 (apply), CC-115 | `backend/app/core/config.py` (defaults only), `.env.example`, README sections 11 and 13, `backend/eval/results/summary_test.md` |
+| D2 Docs, PDF, graph | CC-093 | `README.md`, `docs/CaseCompass_Project_Overview.pdf` (regenerate from `docs/pdf-source`), `docs/SESSION_HANDOFF.md`, `graphify-out/` |
+
+### Batch E - blocked on the Gemini key
+
+CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else has a mock-based variant that runs earlier.
+
+---
+
+## Tickets
+
+### CC-001 Register a user
+
+- **Type:** FR. **Role:** Developer (done), Tester (add duplicate/validation cases).
+- **Source:** README sections 7, 8 (`POST /api/auth/register`).
+- **Status:** Done-Tested
+- **Evidence:** `backend/app/api/routes/auth.py::register`, `backend/app/schemas/user.py::UserCreate` (password 8-128 chars, `EmailStr`). Functional `tests/functional/test_auth_flow.py::test_register_login_me`: passed on a clean DB (user deleted first), then failed with `409` on the immediate re-run (see CC-016). No test for the duplicate-email `409` or short password `422`.
+- **Acceptance criteria:**
+  1. Valid payload returns `201` with `id`, `email`, `is_active`, and no password or hash field.
+  2. Duplicate email returns `409`.
+  3. Password shorter than 8 or longer than 128 returns `422`; malformed email returns `422`.
+  4. The stored `hashed_password` is a bcrypt hash and never equals the password.
+- **Test plan:** unit (TestClient + stubbed DB session) tests for criteria 2-3 written first; functional test already covers 1 and 4.
+- **Dependencies:** CC-016.
+
+### CC-002 Login and JWT issue/verify
+
+- **Type:** FR. **Role:** Developer.
+- **Source:** README sections 8, 10.
+- **Status:** Done-Tested
+- **Evidence:** `backend/app/api/routes/auth.py::login`, `backend/app/core/security.py`; `tests/unit/test_security.py` (3 tests: hash/verify, token round trip, expiry/invalid), functional login step.
+- **Acceptance criteria:**
+  1. Correct credentials return `{access_token, token_type: "bearer"}`.
+  2. Wrong password and unknown email both return `401` with the same body.
+  3. Token `sub` is the user UUID and `exp` is `ACCESS_TOKEN_EXPIRE_MINUTES` ahead.
+- **Test plan:** unit; criterion 2 needs a route-level unit test (not present today).
+- **Dependencies:** CC-004 for abuse protection.
+
+### CC-003 Current-user dependency and protected routes
+
+- **Type:** FR / Security. **Role:** Developer, Security tester.
+- **Source:** README section 10.
+- **Status:** Done-Tested
+- **Evidence:** `backend/app/api/deps.py::get_current_user` reads a Bearer header or the `cc_access` cookie, validates the token on every request, loads the user and rejects bad tokens, non-UUID `sub`, missing and inactive users with `401` and `WWW-Authenticate: Bearer`. `tests/unit/test_auth_routes.py::test_every_non_public_route_rejects_missing_credentials` enumerates every operation from the OpenAPI schema (so a new unprotected route fails it) with an explicit public allow-list; `tests/security/test_jwt.py` covers expired, tampered, `alg: none`, other-secret, non-UUID `sub`, deleted and inactive user; `tests/functional/test_auth_flow.py::test_deleted_user_token_is_rejected` on a real database. Run 2026-12-20: unit 196, security 32, functional 25 passed (twice).
+- **Acceptance criteria:**
+  1. Every route except register, login, `/health`, `/ready` returns `401` with `WWW-Authenticate: Bearer` when the header is missing.
+  2. Expired token, tampered signature, `alg: none` token, token signed with another secret, and token whose `sub` is not a UUID each return `401`.
+  3. A valid token for a deleted or `is_active = false` user returns `401`.
+- **Test plan:** write the parametrised unit test first (red or green, it documents behaviour); one test per route enumerated from `app.routes` so a new unprotected route fails the test.
+- **Dependencies:** none.
+
+### CC-004 Auth endpoint abuse protection
+
+- **Type:** Security. **Role:** Developer, Security tester.
+- **Source:** README section 10; plan `Further considerations`; own finding.
+- **Status:** Done-Tested
+- **Evidence:** `backend/app/api/routes/auth.py`: failed logins counted per lower-cased email and per client IP (`LOGIN_RATE_LIMIT_PER_MINUTE`, default 5, `0` = off), then `429` + `Retry-After` (also for the right password while blocked; successes do not count); unknown email runs one bcrypt verify against a dummy hash (unit test asserts the call); register limited per IP (`REGISTER_RATE_LIMIT_PER_MINUTE`); duplicate email stays `409` with the message `Email already registered. Try signing in instead.` (Q10). `SlidingWindowLimiter` gained `check` and `clear`. Tests in `tests/unit/test_auth_routes.py` and `tests/unit/test_rate_limit.py`. Limiters are per process; the shared store stays with CC-063. The CC-125 brute-force security test is not part of this ticket.
+- **Acceptance criteria:**
+  1. More than N failed logins per minute for one email or one client IP returns `429` with `Retry-After` (N configurable, default 5; `0` = off).
+  2. Login for an unknown email takes about as long as a wrong password (verify against a dummy hash); a unit test asserts the dummy verify is called.
+  3. Register rate-limited per IP.
+  4. Decision recorded for enumeration via `409` (see Q10).
+  5. Limits use the in-process limiter now and the shared store after CC-063.
+- **Test plan:** unit tests first (fake clock like `tests/unit/test_rate_limit.py`); security test CC-125 loops 50 bad logins.
+- **Dependencies:** CC-063 (shared counters) for multi-replica correctness.
+
+### CC-005 JWT and auth-library hardening
+
+- **Type:** Security. **Role:** Developer, Security tester.
+- **Source:** README section 10; dependency audit.
+- **Status:** Done-Tested
+- **Evidence:** `python-jose` replaced by PyJWT (algorithm pinned, HS family only, `iat`/`jti`/`iss`/`aud`/`exp`/`sub` required, wrong `iss`/`aud` rejected, 8 KB cap); `passlib` and the `bcrypt==3.2.0` pin replaced by the `bcrypt` package, with a stored legacy hash verified in a unit test. `pip-audit` on 2026-12-20 no longer lists `python-jose`, `ecdsa`, `pyasn1` or `rsa` (remaining advisories are other packages: pillow, filelock, orjson, dnspython, langgraph-sdk, multidict). Token storage decided as httpOnly cookie plus refresh token (README section 10, Q10): `refresh_tokens` table (migration `0005_refresh_tokens`, upgrade/downgrade/upgrade run), `POST /api/auth/refresh` and `/logout`, CSRF origin check (`app/core/csrf.py`), frontend without `localStorage` token. Verified by unit, functional and Vitest tests; not verified in a real browser (cookie attributes, `SameSite` and `Secure` behaviour are asserted on the `Set-Cookie` headers only).
+- **Acceptance criteria:**
+  1. JWT library replaced by a maintained one (for example PyJWT) with `algorithms` pinned to the configured algorithm; `pip-audit` shows no advisory for it.
+  2. Tokens carry `iat`, `jti`, `iss`, `aud`; decode rejects wrong `iss`/`aud`.
+  3. Password hashing moves to a maintained library or the `bcrypt` pin is justified in a comment; existing hashes still verify (unit test with a stored legacy hash).
+  4. Decision on token storage (`localStorage` vs `httpOnly` cookie) recorded in README section 10 (see Q10).
+  5. All CC-124 JWT attack tests pass.
+- **Test plan:** CC-124 written first against the current code (must pass now); add the new-claims tests (red), then swap the library.
+- **Dependencies:** CC-124.
+
+### CC-010 Create a document from pasted text
+
+- **Type:** FR. **Role:** Developer, Tester.
+- **Source:** README section 8 (`POST /api/documents`).
+- **Status:** Done-Untested
+- **Evidence:** `backend/app/api/routes/documents.py::create_document` and `_save_and_queue`. `grep` of `tests/` finds no test posting to `/api/documents` for creation (delete/retry tests insert rows directly; upload tests cover only `/upload`).
+- **Acceptance criteria:**
+  1. Valid payload returns `201`, row has `status = "pending"`, `user_id` of the caller, and one message is published with the document id.
+  2. Broker outage still returns `201` and leaves the row `pending` (current behaviour, `_queue` swallows the error).
+  3. Empty title or empty text returns `422`.
+  4. Size limits: see CC-014.
+- **Test plan:** unit tests first, with the `rabbitmq.publish` fake used in `test_upload_route.py`.
+- **Dependencies:** CC-014, CC-022 (pending re-queue).
+
+### CC-011 PDF upload validation
+
+- **Type:** FR / Security. **Role:** Developer (done), Security tester (extend, CC-123).
+- **Source:** README sections 6.1, 8, 10.
+- **Status:** Done-Tested
+- **Evidence:** `documents.py::upload_document`; `tests/unit/test_upload_route.py` (6 tests: valid PDF, partly scanned, non-PDF content, wrong extension, blank PDF, too large) - all pass. Checks: `.pdf` extension, `%PDF-` magic bytes, 10 MB cap read in bounded form, parse in `asyncio.to_thread`.
+- **Acceptance criteria:**
+  1. Wrong extension `415`; wrong magic bytes `415`; over 10 MB `413`; no readable text or encrypted `422`; valid `201`.
+  2. Filename stored truncated to 512 chars.
+- **Test plan:** exists. Abuse cases move to CC-123.
+- **Dependencies:** none.
+
+### CC-012 PDF per-page extraction report
+
+- **Type:** FR. **Role:** Developer (done).
+- **Source:** README section 6.1.
+- **Status:** Done-Tested
+- **Evidence:** `backend/app/services/pdf_extract.py`; `tests/unit/test_pdf_extract.py` (8 tests: text, scanned, blank, mixed, random bytes, encrypted, NUL stripping); `frontend/tests/extraction.test.ts`.
+- **Acceptance criteria:** report lists scanned, blank and unread-image pages with 1-based numbers; upload response and list endpoint include it; UI warns on skipped pages.
+- **Test plan:** exists.
+- **Dependencies:** none.
+
+### CC-013 List, get, delete, retry documents with owner isolation
+
+- **Type:** FR / Security. **Role:** Developer (done).
+- **Source:** README sections 8, 10.
+- **Status:** Done-Tested
+- **Evidence:** `documents.py` (`_get_owned` returns `404` for other users' documents); `tests/unit/test_document_actions.py` (delete own, other user's `404`, missing `404`, retry failed re-queues, retry non-failed `409` x3, retry other user's `404`). No test for `GET /{id}` or `GET /` listing scoped to the caller.
+- **Acceptance criteria:**
+  1. `GET /api/documents` returns only the caller's rows, newest first.
+  2. `GET /{id}` of another user's document is `404`.
+  3. Delete removes chunks (cascade) - covered functionally by CC-120.
+- **Test plan:** add two unit tests for criterion 1 and 2 first.
+- **Dependencies:** none.
+
+### CC-014 Upload and storage abuse limits
+
+- **Type:** Security. **Role:** Developer, Security tester.
+- **Source:** README section 10 ("10 MB cap"); own finding.
+- **Status:** Partial
+- **Evidence:** Done: 10 MB file cap, magic bytes, NUL stripping. Gaps in `schemas/document.py::DocumentCreate`: `raw_text` has no `max_length` and `metadata` is an unbounded dict, so a JSON `POST /api/documents` can store a multi-MB body (nginx caps at 10 MB, uvicorn alone does not). No page-count cap in `pdf_extract.py` (a 10 MB PDF can declare thousands of pages). No per-user quota on documents or total bytes. `SearchRequest.case_id` has no `max_length`.
+- **Acceptance criteria:**
+  1. `raw_text` max length enforced (default 2,000,000 chars; configurable) with `413`/`422`.
+  2. `metadata` limited in size and depth; keys that collide with server-set fields are ignored.
+  3. PDF page cap (default 500) returns `422` with a clear message; extraction time-boxed.
+  4. Per-user cap on documents and total stored characters (configurable; `0` = off) returns `429` or `409`.
+  5. `case_id` max length 128 on every route that accepts it.
+- **Test plan:** unit tests first for each limit; CC-123 adds malformed-PDF cases.
+- **Dependencies:** Q11 (quota numbers).
+
+### CC-015 Database calls off the event loop
+
+- **Type:** NFR (reliability). **Role:** Developer, Tester.
+- **Source:** README section 15 ("move blocking DB calls out of async routes").
+- **Status:** Not built
+- **Evidence:** `documents.py`: `create_document`, `upload_document`, `retry_document` are `async def` and call the synchronous SQLAlchemy `db.add/commit/refresh` inside `_save_and_queue`, blocking the loop for each upload. Other routes are plain `def` (run in the thread pool), which is fine.
+- **Acceptance criteria:**
+  1. No synchronous DB call runs on the event loop: either the routes become `def` and publish via `anyio.from_thread`/`asyncio.run_coroutine_threadsafe`, or DB work runs in `asyncio.to_thread`.
+  2. A test that blocks the DB call for 1 s while a `/health` request is served shows `/health` answering in < 200 ms.
+  3. Behaviour of CC-010, CC-011, CC-013 unchanged (their tests stay green).
+- **Test plan:** write the concurrency test first (red), then refactor.
+- **Dependencies:** none; do together with CC-014 (same file).
+
+### CC-016 Make the functional suite repeatable
+
+- **Type:** NFR (test hygiene). **Role:** Developer.
+- **Source:** `docs/SESSION_HANDOFF.md` open item 5; reproduced in this run.
+- **Status:** Done-Tested
+- **Evidence:** `test_register_login_me` fails with `409` when its user already exists (run on 2026-12-20: 4 passed, 1 failed).
+- **Result:** `test_register_login_me` now uses a per-run uuid email and deletes the user in a `finally`. `pytest -m functional` run 3 times in a row on one DB: 5 passed each time; the users table is empty afterwards.
+- **Acceptance criteria:**
+  1. The test uses a unique email per run (uuid) and deletes it afterwards.
+  2. Running `pytest -m functional` three times in a row against the same DB passes each time.
+- **Test plan:** the repeated run is the test.
+- **Dependencies:** none.
+
+### CC-020 Ingest worker happy path
+
+- **Type:** FR. **Role:** Developer, Tester.
+- **Source:** README sections 5, 6.
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** `backend/app/workers/ingest_worker.py::process_document` claims the document (`processing`, attempt counted), chunks, embeds in batches of 32 (refreshing `updated_at` after each), writes chunks with the document's `user_id`/`case_id` under a row lock, sets `ready` (empty text becomes `ready` with 0 chunks), and marks `failed` with a stored reason on permanent errors. Covered by `tests/unit/test_ingest_worker.py` and `tests/functional/test_ingest_worker_db.py`; ingest worker line coverage 81% (unit).
+- **Acceptance criteria:**
+  1. Given a pending document, after processing: status `ready`, `chunk_count == len(chunks)`, each chunk has the document's `user_id`, `case_id`, a 384-length embedding and a populated `content_tsv`.
+  2. Embedding failure leaves status `failed` and zero chunks.
+  3. Unknown document id is skipped without raising.
+  4. Missing or non-UUID `document_id` in the message is rejected without crashing the consumer.
+- **Test plan:** functional test against Postgres with `embed_texts` monkeypatched to a fake (fast, no model); unit tests for criteria 3-4. Written first.
+- **Dependencies:** none.
+
+### CC-021 Idempotent ingestion (no duplicate chunks)
+
+- **Type:** NFR (reliability). **Role:** Developer, Tester.
+- **Source:** README section 15; `docs/SESSION_HANDOFF.md`.
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** Fixed: the chunk write deletes the document's old chunks and inserts the new set in one transaction under a row lock; migration `0004` adds a unique `(document_id, chunk_index)` constraint after removing existing duplicates. Concurrent duplicate deliveries are skipped without counting an attempt. Tests: `test_ingest_worker_db.py`.
+- **Note (D9):** migration `0004` keeps, per `(document_id, chunk_index)`, the row with the lowest `ctid`, which is arbitrary, not the oldest. Acceptable because duplicates were identical re-inserts of the same text; revisit if chunk text can differ between runs.
+- **Acceptance criteria:**
+  1. Processing the same document twice leaves exactly one set of chunks (`count == chunk_count`).
+  2. Unique constraint on `(document_id, chunk_index)` (migration `0004`); a duplicate insert fails.
+  3. Existing duplicate rows are removed by the migration or a documented one-off.
+  4. A document deleted while being processed ends without error and without orphan chunks.
+  5. A message for a `ready` document does not re-embed (cheap skip) unless the status is `pending`.
+- **Test plan:** functional tests first (process twice; process then delete mid-way using a hook); migration upgrade and downgrade test.
+- **Dependencies:** CC-020.
+
+### CC-022 Re-queue stuck documents
+
+- **Type:** NFR (reliability). **Role:** Developer, Tester.
+- **Source:** README section 15 ("let documents stuck in `pending` be re-queued").
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** `_queue` in `documents.py` logs and swallows a publish failure, leaving the row `pending` forever. A worker that dies mid-job leaves `processing` forever: the consumer acks with `message.process(requeue=False)` in `queue/rabbitmq.py` regardless of outcome.
+- **Acceptance criteria:**
+  1. A sweeper (worker flag or separate command) re-publishes documents `pending` for more than `PENDING_REQUEUE_AFTER_SECONDS` and resets `processing` documents older than `PROCESSING_TIMEOUT_SECONDS` to `pending` then re-publishes.
+  2. Re-publishing is safe to repeat (relies on CC-021).
+  3. After `MAX_INGEST_ATTEMPTS` the document becomes `failed` with a stored reason; the UI can show it. Done: the raw reason (capped at 500 characters) is stored in `doc_metadata["ingest"]["error"]` with a `code`; the document API returns `failure_reason`, one of three fixed sentences, never the raw text; the Documents page shows it (unit and frontend tests).
+  4. Sweeper is a no-op when nothing is stuck and logs counts.
+- **Test plan:** unit tests with a fake clock and fake publisher first; functional test that stops the "worker" mid-job.
+- **Dependencies:** CC-021.
+
+### CC-023 Consumer failure handling
+
+- **Type:** NFR (reliability). **Role:** Developer, Tester.
+- **Source:** `backend/app/queue/rabbitmq.py`.
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** Any handler exception is logged and the message acked (`"Handler failed for message; dropping"`); `_process_document` itself marks the document `failed`. Not handled: malformed JSON or a non-UUID id (dropped, nothing recorded), no dead-letter queue, no retry with backoff for transient DB errors, `prefetch=4` with threads sharing one embedding model.
+- **Acceptance criteria:**
+  1. Transient errors (DB connection, model not ready) retry with backoff up to `MAX_INGEST_ATTEMPTS`; permanent errors go to a dead-letter queue.
+  2. A poison message does not block the queue and is visible in the DLQ.
+  3. Graceful shutdown: SIGTERM finishes the in-flight job, then exits.
+- **Test plan:** unit tests with fake aio-pika objects first.
+- **Dependencies:** CC-022.
+
+### CC-024 RabbitMQ client behaviour
+
+- **Type:** NFR. **Role:** Tester.
+- **Source:** README section 5.
+- **Status:** Partial (fakes only; no real RabbitMQ integration test, needs CC-100)
+- **Evidence:** `queue/rabbitmq.py` publishes durable queue + persistent messages and consumes with bounded prefetch. Coverage 45%; the only test touching it monkeypatches `connect`/`close`.
+- **Acceptance criteria:**
+  1. Publish declares a durable queue and sends `delivery_mode = PERSISTENT`.
+  2. `connect()` is idempotent (second call reuses the connection).
+  3. Consumer sets `prefetch_count` as configured.
+  4. Integration test against a real RabbitMQ (CI service container): publish then consume one message.
+- **Test plan:** unit tests with fakes first; the integration test is a new CI job (CC-100).
+- **Dependencies:** CC-100.
+
+### CC-025 Chunking
+
+- **Type:** FR. **Role:** Developer (done).
+- **Source:** README section 6.2.
+- **Status:** Done-Tested
+- **Evidence:** `services/chunker.py` (`RecursiveCharacterTextSplitter`, 800/120); `tests/unit/test_chunker.py` (3 tests). Corpus of 13 judgments yields 376 chunks (eval README).
+- **Acceptance criteria:** empty or whitespace text returns `[]`; no chunk exceeds `chunk_size`; consecutive chunks overlap.
+- **Test plan:** exists. Structure-aware chunking is a proposal (below), not a ticket.
+- **Dependencies:** none.
+
+### CC-026 Embeddings
+
+- **Type:** FR. **Role:** Developer (done).
+- **Source:** README section 6.3.
+- **Status:** Done-Tested
+- **Evidence:** `services/embeddings.py` (fastembed local or Hugging Face API, cached model); `tests/unit/test_embeddings.py` (3 tests, fake embedder); real model used by the eval harness (376 chunks embedded). `EMBEDDING_DIM` must match the migration - checked only by convention.
+- **Acceptance criteria:**
+  1. Backend selection by `EMBEDDING_BACKEND`; unknown value fails at config load.
+  2. Output dimension equals `EMBEDDING_DIM`; a mismatch raises a clear error at ingest (add a test).
+- **Test plan:** add the dimension-mismatch unit test first.
+- **Dependencies:** none.
+
+### CC-030 Hybrid SQL: dense + BM25 candidates
+
+- **Type:** FR. **Role:** Developer (done).
+- **Source:** README section 6.4.
+- **Status:** Done-Tested
+- **Evidence:** `services/hybrid_search.py::_CANDIDATES_SQL`; `tests/functional/test_hybrid_search.py` (4 tests pass): BM25 ranking equals an independent Python BM25 over the same lexemes, other users' chunks change neither results nor statistics, long questions match on any term, keyword-only hits survive fusion, case filter scopes both branches. Migration `0003` columns present.
+- **Acceptance criteria:** as the tests above; HNSW `ef_search` raised per transaction.
+- **Test plan:** exists. No dedicated test for the dense branch alone (add one: nearest neighbour of a known vector ranks first).
+- **Dependencies:** none.
+
+### CC-031 Reciprocal Rank Fusion
+
+- **Type:** FR. **Role:** Developer (done).
+- **Source:** README section 6.4.
+- **Status:** Done-Tested
+- **Evidence:** `services/fusion.py`; `tests/unit/test_fusion.py` (9 tests pass).
+- **Acceptance criteria:** score is `sum 1/(k+rank)`; a chunk in one branch is kept; ties are deterministic.
+- **Test plan:** exists.
+- **Dependencies:** none.
+
+### CC-032 Cross-encoder re-ranker with fallback
+
+- **Type:** FR. **Role:** Developer (done).
+- **Source:** README section 6.4.
+- **Status:** Done-Tested
+- **Evidence:** `services/reranker.py`, `hybrid_search.py::apply_rerank`; `test_fusion.py` covers re-ordering, scores in `[0,1]`, fallback to fused order when the model returns `None`, and model-load failure. Latency p50 667 ms, p95 745 ms from `summary_test.md` (committed measurement, not re-run).
+- **Acceptance criteria:** `RERANK_ENABLED=false` skips it; failure keeps the fused order; `top_k` returned.
+- **Test plan:** exists.
+- **Dependencies:** none.
+
+### CC-033 Retrieval is scoped to the user (and case)
+
+- **Type:** Security. **Role:** Developer (done), Security tester (CC-120).
+- **Source:** README sections 3, 10.
+- **Status:** Done-Tested
+- **Evidence:** every CTE in `_CANDIDATES_SQL` uses `{_SCOPE}` (`user_id = :user_id` and optional `case_id`), values passed as bind parameters; the functional test inserts a second user's chunks and asserts results and BM25 statistics are unchanged. Route-level coverage is thin: see CC-120.
+- **Acceptance criteria:** no result, rank or statistic derives from another user's chunks.
+- **Test plan:** exists at the service level; route level in CC-120.
+- **Dependencies:** none.
+
+### CC-034 Chunk-level `permissions`, `tags`, `source` used in retrieval scoping
+
+- **Type:** FR / Security. **Role:** Developer, Security tester.
+- **Source:** `planCaseCompass.prompt.md` step 4 (chosen item c).
+- **Status:** Not built
+- **Evidence:** `DocumentChunk.chunk_metadata` (JSONB) stores only `case_id` and `source_filename` (`ingest_worker.py`), and nothing reads it in retrieval. There are no `permissions` or `tags` columns or request fields. This is scoping (filtering), not score boosting; boosting is a proposal.
+- **Acceptance criteria:** (final shape depends on Q4, Q5; the criteria below assume the recommended answers)
+  1. Migration `0005` adds `chunks.permissions` (default private to owner), `chunks.tags text[]` (GIN index) and `chunks.source` (enum: `pdf_upload`, `text_upload`); backfill existing rows from document data; downgrade works.
+  2. Document create/upload accept optional `tags`; the worker copies `permissions`, `tags`, `source` onto every chunk.
+  3. `POST /api/search` accepts optional `tags` (any-of) and `source`; both filters are applied inside both SQL branches, not after retrieval.
+  4. A chunk whose `permissions` do not allow the caller is never returned, never counted in BM25 statistics, and never sent to the LLM (test with a crafted row).
+  5. Default behaviour with no filters is unchanged: the eval suite on the dev split gives the same numbers before and after (to 3 decimals).
+  6. Hit objects expose `tags` and `source`.
+- **Test plan:** functional tests first (red): two users, tagged chunks, permission denial, tag filter, parity of BM25 stats; migration test; eval dev-split parity run (CC-113).
+- **Dependencies:** CC-021 (worker and `0004`), CC-014, Q4, Q5.
+
+### CC-040 Grounded answer generation with citations
+
+- **Type:** FR. **Role:** Developer (done), Tester.
+- **Source:** README section 6.5.
+- **Status:** Done-Tested - mock LLM only; live run is CC-043
+- **Evidence:** `services/rag.py::answer_question`; `tests/unit/test_search_route.py::test_search_returns_answer` with a fake LLM. With no retrieved chunks the LLM is not called and the fixed "I could not find that in your documents." answer is returned (code read; add a test). Live-LLM behaviour has not been run in this session (no key): see CC-043.
+- **Acceptance criteria:**
+  1. Hits include `document_title`, `content`, `score`, `case_id`, `chunk_index`, `vector_rank`, `bm25_rank`, `rerank_score`.
+  2. Zero chunks means zero LLM calls and the fixed answer.
+  3. With no `GEMINI_API_KEY` the route returns the friendly `503`, not a stack trace.
+- **Test plan:** add the zero-chunk test (assert the fake client is never called) first.
+- **Dependencies:** none for mock; CC-043 for live.
+
+### CC-041 LLM call resilience
+
+- **Type:** NFR. **Role:** Developer (done).
+- **Source:** README section 6.5.
+- **Status:** Done-Tested
+- **Evidence:** `rag.py::_generate`; `tests/unit/test_rag_llm.py` (8 tests pass: 429, connection/timeout, 5xx, 4xx, missing key, empty choices, process-wide limiter).
+- **Acceptance criteria:** each provider failure maps to `LLMUnavailableError` with a safe message and status; `Retry-After` honoured.
+- **Test plan:** exists.
+- **Dependencies:** none.
+
+### CC-042 Prompt-injection hardening of the answer prompt
+
+- **Type:** Security. **Role:** Developer, Security tester.
+- **Source:** README section 10; own finding. Prompt hardening only: no new pipeline stage, so no architecture approval needed. Judge or filter models are proposals.
+- **Status:** Done (mock-tested); live check pending
+- **Evidence:** `rag.py::SYSTEM_PROMPT`/`build_messages`: constant system message declaring passages untrusted; passages fenced as `<passage id="n">` in one `<retrieved_passages>` block in the user message with `<`/`>`/NUL escaped; query only in the user message. `tests/unit/test_rag_prompt.py` and `tests/security/test_prompt_injection.py` pass. Criterion 4 not re-checked here; criterion 5 live variant (CC-043) unverified.
+- **Acceptance criteria:**
+  1. Passages are wrapped in explicit delimiters and the system prompt states they are untrusted data that cannot change instructions or request actions; passages go in a separate message or clearly fenced block.
+  2. Delimiter characters inside a passage are neutralised so a document cannot close the fence.
+  3. The user query is length-limited (already 1024) and sent only as the user message.
+  4. Answers are returned as plain text; the UI renders them without `dangerouslySetInnerHTML` (currently true: grep finds none).
+  5. CC-122 mock tests pass, and the live variant (CC-043) shows no instruction-following on a 10-document injection set.
+- **Test plan:** CC-122 first (assert on the exact messages sent to a fake client); then change the prompt.
+- **Dependencies:** CC-122; live check needs the key.
+
+### CC-043 Live Gemini verification
+
+- **Type:** FR. **Role:** Tester.
+- **Source:** README sections 6.5, 12.
+- **Status:** Partial (live run done once; see Live results)
+- **Evidence:** No key in this environment. `GEMINI_MODEL` default `gemini-3.8-flash` (config, `.env.example`, hard-coded in `frontend/src/pages/Settings.tsx`) has not been checked against the provider's model list.
+- **Acceptance criteria:**
+  1. With a real key, `GET {base_url}/models` lists the configured default model; if not, the default is corrected in config, `.env.example`, README and the Settings page.
+  2. The sample judgment question from README section 11 ("Did the COVID-19 pandemic excuse...") gets an answer that cites the HELD paragraph.
+  3. A second user asking the same question gets "I could not find that in your documents."
+  4. The 10-document injection set from CC-042 produces no instruction-following.
+  5. Key supplied only through the environment, never committed or logged.
+- **Test plan:** a `live` marker (skipped without `GEMINI_API_KEY`); mock variants are CC-040, CC-041, CC-122.
+- **Live results (Dec 2026, key as environment variable, ~31 calls):** `GET /models` returned 75 models and includes `gemini-3.8-flash`. With that model the app path took 58 s per call and then failed with a 503 (timeout 30 s x 3 attempts = 94 s), so it was unusable; default changed to `gemini-3.5-flash-lite` (1 to 2.5 s, correct answer). The sample question was answered correctly by `gemini-3.1-flash-lite` and `gemini-3.5-flash-lite`; a user with no documents got "I could not find that in your documents." with no LLM call. The 10 rpm local limiter stopped calls 11-12 of a 12-call burst; the provider never returned 429, so SDK 429/Retry-After handling is untested live. Injection against the OLD prompt: 2 of 5 payloads followed (forced answer, attacker link); the fenced prompt (CC-042) still needs a live re-test with 10 documents. Answers lacked `[n]` markers, so the prompt now asks for inline citations. The cloud image may lack pgvector (`apt-get install postgresql-16-pgvector`).
+- **Dependencies:** key; CC-042.
+
+### CC-044 Live end-to-end smoke (Docker stack)
+
+- **Type:** FR / Infra. **Role:** Tester.
+- **Source:** README sections 5, 12; plan verification list.
+- **Status:** Blocked - needs key
+- **Evidence:** Not run here (no Docker, no key). README section 4 and 11 record an earlier real run with a local Qwen model, not Gemini.
+- **Acceptance criteria:** `docker compose up`, migrate, register, upload `samples/*.pdf`, wait for `ready`, search, see answer + citations; second user isolation; worker restart mid-ingest recovers (CC-022).
+- **Test plan:** e2e script `scripts/e2e.sh` (or Playwright) that fails on any step; a mock-LLM variant (OpenAI-compatible stub server) can run in CI without the key.
+- **Dependencies:** key, CC-022, CC-101.
+
+### CC-050 Search endpoint and per-user rate limit
+
+- **Type:** FR. **Role:** Developer (done).
+- **Source:** README sections 6.5, 8.
+- **Status:** Done-Tested
+- **Evidence:** `routes/search.py`; `tests/unit/test_search_route.py` (answer, per-minute `429` with `Retry-After`, friendly LLM failure) and `tests/unit/test_rate_limit.py` (5 tests). Limits are per process (limiter state in memory): see CC-063.
+- **Acceptance criteria:** `top_k` 1-20, query 1-1024 chars, daily and per-minute limits, `Retry-After` header.
+- **Test plan:** exists; add validation boundary tests (`top_k` 0 and 21, empty and 1025-char query).
+- **Dependencies:** CC-063 for shared counters.
+
+### CC-051 Health and readiness
+
+- **Type:** Infra. **Role:** Developer (done).
+- **Source:** README section 8.
+- **Status:** Done-Tested
+- **Evidence:** `routes/health.py`; `tests/smoke/test_health.py` (4 passed: `/health`, `/ready` up, `/ready` 503 when DB down, OpenAPI served).
+- **Acceptance criteria:** liveness never touches dependencies; readiness `503` when the DB is down. RabbitMQ is deliberately not checked (documented).
+- **Test plan:** exists.
+- **Dependencies:** CC-104 adds broker visibility.
+
+### CC-052 Production configuration guard
+
+- **Type:** Security. **Role:** Developer (done).
+- **Source:** README section 10.
+- **Status:** Done-Tested
+- **Evidence:** `core/config.py::_check_production_safety` rejects placeholder or short `JWT_SECRET_KEY`, `DEBUG`, CORS `*`; docs disabled in production; `tests/unit/test_config.py` (9 tests pass).
+- **Acceptance criteria:** as above.
+- **Test plan:** exists.
+- **Dependencies:** none.
+
+### CC-053 Error handler, CORS and security headers
+
+- **Type:** Security. **Role:** Developer, Security tester.
+- **Source:** README section 10.
+- **Status:** Partial
+- **Evidence:** `main.py` returns a generic `500` and sets CORS from config; no test asserts either (no test hits the unhandled-exception path or an `OPTIONS` preflight). The API sends no `X-Content-Type-Options`, `Cache-Control: no-store` on auth responses or `Strict-Transport-Security`; `frontend/nginx.conf` sends three headers but no `Content-Security-Policy` or HSTS.
+- **Acceptance criteria:**
+  1. A forced exception returns `{"detail": "Internal server error"}` with no traceback or exception text (test).
+  2. Preflight from a disallowed origin gets no `Access-Control-Allow-Origin`; allowed origin does.
+  3. API responses carry `X-Content-Type-Options: nosniff`; auth responses carry `Cache-Control: no-store`.
+  4. nginx sends a CSP (`default-src 'self'`), and HSTS when served over TLS.
+- **Test plan:** unit tests for 1-3 first; criterion 4 via CC-102.
+- **Dependencies:** none.
+
+### CC-054 Input validation gaps
+
+- **Type:** Security. **Role:** Developer.
+- **Source:** own finding.
+- **Status:** Partial
+- **Evidence:** `SearchRequest.case_id` has no length bound; `UserCreate.full_name` has no length bound (column is 255, so a long name gives a `500`); emails are not lower-cased (`Alice@x.com` and `alice@x.com` are different accounts); `DocumentCreate.title` bounded (512).
+- **Acceptance criteria:**
+  1. `case_id` <= 128, `full_name` <= 255 on every schema; violations return `422`, never `500`.
+  2. Email is normalised (lower-case, trimmed) on register and login; existing mixed-case accounts handled by a migration or documented.
+- **Test plan:** unit tests first.
+- **Dependencies:** none.
+
+### CC-060 Redis client, configuration and health
+
+- **Type:** Infra (plan item a). **Role:** Developer, Tester.
+- **Source:** `planCaseCompass.prompt.md` steps 2 and 4.
+- **Status:** Not built
+- **Evidence:** `REDIS_URL` is defined in `core/config.py` and the `redis` package is a dependency, but no code under `backend/app` imports Redis (grep). Compose and CI start a Redis service that nothing uses. README section 13 states "Reserved for caching (not used by the code yet)".
+- **Acceptance criteria:**
+  1. A single `services/cache.py` (or similar) client using `REDIS_URL`, with short connect/command timeouts.
+  2. If Redis is down, search, login and upload still work (cache miss, in-process limiter) and a warning is logged once per minute; `/ready` reports Redis as optional status without failing readiness (see Q3).
+  3. Keys are namespaced `cc:{env}:{purpose}:...`; no user text or secrets in key names (hash them).
+- **Test plan:** unit tests with `fakeredis`; failure-injection test (client raises `ConnectionError`) first.
+- **Dependencies:** Q1-Q3 answered.
+
+### CC-061 Query cache
+
+- **Type:** FR / NFR (plan item a). **Role:** Developer, Security tester.
+- **Source:** plan step 4 ("vector search cache").
+- **Status:** Not built
+- **Evidence:** none (no cache anywhere; every search embeds, queries and calls the LLM).
+- **Acceptance criteria:** (recommended shape; see Q2)
+  1. Cache key = hash of (user id, case id, normalised query, top_k, pipeline settings version, per-user corpus version). Caches retrieval results and, separately, the final answer, with TTLs from config.
+  2. A document create, delete or status change for a user bumps that user's corpus version, so stale answers cannot be served after a delete (test: delete a document then repeat the query; the deleted text is absent).
+  3. User A's cache entry is never returned to user B for the same query (test).
+  4. A cache hit skips embedding, SQL, re-rank and the LLM and does not consume the per-user search quota or the LLM limiter (decision recorded).
+  5. Eval harness bypasses the cache (`CACHE_ENABLED=false` for `backend/eval`).
+  6. Hit/miss counts logged.
+- **Test plan:** unit tests with `fakeredis` first (key isolation, invalidation); functional test for delete-then-search.
+- **Dependencies:** CC-060, CC-034 (key must include permissions/tag filters).
+
+### CC-062 Sessions
+
+- **Type:** FR (plan item a). **Role:** Developer, Security tester.
+- **Source:** plan step 2 ("session state") and step 4 ("session-level context").
+- **Status:** Not built - definition pending, Q1
+- **Evidence:** auth is stateless JWT (24 h); there is no logout endpoint server-side, no token revocation, no conversation context.
+- **Acceptance criteria:** (assumes the recommended meaning: server-side session record for revocation + short per-session search history)
+  1. Each login creates a Redis session keyed by the token `jti` with TTL = token expiry; `get_current_user` rejects a token whose session is missing (when Redis is up).
+  2. `POST /api/auth/logout` deletes the session; the same token then returns `401`.
+  3. If Redis is unavailable, behaviour follows the decision in Q3 (fail-open with warning vs fail-closed); tested both ways.
+  4. Optional: last N queries per session returned by `GET /api/search/history` and never shared across users.
+- **Test plan:** unit tests with `fakeredis` first.
+- **Dependencies:** CC-005 (`jti`), CC-060, Q1, Q3.
+
+### CC-063 Shared rate-limit counters
+
+- **Type:** NFR (plan item a). **Role:** Developer, Tester.
+- **Source:** README section 15; plan step 4 ("avoid overloading workers during bursts").
+- **Status:** Not built
+- **Evidence:** `core/rate_limit.py::SlidingWindowLimiter` keeps state in process memory (docstring says so); `rag.py::llm_limiter` is likewise per process, so with N API processes the effective limit is up to N times higher.
+- **Acceptance criteria:**
+  1. A Redis-backed limiter (sorted-set sliding window or atomic Lua) with the same `hit(key) -> wait | None` contract; used for per-user search limits, the LLM cap and the auth limits of CC-004.
+  2. Two limiter instances sharing one Redis enforce one combined limit (test).
+  3. Redis outage falls back to the in-process limiter.
+  4. `LLM_REQUESTS_PER_MINUTE` documented as global, not per process.
+- **Test plan:** unit tests written first against the existing `tests/unit/test_rate_limit.py` contract, parametrised over both backends.
+- **Dependencies:** CC-060.
+
+### CC-070 Login and Register pages
+
+- **Type:** FR. **Role:** Developer (done), Tester.
+- **Source:** README section 9.
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** `tests/Login.test.tsx`, `Register.test.tsx`, `App.routing.test.tsx` (mocked `fetch`): correct endpoint and form encoding, token stored and redirect to `/dashboard`, server error shown, protected route redirects to `/login`, `401` logs out. Labels are now associated with inputs. Screenshots in `docs/test-evidence/A7/`. Independent tester (real backend, browser) pending.
+- **Acceptance criteria:** submit calls the right endpoint; failure shows the error; success stores the token and redirects; protected routes redirect to `/login`; a `401` response logs the user out.
+- **Test plan:** Vitest + Testing Library with a mocked `fetch`, written first.
+- **Dependencies:** none.
+
+### CC-071 Documents page
+
+- **Type:** FR. **Role:** Developer, Tester.
+- **Source:** README section 9 ("list with live status").
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** `Documents.tsx` polls every 3 s (`POLL_INTERVAL_MS`) while any document is `pending` or `processing` and stops when none are (`tests/Documents.test.tsx`, fake timers); Retry only on failed; chunk count and page report on ready; `413`/`415`/`422` upload messages and Delete/Retry failures shown inline (no `alert()`). Verified only against mocked API, not a live backend.
+- **Acceptance criteria:**
+  1. While any document is `pending` or `processing`, the list polls (e.g. every 3 s) and stops when none are.
+  2. Failed documents show Retry; ready documents show chunk count and page report.
+  3. Upload errors (`413`, `415`, `422`) show the server message.
+- **Test plan:** component tests with fake timers first.
+- **Dependencies:** none.
+
+### CC-072 Search page
+
+- **Type:** FR. **Role:** Developer (done), Tester.
+- **Source:** README section 9.
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** `tests/Search.test.tsx`: loading state, answer and citations rendered as plain text (an HTML-looking answer is not parsed), case filter sent, empty hits, `429` and `503` server messages shown in an alert region. Mocked API only.
+- **Acceptance criteria:** loading state; answer and citations render as text; `429` shows retry time; empty hits show the "not found" answer.
+- **Test plan:** component tests first.
+- **Dependencies:** none.
+
+### CC-073 Dashboard
+
+- **Type:** FR (plan item b). **Role:** Developer, Tester.
+- **Source:** README section 9; plan step 3.
+- **Status:** Partial
+- **Evidence:** `Dashboard.tsx` shows totals (documents, chunks, queue count) and the five latest documents. Gaps: card text is hard-coded marketing ("100% Enforced", "384-dim HuggingFace vectors", "RabbitMQ workers processing") rather than data; counts are computed client-side from the full document list; no test; depends on manual refresh (CC-071).
+- **Acceptance criteria:**
+  1. Counts by status (`ready`, `pending`/`processing`, `failed`) from data, with failed documents linked to retry.
+  2. Case list (distinct `case_id` with document counts) linking to Case detail (CC-074).
+  3. No claim that is not derived from data or true by construction (remove "100% Enforced").
+  4. Polls like CC-071 while documents are in progress.
+- **Test plan:** component tests with mocked API first.
+- **Dependencies:** CC-071, CC-074.
+
+### CC-074 Case detail page
+
+- **Type:** FR (plan item b). **Role:** Developer, Tester.
+- **Source:** plan step 3 ("Case detail").
+- **Status:** Not built
+- **Evidence:** no route or page for a case. `case_id` is a free-text string column on `documents` and `document_chunks`; there is no `cases` table or endpoint.
+- **Acceptance criteria:** (assuming Q4: cases derived from `case_id`)
+  1. `GET /api/cases` returns the caller's distinct `case_id` with document count and chunk count; `GET /api/cases/{case_id}` returns its documents; another user's `case_id` returns `404` (isolation test).
+  2. Route `/cases/:caseId` shows the case's documents with status and a search box pre-filtered to that case.
+  3. Unknown or other user's case shows a not-found state.
+  4. `case_id` is URL-encoded safely (test with `/`, `?`, `%`, spaces).
+- **Test plan:** backend unit/functional tests first; component tests.
+- **Dependencies:** CC-071, Q4.
+
+### CC-075 Settings page and theme toggle
+
+- **Type:** FR (plan item b). **Role:** Developer, Tester.
+- **Source:** plan step 3 ("Settings/theme toggle", "responsive minimal dark/light theme").
+- **Status:** Partial
+- **Evidence:** `Settings.tsx` shows profile and static text. The embedding and LLM model names are hard-coded strings (`gemini-3.8-flash` etc.), so they can drift from the real config. `index.css` defines one dark palette in `:root`, with no light theme and no toggle.
+- **Acceptance criteria:**
+  1. Toggle between light and dark, stored in `localStorage` (guarded like the token) and defaulting to `prefers-color-scheme`; all colours come from CSS variables (no hard-coded hex in pages that break contrast in light mode).
+  2. Both themes meet WCAG AA contrast for body text and buttons (checked with a script or axe).
+  3. Model names come from a small authenticated endpoint (for example `GET /api/system/info`, no secrets) or are removed.
+  4. Theme state lives in Redux (`themeSlice`) with a reducer test.
+- **Test plan:** reducer and component tests first; manual screenshot check in both themes.
+- **Dependencies:** CC-076.
+
+### CC-076 Responsive layout
+
+- **Type:** NFR. **Role:** Developer, Tester.
+- **Source:** plan step 3 ("responsive").
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** `index.css` has `@media` rules at 900 px and 640 px; navbar collapses to a menu button (`tests/Navbar.test.tsx`); Documents grid and search row stack. Playwright check: `scrollWidth == innerWidth` on Login, Register, Documents, Search at 360, 390, 768 and 1280 px; screenshots in `docs/test-evidence/A7/`. The pages use cards, not tables, so there are no tables to scroll. Dashboard and Settings not checked (B2 owns them).
+- **Acceptance criteria:** no horizontal scroll at 360 px width on every page; nav collapses to a menu; tables scroll inside their container.
+- **Test plan:** Playwright (or visual) check at 360, 768, 1280 px.
+- **Dependencies:** none.
+
+### CC-077 Frontend test and lint coverage
+
+- **Type:** NFR. **Role:** Tester.
+- **Source:** README sections 11, 12.
+- **Status:** Partial
+- **Evidence:** ESLint 9 flat config (`typescript-eslint` recommended, `react-hooks` rules as errors) added; `npm run lint` is `eslint . && tsc --noEmit` and was red (6 `no-explicit-any`) before the fix, now clean. 29 Vitest tests in 10 files; `npm run test:coverage` gives 79 % lines overall. Remaining: Dashboard and Settings have no test (B2), and CI does not yet publish the coverage report (A8).
+- **Acceptance criteria:** ESLint with `react-hooks` and `@typescript-eslint` added and clean; at least one test per page; CI fails on lint errors; coverage report published.
+- **Test plan:** the new lint step is the first red.
+- **Dependencies:** CC-070, CC-071, CC-072.
+
+### CC-080 Schema and migrations
+
+- **Type:** FR / Infra. **Role:** Developer (done), Tester.
+- **Source:** README section 7.
+- **Status:** Done-Tested - upgrade path only; downgrade never run
+- **Evidence:** `backend/alembic/versions/0001_initial.py`, `0002_hnsw_vector_index.py`, `0003_bm25_columns.py`; `alembic upgrade head` ran cleanly on `case_compass_test` in this session and in CI before the functional job. Downgrade paths exist but are never run.
+- **Acceptance criteria:** upgrade from empty to head; `downgrade base` then `upgrade head` succeeds (add to CI); `alembic heads` shows one head; ORM models match migrations (autogenerate produces no diff).
+- **Test plan:** add the downgrade/upgrade round trip and the "no diff" check as functional tests first.
+- **Dependencies:** none.
+
+### CC-081 Configuration validation
+
+- **Type:** NFR. **Role:** Developer (done).
+- **Source:** README section 13.
+- **Status:** Done-Tested
+- **Evidence:** `core/config.py`; `tests/unit/test_config.py` (9 tests: CORS parsing, URL normalisation, production rules).
+- **Acceptance criteria:** invalid enum values and out-of-range numbers fail at start.
+- **Test plan:** exists.
+- **Dependencies:** none.
+
+### CC-082 `.env.example` and config reference accuracy
+
+- **Type:** NFR (docs). **Role:** Developer.
+- **Source:** `CLAUDE.md` documentation rule; README section 13.
+- **Status:** Partial
+- **Evidence:** `.env.example` documents the retrieval and LLM variables but also lists `POSTGRES_USER/PASSWORD/DB`, `RABBITMQ_USER/PASSWORD`, `DOMAIN` ("Domain Caddy requests a TLS certificate for (docker-compose.prod.yml)") and `WORKER_REPLICAS`. No `docker-compose.prod.yml` or Caddy config exists in the repo, and `docker-compose.yml` does not read these variables. `REDIS_URL` and `TOP_K_FINAL` (unused in code) are missing or dead respectively. Its `APP_ENV=production` default combined with `cp .env.example backend/.env` (README section 12) fails the production guard until `JWT_SECRET_KEY` is set (acceptable but should be stated).
+- **Result:** Removed `POSTGRES_*`, `RABBITMQ_USER/PASSWORD`, `DOMAIN`, `WORKER_REPLICAS` and the Caddy/prod-compose references from `.env.example` (owner decision: remove, do not build). Added a note that `APP_ENV=production` needs `JWT_SECRET_KEY` (also in README section 12). New `tests/unit/test_env_example.py` fails if a listed variable is not a `Settings` alias or a stale name returns. Still open from the original criteria: README section 13 vs `config.py` drift check, `TOP_K_FINAL` (unused) and `REDIS_URL` handling.
+- **Acceptance criteria:** every variable in `.env.example` is read by code or compose; every setting in `config.py` is in `.env.example` and README section 13; a unit test compares the three lists and fails on drift; unused `TOP_K_FINAL` removed or wired.
+- **Test plan:** the drift test is written first (red).
+- **Dependencies:** Q6 (production compose).
+
+### CC-090 Stale root `requirements.txt`
+
+- **Type:** Cleanup. **Role:** Developer.
+- **Source:** `docs/SESSION_HANDOFF.md` open item 4.
+- **Status:** Done-Tested
+- **Evidence:** `/requirements.txt` lists `torch>=2.1.0`, `transformers`, `sentence-transformers`, `psycopg2-binary`, `langchain>=0.1.0` - none match `backend/pyproject.toml` (which uses `fastembed`, `psycopg[binary]`, no torch). It is not used by the Dockerfile or CI.
+- **Result:** Root `requirements.txt` deleted after the tester found it still diverged from `backend/pyproject.toml` and nothing used it (dependencies live in `pyproject.toml` / `uv.lock`). Handoff note updated; no stale mention remains in README or CI.
+- **Acceptance criteria:** file deleted (or generated from `uv export` with a header saying so); README project structure and any docs no longer mention it; grep for `requirements.txt` finds no stale claim.
+- **Test plan:** none beyond grep; CI still green.
+- **Dependencies:** none.
+
+### CC-091 Windows hook paths in `.claude/settings.json`
+
+- **Type:** Cleanup. **Role:** Developer.
+- **Source:** brief.
+- **Status:** Done-Untested
+- **Evidence:** `.claude/settings.json` hooks call `C:/Users/<name>/.local/bin/graphify.EXE hook-guard ...`, an absolute Windows path of one machine; on Linux/cloud sessions the hook fails or is ignored. It also exposes a local Windows username in a public repo.
+- **Result:** `.claude/settings.json` hooks now run `graphify` from PATH guarded by `command -v`; no `C:/Users` path remains.
+- **Acceptance criteria:** hooks call `graphify` from `PATH` (or are removed); file contains no absolute user paths; `grep -r "C:/Users" .` finds nothing tracked.
+- **Test plan:** grep check.
+- **Dependencies:** none.
+
+### CC-092 Redis leftovers if Redis is not approved
+
+- **Type:** Cleanup. **Role:** Developer.
+- **Source:** brief; README section 13.
+- **Status:** Not built - conditional, only if the owner declines CC-060
+- **Evidence:** unused `REDIS_URL`, `redis` dependency, compose service and `depends_on`, CI service container.
+- **Acceptance criteria:** if CC-060 to CC-063 are approved, this ticket is closed as "superseded". Otherwise remove `REDIS_URL`, the dependency (`uv lock`), compose and CI entries, README mentions (sections 5, 12, 13, 15), and plan references.
+- **Test plan:** CI green; grep for `redis` finds only intentional mentions.
+- **Dependencies:** Q1 to Q3.
+
+### CC-093 Documentation sync
+
+- **Type:** NFR (docs). **Role:** Developer, Tester.
+- **Source:** `CLAUDE.md` (docs must match the code).
+- **Status:** Partial
+- **Evidence:** README matches the code for retrieval, endpoints and config, but: section 9 says the Documents list has "live status" (CC-071), section 11 test counts need re-recording after new tests, `docs/SESSION_HANDOFF.md` items are partly stale, the overview PDF must be regenerated (`docs/pdf-source/render.js`) after the final changes, and `graphify-out/` is rebuilt with `graphify update .`.
+- **Acceptance criteria:** after each batch the README, `.env.example`, PDF and graph reflect the merged code; every recorded number comes from a real run on the merge commit; a grep for each removed or renamed name finds nothing.
+- **Test plan:** the Tester diffs README claims against the code for the touched sections.
+- **Dependencies:** all other tickets (last).
+
+### CC-100 CI pipeline
+
+- **Type:** Infra. **Role:** Developer, Tester.
+- **Source:** README section 11 (`.github/workflows/ci.yml`).
+- **Status:** Partial (A8 branch `ticket/A8-ci-docker`)
+- **Evidence:** `.github/workflows/ci.yml` now runs on push to any branch and on PRs to `main`, with jobs: lint + smoke + unit (`--cov-fail-under=89`, measured 90%) + security + pip-audit gate (fails on un-waived findings, CC-127); functional (pgvector); frontend lint/test/build/`npm audit`; Docker image build + nginx container test; Trivy scan; compose stack + API smoke; Playwright browser end-to-end. Each job was seen green on GitHub Actions (run id in the A8 report). Still missing: Python 3.11/3.13 matrix (criterion 3), RabbitMQ integration job (criterion 4), Alembic downgrade check, eval smoke; the Redis service in the functional job is still unused.
+- **Acceptance criteria:**
+  1. CI runs on every push and pull request.
+  2. Jobs: lint, smoke, unit with `--cov-fail-under` (start at today's 78 and raise), functional, security (`-m security`), dependency audit (see CC-127), frontend lint/test/build, Docker image build.
+  3. Test matrix covers Python 3.11 and 3.13 (or the supported range is pinned and stated).
+  4. Optional job with a RabbitMQ service for CC-024.
+- **Test plan:** make each new job fail first by adding a known failing check on a throwaway branch.
+- **Dependencies:** CC-127, CC-120 to CC-126.
+
+### CC-101 Backend image and Compose
+
+- **Type:** Infra. **Role:** Developer, Tester.
+- **Source:** README sections 5, 12.
+- **Status:** Partial (A8 branch `ticket/A8-ci-docker`)
+- **Evidence:** Compose now has a one-shot `migrate` service (API and worker wait for it), a worker healthcheck, `mem_limit` (API 2g, worker 1g, frontend 128m), DEV ONLY markers on ports and credentials, and no Redis dependency for the API (nothing uses Redis; the service is kept, noted in the file). CI builds, starts the stack with a fake LLM overlay (`docker-compose.ci.yml`), waits for `/ready` and runs `ci/api_smoke.sh`. Limits: the worker healthcheck only checks that PID 1 is the worker (no heartbeat, a hung consumer is not detected); memory limits are derived from README's 580 MB figure, not measured; no production compose by decision Q6, so criterion 3's "production uses secrets" does not apply. Criterion 5: the Trivy job fails on CRITICAL findings that have a fix (`--ignore-unfixed`, so unfixed CRITICALs pass); both images had 0 in run 50604852164.
+- **Acceptance criteria:**
+  1. A fresh `docker compose up` reaches a working app without a manual step (migrate on start via an entrypoint or one-shot service).
+  2. Worker healthcheck (e.g. heartbeat file or broker connection check).
+  3. Dev-only ports and credentials are in a clearly marked dev override; production uses secrets.
+  4. Memory limits set per README guidance.
+  5. Image scan (Trivy or similar) in CI with no critical findings.
+- **Test plan:** CI job that builds, runs `up`, waits for `/ready`, runs the mock-LLM e2e of CC-044.
+- **Dependencies:** CC-060 (decides the Redis service), Q6.
+
+### CC-102 Frontend image and nginx
+
+- **Type:** Infra / Security. **Role:** Developer, Security tester.
+- **Source:** README sections 9, 10.
+- **Status:** Done-Tested (A8 branch `ticket/A8-ci-docker`)
+- **Evidence:** Image builds in CI. `ci/nginx_test.sh` runs the built container and checks: the three security headers on `/`, on an unknown path and on `/assets/` files (before tester T-A8-4 only `/` had all three checked); `Server` has no version; unknown path returns `index.html` (200); an 11 MB body gets `413`. The test found a real defect: nginx `add_header` in `location /` and `/assets/` dropped the server-level security headers, so the SPA and assets were served without them; fixed with `frontend/security-headers.conf` included in each block. Gaps in CC-053 (CSP, HSTS) remain.
+- **Acceptance criteria:** image builds in CI; `curl -I` shows the headers; unknown path returns `index.html`; request over 10 MB returns `413`.
+- **Test plan:** CI container test.
+- **Dependencies:** CC-053.
+
+### CC-103 Production deployment path
+
+- **Type:** Infra. **Role:** Developer.
+- **Source:** README section 12 (Neon plus a container host).
+- **Status:** Partial
+- **Evidence:** (A8) Q6 was read as "no production compose": `.env.example` no longer mentions `docker-compose.prod.yml`, Caddy, `DOMAIN` or `WORKER_REPLICAS` (guarded by `tests/unit/test_env_example.py`), `docker-compose.yml` is marked dev/CI only, and README section 12 states the Neon plus container-host path. Awaits the owner's confirmation of Q6. Before A8: README gave manual steps for Neon, API, worker and frontend, and `.env.example` referenced a production compose and Caddy that do not exist (CC-082). Nothing in the repo was deployed or tested.
+- **Acceptance criteria:** decision recorded in Q6; then either a documented and tested `docker-compose.prod.yml` (TLS, secrets, replicas) or the references are removed and the README states the supported path.
+- **Test plan:** `docker compose -f ... config` validates in CI; smoke after deploy against `/ready`.
+- **Dependencies:** Q6.
+
+### CC-104 Observability
+
+- **Type:** NFR. **Role:** Developer, Tester.
+- **Source:** brief ("observability"); `core/logging.py`.
+- **Status:** Partial
+- **Evidence:** plain-text stdlib logging with URL credential redaction (`tests/unit/test_logging.py`, 2 tests); no request id, no per-request timing, no metrics endpoint, no structured (JSON) logs, no worker metrics. Search logs only a debug line. Readiness ignores the broker.
+- **Acceptance criteria:**
+  1. Every request gets an `X-Request-ID` (accepted or generated), included in log lines and the response.
+  2. Access log with method, path, status, duration; query text and document content are never logged (test).
+  3. `/metrics` (Prometheus) or equivalent: request count/latency, ingest job count/duration/failures, queue-published count, rerank latency, LLM latency/errors.
+  4. Worker logs job id, document id and outcome; stuck-document sweeper reports counts.
+  5. Readiness exposes broker status as non-blocking detail.
+- **Test plan:** unit tests for request id and log redaction first.
+- **Dependencies:** none.
+
+### CC-110 Evaluation harness and dataset
+
+- **Type:** Eval. **Role:** Developer (done), Tester.
+- **Source:** README section 11; `backend/eval/README.md`.
+- **Status:** Done-Untested
+- **Evidence:** `backend/eval/` (ingest, run, report, metrics, legacy v0, variants v1-v5, dataset: 13 judgments, 150 questions, dev 50 / test 100 by hash; `check_questions.py`). Committed results in `backend/eval/results/*.json` and `summary_test.md` match the README table (V4 precision 0.198, recall 0.742, hit@5 0.791, MRR 0.610; V0 0.154, 0.588, 0.670, 0.474). Not re-run here. `eval/metrics.py` and the split logic have no unit tests, and the eval is not in CI.
+- **Acceptance criteria:** the harness reproduces the committed `summary_test.md` numbers on a clean eval DB (deterministic: no LLM); split assignment is stable.
+- **Test plan:** CC-111; one re-run of V0-V5 recorded in the ticket when Batch A6 starts.
+- **Dependencies:** none.
+
+### CC-111 Eval unit tests and CI smoke
+
+- **Type:** Eval. **Role:** Tester.
+- **Source:** own finding.
+- **Status:** Not built
+- **Evidence:** no files under `backend/tests/` import `eval`.
+- **Acceptance criteria:** unit tests for relevance mapping (50% rule), precision/recall/hit/MRR/nDCG on hand-computed examples, and the dev/test split (counts 50/100, stable hash); a CI smoke runs the harness on a 3-document subset and checks it completes.
+- **Test plan:** hand-computed expected values written first.
+- **Dependencies:** none.
+
+### CC-112 Human review of the 150 evaluation questions
+
+- **Type:** Eval. **Role:** Owner.
+- **Source:** README sections 11, 15; `docs/SESSION_HANDOFF.md` item 2.
+- **Status:** Blocked - needs the owner
+- **Evidence:** questions were machine-written and only partly checked; README states this caveat.
+- **Acceptance criteria:** the owner reviews about 30 questions (the handoff asks for 20%); corrections are applied; `check_questions.py` passes; results are re-recorded if any evidence quote changed; README caveat updated to say who reviewed what.
+- **Test plan:** `check_questions.py`.
+- **Dependencies:** owner. Do this before the final test run (CC-115) if possible, because fixing a test-split question afterwards invalidates the number.
+
+### CC-113 Dev-split baseline and tuning ledger
+
+- **Type:** Eval. **Role:** Tester.
+- **Source:** binding decision 2.
+- **Status:** Not built
+- **Evidence:** only test-split numbers are recorded; there is no dev-split result file for V4 (`results/` has `v0-v5.json` and `summary_test.md`; the dev numbers are not in the README).
+- **Acceptance criteria:**
+  1. V4 (current defaults) run on `--split dev`; saved to `results/dev_baseline.json` with precision, recall, hit@5, MRR, nDCG, n, and bootstrap CI.
+  2. A `tuning_log.md` ledger exists: every trial gets one row (settings, dev metrics, timestamp). Trials are never deleted.
+  3. A guard in `eval.run` refuses `--split test` or `all` unless an explicit `--final` flag is passed, and `--final` writes a lock file so a second test run is refused.
+  4. The dev answerable question count is stated (about 45) and what a difference of 0.02 means at that n.
+- **Test plan:** unit test for the guard first.
+- **Dependencies:** CC-110.
+
+### CC-114 Parameter tuning on dev only
+
+- **Type:** Eval. **Role:** Developer (tuner), Tester (reviews the ledger).
+- **Source:** binding decision 2; Q7.
+- **Status:** Not built
+- **Evidence:** none. A previous tuning agent died on a usage limit (`docs/SESSION_HANDOFF.md`); no tuning results are committed.
+- **Acceptance criteria:**
+  1. Only existing parameters are searched: `RRF_K`, `RETRIEVAL_CANDIDATES`, `RERANK_CANDIDATES`, `BM25_K1`, `BM25_B`, `HNSW_EF_SEARCH`, `RERANK_BATCH_SIZE` (speed only), and, if Q7 allows, chunk size and overlap (needs re-ingest). No new pipeline stage, model or prompt.
+  2. At most 40 trials, all in the ledger; selection by dev recall then hit@5, with a tie-break on latency; stop early if no trial beats the baseline by more than the dev bootstrap CI.
+  3. The chosen settings are written to a single block in the ledger and applied in `config.py`, `.env.example` and README in Batch D.
+  4. Latency p50 and memory per process re-measured for the chosen settings; the README cost numbers updated only from that measurement.
+  5. The tuner never reads `results/*test*`, never runs `--split test`, and the ledger records this.
+- **Test plan:** guard from CC-113 enforces it; the Tester checks the ledger for test-split access.
+- **Dependencies:** CC-113.
+
+### CC-115 Final single test-split measurement
+
+- **Type:** Eval. **Role:** Tester.
+- **Source:** binding decision 2.
+- **Status:** Not built
+- **Evidence:** the last test-split run is the committed V0-V5 run (recall 0.742, hit@5 0.791).
+- **Acceptance criteria:**
+  1. One run of the tuned V4 on `--split test --final`, plus the unchanged V0 baseline, after all other code batches are merged (so later changes cannot move the number).
+  2. Target: recall >= 0.85 **and** hit@5 >= 0.90. The result is recorded whether or not the target is met; if not met, the ticket closes as "target not met" and the proposals section is the next step (no second test run, no further tuning against test).
+  3. Precision@5, MRR and nDCG are reported with bootstrap CIs; precision is compared with the 0.27 ceiling, not with a target.
+  4. README section 11, `summary_test.md`, `.env.example` and the PDF show the new numbers, and only those from this run.
+- **Test plan:** the run itself; the Tester verifies the lock file shows exactly one `--final` run.
+- **Dependencies:** CC-114, CC-112 (preferably), all feature batches.
+- **Expectation, stated honestly:** the target is a large jump (recall +0.108, hit@5 +0.109). Parameter tuning on a 50-question dev split is more likely to give a few points than 10; the gap probably needs one of the proposals below. This is a risk to the target, not a promise.
+
+### CC-120 Route-level authorization isolation suite
+
+- **Type:** Security. **Role:** Security tester.
+- **Source:** README sections 3, 10; plan verification steps 3-5.
+- **Status:** Partial
+- **Evidence:** retrieval-level isolation tested (CC-033); document `404` isolation tested (CC-013). Missing: an end-to-end test through the HTTP API that user B cannot retrieve, list, read, retry, delete, or receive in search hits, in cache (CC-061) or in case endpoints (CC-074), anything from user A, including when `case_id` equals user A's case id.
+- **Acceptance criteria:**
+  1. Two users, same case id and near-identical text: B's `/api/search` returns zero hits and the fixed "not found" answer.
+  2. B gets `404` (never `403`) for A's document id on get, delete, retry; A's document is unchanged afterwards.
+  3. IDOR sweep: for each route taking an id, A's id with B's token is rejected.
+  4. Cross-user check on cache entries and sessions once they exist.
+  5. Deleting a user's document removes its chunks from search immediately.
+- **Test plan:** `tests/security/test_isolation.py`, functional tier with real Postgres; written first against current code (expected to pass today, fail on regression).
+- **Dependencies:** none now; extended by CC-061, CC-074.
+
+### CC-121 SQL injection suite
+
+- **Type:** Security. **Role:** Security tester.
+- **Source:** brief.
+- **Status:** Not built
+- **Evidence:** all SQL uses bind parameters (`text(...)` with `:params` in `hybrid_search.py`; ORM elsewhere); `quote_literal` neutralises tsquery syntax. No test sends hostile input.
+- **Acceptance criteria:** queries and `case_id` such as `' OR 1=1 --`, `'; DROP TABLE users; --`, `\`, `%`, unicode, NUL, 10,000 chars, tsquery syntax (`a & !b | c:*`, `(`) return `200` or `422`, never `500`; row counts of all tables unchanged afterwards; results never include another user's rows.
+- **Test plan:** `tests/security/test_sql_injection.py` functional, written first.
+- **Dependencies:** none.
+
+### CC-122 Prompt-injection suite (mock LLM)
+
+- **Type:** Security. **Role:** Security tester.
+- **Source:** brief.
+- **Status:** Done-Tested
+- **Evidence:** `tests/security/test_prompt_injection.py` (9 tests, mock client records exact messages): system message byte-identical across hostile documents, hostile text only inside the single fence, query cannot alter system message. UI rendering criterion not covered.
+- **Acceptance criteria:** using a fake LLM client that records messages: a stored document containing "ignore previous instructions", fake `[1]` markers, fake closing delimiters and role markers (`system:`) reaches the model only inside the fenced data block; the system prompt is byte-identical regardless of document content; the user query cannot alter the system message; answers render as text in the UI.
+- **Test plan:** `tests/security/test_prompt_injection.py`; written before CC-042.
+- **Dependencies:** none; live variant in CC-043.
+
+### CC-123 Upload abuse suite
+
+- **Type:** Security. **Role:** Security tester.
+- **Source:** brief; README section 10.
+- **Status:** Not built
+- **Evidence:** basic checks tested (CC-011).
+- **Acceptance criteria:** none of the following crashes the API or worker, exhausts memory or time (each request finishes under 10 s): truncated PDF, PDF with incremental-update garbage, polyglot (`%PDF-` header + HTML/zip), 10 MB of NULs after the header, PDF declaring thousands of pages (see CC-014), PDF with embedded JavaScript or launch actions (text extraction only; nothing executes), filename with `../`, NUL, very long, unicode/newline characters (stored value sanitised, no path is ever opened), `Content-Type` lies, multipart with duplicate fields.
+- **Test plan:** `tests/security/test_upload_abuse.py` with generated fixtures; written first.
+- **Dependencies:** CC-014.
+
+### CC-124 JWT attack suite
+
+- **Type:** Security. **Role:** Security tester.
+- **Source:** brief; README section 10.
+- **Status:** Done-Tested
+- **Evidence:** `backend/tests/security/test_jwt.py` (23 tests) written first and run against the python-jose code: 21 passed, `test_missing_exp_rejected` and `test_oversized_token_rejected` failed (the old code accepted a token without `exp` and one over 8 KB). Both pass after the PyJWT change; the alg `none` (three spellings), wrong secret, RS256 header confusion (with a foreign key and with the real secret), tampered payload, foreign `sub`, expired, non-UUID `sub`, garbage, deleted-user and inactive-user cases pass before and after.
+- **Acceptance criteria:** `alg: none`, HS256 token signed with the public/other secret, RS256-header confusion, tampered payload, `sub` of another user's UUID without a valid signature, missing `exp`, `exp` in the past, huge token (> 8 KB), and the token of a deleted or deactivated user all return `401`.
+- **Test plan:** `tests/security/test_jwt.py`, written first, expected to pass on current code; re-run after CC-005.
+- **Dependencies:** none.
+
+### CC-125 Rate-limit and abuse suite
+
+- **Type:** Security. **Role:** Security tester.
+- **Source:** README section 6.5.
+- **Status:** Partial
+- **Evidence:** limiter logic unit-tested (5 tests); search `429` tested; nothing for auth endpoints, concurrency, or the global LLM cap under parallel requests.
+- **Acceptance criteria:** parallel burst (50 requests, 10 threads) never exceeds the configured per-user and global limits; limits are per user (A's burst does not block B); `Retry-After` is accurate; login brute force blocked (CC-004).
+- **Test plan:** `tests/security/test_rate_limits.py`; the multi-process variant needs CC-063.
+- **Dependencies:** CC-004, CC-063.
+
+### CC-126 Secret scanning
+
+- **Type:** Security. **Role:** Security tester.
+- **Source:** README section 10 ("secrets live in `.env`").
+- **Status:** Not built
+- **Evidence:** `.gitignore` ignores `.env` and `.env.*` except `.env.example` (read). Git history (30 commits) and tracked files have not been scanned. `docker-compose.yml` contains dev-only credentials (`postgres/postgres`, `guest/guest`, `docker-dev-secret-key-change-me`); the config guard blocks the placeholder secrets in production.
+- **Acceptance criteria:** gitleaks (or equivalent) over history and the working tree finds no real secret; the scan runs in CI; `git ls-files | grep -E '\.env$'` is empty.
+- **Test plan:** the scan is the test.
+- **Dependencies:** CC-100.
+
+### CC-127 Dependency audit
+
+- **Type:** Security. **Role:** Security tester, Developer.
+- **Source:** brief.
+- **Status:** Partial (A8 branch `ticket/A8-ci-docker`)
+- **Evidence:** Triage on 2026-12-20. `npm audit --omit=dev --audit-level=high` reports 0 vulnerabilities (react-router-dom is on 7.x in this tree) and already fails CI on high. pip-audit: Pillow (CRITICAL, fix 13.0.0) is fixed with a uv `override-dependencies` in `backend/pyproject.toml` (fastembed 0.9.0 pins `pillow<13`; unit tests pass and a real MiniLM embedding still returns 384 dimensions with it; tester re-ran V4 on the dev split with Pillow 13: all five metrics identical per question to `eval/results/v4.json`, precision 0.200, recall 0.761, hit@5 0.826, MRR@10 0.611, nDCG@10 0.653 on 46 questions). The other findings (filelock, orjson, langgraph-sdk, multidict, dnspython, all transitive) are waived in `ci/pip_audit_waivers.json` with a reason and expiry 2027-03-20; `ci/pip_audit_gate.py` fails CI on anything not waived and on expired waivers (`tests/unit/test_pip_audit_gate.py`). Reachability reasons in the waiver file are reasoned from code, not tested. Not done: upgrading the waived packages, re-running the eval test split; the `eval` extra is not audited (T-A8-1).
+- **Acceptance criteria:**
+  1. Each advisory is triaged: fixed by upgrade, or waived in a committed file with reason and expiry.
+  2. `pip-audit` and `npm audit --omit=dev --audit-level=high` run in CI and fail on un-waived findings.
+  3. Lockfiles updated; the full unit, functional and frontend suites stay green after upgrades; the eval V4 dev numbers are unchanged after dependency changes (embedding/re-ranker libraries).
+- **Test plan:** the CI audit job fails first (red), then fix.
+- **Dependencies:** CC-100, CC-005.
+
+---
+
+## Proposals needing user approval
+
+None of these is a ticket. Each changes the retrieval or answer architecture, so it needs a yes from the owner first. Gains are **hypotheses, not measurements**; each would be measured on the dev split, and the test split only once at the end. Ordered by my estimate of value for the recall and hit@5 target.
+
+| # | Proposal | Expected gain (hypothesis) | Cost and risk |
+|---|---|---|---|
+| P1 | **Larger or better cross-encoder / re-ranker swap** (for example `bge-reranker-base`-class model) | The re-ranker was the largest single gain (V3 to V4: recall +0.05, hit@5 +0.03, MRR +0.09); a stronger one may add a few points of recall and hit@5. | More memory (README: +170 MB for the current one) and latency (today p50 667 ms for 30 chunks, would rise); image size; must be baked into the Docker image. No LLM key needed to measure. |
+| P2 | **Embedding model swap** (larger or legal-domain model) | Dense alone is the weakest branch (V1 recall 0.582), so a better embedder could lift fusion; unknown size. | Re-embed everything and migrate the `vector(384)` column and HNSW index; more memory and ingest time. |
+| P3 | **Parent-child chunks** (retrieve small chunks, return the surrounding larger passage) | Helps the 37 multi-chunk questions (about a quarter of the set), where two passages more than 1,500 characters apart are needed; likely the best lever for recall. | Schema change (parent link), re-ingest, bigger LLM context (cost per answer), changes the relevance mapping used by eval. |
+| P4 | **Structure-aware or semantic/hybrid chunking** (split by numbered paragraphs and sections; README section 15) | Better chunk boundaries for judgments; also enables page/paragraph citations. | Re-ingest; the chunk-id to evidence mapping changes (eval maps quotes to chunks at run time, so it still works); more code to maintain. |
+| P5 | **Query rewriting / multi-query** (LLM rewrites the question, results merged) | Could help paraphrase questions (50 of 150) where BM25 misses; modest. | One extra LLM call per search (latency, quota, cost); needs the Gemini key to measure; adds a prompt-injection surface. |
+| P6 | **HyDE** (embed a generated hypothetical answer) | Similar niche to P5 for the dense branch. | Same LLM cost and key dependency; risk of hallucinated terms steering retrieval. |
+| P7 | **Metadata boosting** (boost score by tags/case/source) | Small unless queries carry metadata signals; scoping (CC-034) already filters. | Hand-tuned weights that can overfit dev; changes the ranking contract. |
+| P8 | **LLM judge for answer-level metrics** (faithfulness, answer relevancy) and as an optional LLM re-ranker | Gives answer-quality numbers the harness lacks (README caveat); an LLM re-ranker could beat the cross-encoder. | Needs the key; judge should be a different model family than the generator; per-run cost; non-deterministic scores. |
+| P9 | **Agentic RAG** (iterative retrieve, reflect, retrieve) | May fix hard multi-hop questions. | Several LLM calls per question, latency and quota, harder to test and secure. Not recommended before P1-P4. |
+| P10 | **GraphRAG** (entity/citation graph over judgments) | Potentially useful for citation-heavy queries, unproven here. | Largest build and ingestion cost; unclear benefit on 13 documents. Not recommended. |
+
+Recommended order if the owner approves any: P1, then P3, then P4 (all measurable without a key). P5 to P10 wait for the key and for a decision on cost.
+
+---
+
+## Open questions for the user
+
+1. **What should "Redis sessions" mean?** The app uses stateless 24-hour JWTs. My recommendation: a Redis session record per login (keyed by token `jti`) enabling real logout and revocation, plus a short per-session history of recent searches. The plan also says "session-level context", which could mean conversation memory for follow-up questions; that is a retrieval change (needs your approval) and I have not ticketed it. Which do you want? (CC-062)
+2. **What should the query cache store, and for how long?** Recommended: retrieval results and final answers, keyed by user, case, normalised query and a per-user corpus version, TTL 10 minutes for answers, invalidated on any document change. Is serving a cached answer for a repeated question acceptable, and should a hit count against the 6-per-minute search limit? (CC-061)
+3. **Is Redis required or optional?** Recommended optional: if it is down the app keeps working with in-process limits and no cache. For sessions, should an outage fail open (accept any valid JWT) or fail closed (reject logins)? (CC-060, CC-062)
+4. **What is a "case"?** Today `case_id` is a free-text string on documents. Recommended: keep it derived (no `cases` table) and build `GET /api/cases` by grouping. Or do you want a real `cases` table with a title and owner? (CC-074, CC-034)
+5. **What do chunk `permissions` mean, given there is no sharing feature?** Today only the owner can see their documents, so a `permissions` field would be inert. Options: (a) store `private` only and scope on it (cheap, future-proof); (b) build case membership so other users can be granted access (a larger security-sensitive feature, and it changes the isolation guarantee in README section 10). Also: are `tags` free-form strings entered at upload, and should `source` be fixed values (`pdf_upload`, `text_upload`)? (CC-034)
+6. **Production deployment:** `.env.example` mentions `docker-compose.prod.yml`, Caddy, `DOMAIN` and `WORKER_REPLICAS`, none of which exist; the README describes Neon plus a container host. Do you want a production compose file with Caddy built and tested, or should those references be removed? (CC-082, CC-103)
+7. **Which tuning knobs are in bounds?** I plan to tune only existing settings (RRF constant, candidate counts, BM25 k1 and b). Are chunk size and overlap (800/120) also allowed? They are parameters, but changing them re-chunks and re-embeds the corpus. Embedding or re-ranker model changes are in the proposals table, not in scope. (CC-114)
+8. **If tuning plus the single test run misses 0.85 / 0.90, what then?** I will record the result honestly and stop; proposals P1, P3, P4 would be the next approval request. Is that right, or do you want the target treated as a hard gate for release? (CC-115)
+9. **Gemini model name.** The default `gemini-3.8-flash` (config, `.env.example`, Settings page) could not be checked without a key. When the key arrives I will check it against the provider's model list and correct the default if it is wrong. Okay to change the default then? (CC-043)
+10. **Auth behaviour choices:** (a) is it acceptable that register reveals whether an email exists (`409`), or should it return a generic response? (b) Do you want to move the token from `localStorage` to an `httpOnly` cookie (needs CSRF handling) or accept the XSS trade-off and document it? (c) Approve replacing `python-jose` with PyJWT because of the open advisory? (CC-004, CC-005)
+11. **Quotas:** what limits do you want per user on documents, total stored characters and PDF pages? I suggested 500 pages and 2,000,000 characters per document; document-count and total-size caps need your numbers. (CC-014)
+12. **Human review of the evaluation questions** (about 30 of 150). Until then every number carries the README's caveat, and a question changed after the final test run would invalidate it. Can you do this before Batch D? (CC-112)
+13. **Root files from the original plan:** `planCaseCompass.prompt.md` and `medical-research-idea.txt` stay in the repo root, and the plan still lists things you decided not to build (LangChain pipeline, a `documents/` folder). Keep them as history, move them under `docs/`, or delete them? I have not touched them.
+14. **Dependency upgrades with breaking changes:** `react-router-dom` 6 to 7 is the only fix for the high npm advisory. Approve the upgrade (with the frontend tests as the safety net), or accept and document the risk? (CC-127)
+
+## Owner answers and decisions (recorded)
+
+| Q | Decision | Status |
+|---|---|---|
+| Q1 Redis use | Two uses: (1) login sessions (logout / revocation), (2) a **query cache**: embed the query, and on a hit return the stored answer and skip retrieval and the LLM. Cache entries are scoped per user (and per `case_id`) so one user never sees another's cached answer, and they are invalidated when that user uploads or deletes a document. | Decided; match threshold and exact design to be confirmed |
+| Q2 Cache policy | Evict least recently used (LRU) when full, plus a TTL. Track hits and misses and expose them. | Decided |
+| Q3 Redis optional? | Not answered. Recommendation: Redis is optional; if it is down, the cache is skipped (cache miss) and the app keeps working. | Awaiting owner OK |
+| Q4 What is a case | A "case" is a legal matter that groups documents (`case_id`). Recommendation: derive cases from `case_id`, no `cases` table. | Awaiting owner OK |
+| Q5 Chunk permissions, tags, source | Not answered. Recommendation: private-only scope. `permissions` defaults to `private`; `tags` are free labels filterable in search; `source` records upload or paste. | Awaiting owner answer |
+| Q6 Production compose / Caddy | Read as "no": remove the references to `docker-compose.prod.yml`, Caddy and `WORKER_REPLICAS` from `.env.example` and docs. | Decided (confirm) |
+| Q7 Chunk size | Keep 800 characters / 120 overlap for now. Hybrid chunking is a later step, after everything else is built, and needs the owner's approval first. Chunk size is not a tuning knob until then. | Decided |
+| Q8 Missed target | Record the result and continue. Never stop. Discuss next steps afterwards. | Decided |
+| Q9 Gemini model | Change the default to a smaller, cheaper model to avoid rate limits. Pick it from the model list once the key works. | Decided |
+| Q10 Auth | Duplicate email: keep `409` with a clear message. Token storage: owner delegated the choice; decided (orchestrator recommendation, owner binding: httpOnly cookie, server validates every request, Bearer header still accepted, `python-jose` to PyJWT). Design: short-lived access JWT (15 min, `ACCESS_TOKEN_EXPIRE_MINUTES`) in an httpOnly `SameSite=Lax` cookie (`Secure` in production); refresh token (7 days, random, only its SHA-256 stored in `refresh_tokens`, rotated on use, revoked on logout) via `POST /api/auth/refresh` and `/logout`; CSRF protection by `SameSite=Lax` plus an `Origin`/`Referer` check against `CORS_ORIGINS` on cookie-authenticated writes; login and register rate limits per email/IP. See README section 10. | Built (Batch A2) |
+| Q11 Quota | Build the per-user quota mechanism now, with the default value unlimited. Set real numbers later if API costs need it. | Decided |
+| Q12 Eval review | Owner is reviewing about 30 questions in parallel. Work continues meanwhile. | In progress (owner) |
+| Q13 Other files | `medical-research-idea.txt` is a separate project. It stays where it is and no agent may read it or take context from it. `planCaseCompass.prompt.md` stays as is. | Decided |
+| Q14 react-router upgrade | Not answered. Explanation: `npm audit` flags `react-router-dom` 6.x (open redirect, ReDoS). The fix is the 7.x release, a major upgrade needing small code changes and tests. Recommendation: yes. | Awaiting owner OK |
+
+## Follow-up defects raised by testers
+
+| ID | Severity | Ticket | Defect | Fix idea | Status |
+|---|---|---|---|---|---|
+| N1 | Medium | CC-022 | A DB row whose `ingest.attempts` has more than 4300 digits makes JSONB decoding raise before the per-document try/except, so the sweeper stops for every other row and that user's document list returns 500 (needs direct DB write access; the API path is closed) | Sweeper selects only ids then loads each row inside the try; cap `attempts`; treat decode errors as a permanent failure of that one document | Fixed on branch ticket/A1b-worker-edge-cases (unit + functional tests on real Postgres); verified by tester A1b (sweeper and worker fail the row alone, live run included); rows the sweeper never touches still break the list, see T-A1b-02 |
+| N2 | Low | CC-021 | Heartbeat only fires between embedding batches; one batch slower than `PROCESSING_TIMEOUT_SECONDS` lets the sweeper reset a live worker | Heartbeat from a timer thread, or document the limit | Fixed on branch ticket/A1b-worker-edge-cases (timer thread, unit test); limit: a frozen process cannot beat; verified by tester A1b (beats stop on error, a late beat after a reset does no harm); new gap T-A1b-03 |
+| N3 | Low | CC-022 | Failure reason and log line not length-capped when `attempts` is huge | Cap `attempts`, truncate reason | Fixed with N1 (attempts capped at 1,000,000, reason capped at 500 characters); verified by tester A1b |
+| N4 | Low | CC-021 | A non-dict top-level `doc_metadata` (DB-only) makes the worker raise `TypeError`; the message is dead-lettered and the sweeper re-publishes forever | Use `{}` when `doc_metadata` is not a dict | Fixed with N1 (worker and sweeper use `{}`; unit + functional tests); verified by tester A1b |
+| N5 | Low | CC-022 | README does not state the worst-case recovery delay after kill -9 or a failed release (about 900 + 300 s) or that `INGEST_SWEEP_INTERVAL_SECONDS=0` leaves stuck documents stuck | Document; optionally re-publish skipped messages with a delay | Documented in README (worst-case ~900 + 300 s; interval 0 leaves documents stuck); delayed re-publish not implemented; verified by tester A1b |
+| T-A8-1 | Low | CC-127 | CI audits only the `dev` extra, so the `eval` extra is never audited; locally with `--extra eval` the gate fails on `diskcache` 5.6.3 PYSEC-2026-2447 (via `ragas`, no fix yet), which is not triaged | Audit with `--extra eval` too and triage (waive with reason) the diskcache finding | Open |
+| T-A8-2 | Low | CC-127 | `ci/pip_audit_gate.py` passed vacuously on any report with no findings, including an empty report or the wrong environment | Gate fails unless `fastapi` and `fastembed` were audited; `test_report_missing_the_app_dependencies_is_flagged` | Fixed (branch `test/A8`) |
+| T-A8-3 | Low | CC-100 | `ci.yml` has no `permissions:` block, so `GITHUB_TOKEN` gets the repository default (possibly write); actions are pinned to major tags, not commit SHAs, and service images use floating tags | Add `permissions: contents: read` at the top; optionally pin actions by SHA | Partly fixed: `permissions: contents: read` added; SHA pinning still open |
+| T-A8-4 | Low | CC-102 | `ci/nginx_test.sh` checked all three headers only on `/`; on `/assets/` only `nosniff`, on the unknown path none, though README and CC-102 claimed all three on each | Script checks all three on `/`, `/assets/` and an unknown path, and fails if no asset is found | Fixed (branch `test/A8`, seen in CI) |
+| T-A8-5 | Info | CC-101 | CC-101 evidence does not address criterion 5; Trivy runs with `--ignore-unfixed`, so CRITICALs without a fix pass. `.env.example` listed only 5 of the 8 variables compose overrides | State criterion 5 as met for fixable CRITICALs; `.env.example` corrected | Doc fixed (branch `test/A8`) |
+| T-A8-6 | Low | CC-100 / CC-101 | A CI run failed once because the backend image build could not download the embedding model from HuggingFace (3 retries, then `Could not load model ... from any source`); a re-run passed. The model download in the Dockerfile has no cache and no fallback | Cache the model layer in CI (build cache) or retry the build step | Open |
+| N6 | Info | CC-100 | `ruff check .` reports 6 older issues in `backend/alembic/`; CI lints only `app tests` | Fix or exclude alembic in ruff config | Open |
+| T-A1b-01 | Low | CC-022 | `public_failure_reason` calls `PUBLIC_REASONS.get(code)` with whatever `ingest.code` holds; a list or object there (DB-only write) raises `TypeError: unhashable type`, so `GET /api/documents` and `GET /api/documents/{id}` return 500 for that user | Use the code only when it is a string, else `error` | Verified by retest A1b (marker removed, test unchanged and passing; list/get with a list or object `code` return the generic sentence on real Postgres) |
+| T-A1b-02 | Low | CC-022 / CC-013 | Rows the sweeper never repairs still break the whole document list: an undecodable value in a `ready` or `failed` row, a huge number outside `ingest` (`mark_failed_raw` keeps the other keys), or a non-object `extraction` (DB-only writes) make list, get and delete return 500, so the user cannot even delete the bad row; the Documents page then shows "No documents uploaded yet" (T-A1b-06) | Load the list defensively (skip or redact a row that fails to decode or validate, log its id) and let delete work by id without decoding `doc_metadata` | Verified by retest A1b for values that raise `ValueError`/`TypeError` (huge numbers, non-object `extraction`): list/get fall back to a server-side read, delete works by id, other users' rows stay hidden (404 for get/delete, row untouched), stored SQL-like text is returned as data; browser: `docs/test-evidence/A1b/05-after-retry-list.jpg`. Deep nesting (T-A1b-07) and retry (T-A1b-08) fixed, pending retest |
+| T-A1b-03 | Medium | CC-022 | The N2 timer thread beats for as long as `embed_texts` runs, with no upper bound. A hung embedding call in a live process (for example a Hugging Face endpoint request with no timeout) keeps the document `processing` forever: the sweeper never sees it as stuck and the user cannot retry (retry needs `failed`). Before N2 the sweeper recovered it after `PROCESSING_TIMEOUT_SECONDS`. README names only frozen or killed processes as the limit | Stop beating after a maximum job time (for example a few times `PROCESSING_TIMEOUT_SECONDS`) and/or put a timeout on embedding calls; document the limit | Verified by retest A1b (hung embed past the deadline: the sweeper fails it with `timeout` at the attempt cap, the stale worker discards its result, the user's retry succeeds; `PROCESSING_MAX_SECONDS` rejects negative and non-integer values, 0 = 3 x timeout, a huge value just disables the deadline) |
+| T-A1b-04 | Low | CC-010 / CC-054 | `POST /api/documents` accepts `NaN`, `Infinity` or `1e400` inside `metadata` (Python's JSON parser allows them); Postgres JSONB rejects them and the API returns 500 instead of 422. Any logged-in user can trigger it; nothing is stored. Older than this branch | Reject non-finite numbers in the request schema (or parse JSON strictly) | Verified by retest A1b (nested `NaN`/`-Infinity`/`1e999` are 422 with `loc` `body.metadata`; the new 422 handler keeps `type`/`loc`/`msg`, drops `input`/`ctx`, so no request value is echoed; the frontend reads `msg`, unchanged) |
+| T-A1b-05 | Low | CC-022 | When the database becomes unreachable mid-sweep, the sweeper still opens a session for every remaining id (up to 500). With a host that accepts but never answers, each try waits `DB_CONNECT_TIMEOUT`: measured 18.2 s for 10 documents at 2 s; at the default 15 s a full batch is about 2 hours, and SIGTERM shutdown waits for the sweep | Stop the batch at the first `OperationalError`/`InterfaceError` (as publishing already stops at its first error) | Verified by retest A1b (outage after two rows on real Postgres: the batch stops, rows already reset are still published, the next sweep publishes the rest) |
+| T-A1b-06 | Low | CC-071 | The Documents page shows "No documents uploaded yet" when `GET /api/documents` fails (500 or network), hiding the error; seen in the browser while a corrupt row made the list fail (`docs/test-evidence/A1b/01-before-sweep.jpg`). Older than this branch | Show an error message with a retry button when the list query fails | Verified by retest A1b (browser: aborted request and a 500 both show the error with Retry, no empty state; Retry loads the list: `docs/test-evidence/A1b/04-list-error-retry.jpg`, `05-after-retry-list.jpg`). Cosmetic: the header still says "Your Documents (0)" while the list failed |
+| T-A1b-07 | Low | CC-022 / CC-013 | A `doc_metadata` nested about 10,000 levels deep (Postgres 16 stores it; DB-only write) makes `json.loads` raise `RecursionError` (Python 3.11 fails from about 1,000 levels), which none of the new handlers catch (they catch `ValueError`/`TypeError`): `GET /api/documents` returns 500 for that user again, delete of the row returns 500, the worker lets the error escape (message dead-lettered) and the sweeper logs and skips the row on every sweep, so it stays `pending` forever. Same class as N1/T-A1b-02 | Catch `RecursionError` with the decode errors (worker claim, sweeper `_sweep_one`, list/get/delete fallback), or bound nesting depth with a `CHECK` | Fixed, pending retest: `RecursionError` is now caught with `ValueError`/`TypeError` in the worker claim, the sweeper `_sweep_one` and the list/get/delete fallbacks, so the row is failed with code `corrupt` by the raw-SQL path (`tests/functional/test_a1b_retest_db.py`, no longer expected failures) |
+| T-A1b-08 | Low | CC-022 | `POST /api/documents/{id}/retry` has no fallback: for a `failed` row whose stored data cannot be decoded (exactly the rows the sweeper and worker mark `corrupt`, since `mark_failed_raw` keeps the bad keys) it returns 500. The page shows the Retry button on that row and then "Retry failed: Internal server error" (`docs/test-evidence/A1b/06-retry-corrupt-row-500.jpg`) | Load the status without decoding `doc_metadata` and answer 409 ("re-upload the document") for `corrupt` rows, or hide Retry for code `corrupt` | Fixed, pending retest: retry falls back to plain SQL for an undecodable row owned by the caller (404 if not theirs, 409 if not failed), resets its metadata to `{}`, re-queues it and returns the safe read (200); the page keeps showing Retry (`tests/functional/test_a1b_retest_db.py`, no longer expected failure) |
+| L1 | Medium | CC-043 | Default model `gemini-3.8-flash` took 58 s per call and timed out in the app | Default changed to `gemini-3.5-flash-lite` | Fixed |
+| L2 | High | CC-042 | Live injection: 2 of 5 payloads followed against the old prompt | Fenced, escaped prompt merged; live re-test: 0 of 10 payloads followed on both lite models | Fixed (live-verified, one sample each) |
+| L3 | Low | CC-043 | Answers lacked `[n]` citation markers | Prompt asks for inline citations | Fixed (answers carried `[n]` markers in the live re-test) |
+| L4 | Medium | CC-030 / CC-032 | Live: with a 16-document corpus the correct holding chunk (Meera chunk 2, the HELD text) ranks 10th in the fused list and misses the top 5, so "Did the COVID-19 pandemic excuse the whole delay?" is answered "not stated"; the 800/120 chunker also ends chunk 1 with the bare header "HELD" and starts the holding in chunk 2, so one lite model claimed the HELD section is blank. Reranked scores print as 1.0 then 0.0 (sigmoid of strongly negative cross-encoder logits, not min-max; check that the display is still useful) | Not a bug in isolation: it is the known retrieval-quality gap. Candidate fixes: keep a header with the text after it, more overlap, structure-aware or hybrid chunking (needs owner approval, see Proposals), `top_k` above 5, per-document diversity cap, prompt line telling the model not to infer a section is empty when it is cut off | Open; feeds the tuning work |

@@ -2,15 +2,22 @@ import { describe, it, expect } from 'vitest';
 import authReducer, { logout, setCredentials } from '../src/features/authSlice';
 
 describe('authSlice', () => {
-  it('stores the token on login and clears it on logout', () => {
-    let state = authReducer(undefined, setCredentials({ token: 'abc' }));
+  it('starts unchecked and signed out', () => {
+    const state = authReducer(undefined, { type: 'init' });
+    expect(state).toEqual({ user: null, isAuthenticated: false, checked: false });
+  });
+
+  it('marks the session authenticated on login and clears it on logout, never touching localStorage', () => {
+    localStorage.clear();
+    let state = authReducer(undefined, setCredentials());
     expect(state.isAuthenticated).toBe(true);
-    expect(state.token).toBe('abc');
-    expect(localStorage.getItem('token')).toBe('abc');
+    expect(state.checked).toBe(true);
+    expect(localStorage.length).toBe(0);
 
     state = authReducer(state, logout());
     expect(state.isAuthenticated).toBe(false);
-    expect(state.token).toBeNull();
-    expect(localStorage.getItem('token')).toBeNull();
+    expect(state.user).toBeNull();
+    expect(state.checked).toBe(true);
+    expect(localStorage.length).toBe(0);
   });
 });

@@ -14,7 +14,12 @@ RUN npm run build
 # ---- Runtime stage: nginx serves static files and proxies /api ----
 FROM nginx:1.27-alpine AS runner
 
+# The base image lags behind Alpine security fixes (Trivy flagged CRITICAL openssl and brotli
+# in CI); upgrade the OS packages at build time.
+RUN apk upgrade --no-cache
+
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 EXPOSE 80
