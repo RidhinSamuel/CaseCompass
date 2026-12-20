@@ -18,6 +18,15 @@ from app.core.logging import redact_url
 
 log = logging.getLogger(__name__)
 
+MAX_RETRY_DELAY_SECONDS = 300
+
+
+class TransientError(Exception):
+    """Raised by a handler for a failure worth retrying (DB down, model not ready).
+
+    Anything else a handler raises is treated as permanent and dead-lettered.
+    """
+
 
 class RabbitMQClient:
     """Thin wrapper around aio-pika providing publish + consume helpers.
@@ -45,6 +54,14 @@ class RabbitMQClient:
             await self._connection.close()
             log.info("RabbitMQ connection closed")
 
+    @property
+    def retry_queue_name(self) -> str:
+        return f"{self.queue_name}.retry"
+
+    @property
+    def dead_letter_queue_name(self) -> str:
+        return f"{self.queue_name}.dlq"
+
     async def publish(self, payload: dict[str, Any]) -> None:
         """Publish a durable message to the ingest queue."""
         conn = await self.connect()
@@ -52,39 +69,181 @@ class RabbitMQClient:
             # Declare here to be safe on cold starts. Idempotent.
             queue = await channel.declare_queue(self.queue_name, durable=True)
             await channel.default_exchange.publish(
-                aio_pika.Message(
-                    body=json.dumps(payload).encode("utf-8"),
-                    delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
-                    content_type="application/json",
-                ),
+                _message(json.dumps(payload).encode("utf-8")),
                 routing_key=queue.name,
             )
             log.debug("Published message to %s: %s", self.queue_name, payload)
+
+    async def _declare_queues(self, channel: Any) -> Any:
+        """Declare the work queue, the delayed-retry queue and the dead-letter queue.
+
+        The work queue is declared exactly as before (durable, no arguments) so an
+        existing deployment does not hit a queue-argument mismatch. Retries wait in
+        `<queue>.retry`, whose messages carry a per-message TTL and are dead-lettered
+        back to the work queue (default exchange, routing key = work queue).
+        """
+        queue = await channel.declare_queue(self.queue_name, durable=True)
+        await channel.declare_queue(
+            self.retry_queue_name,
+            durable=True,
+            arguments={
+                "x-dead-letter-exchange": "",
+                "x-dead-letter-routing-key": self.queue_name,
+            },
+        )
+        await channel.declare_queue(self.dead_letter_queue_name, durable=True)
+        return queue
 
     async def consume(
         self,
         handler: Callable[[dict[str, Any]], Awaitable[None]],
         prefetch: int = 4,
+        max_attempts: int | None = None,
+        stop_event: asyncio.Event | None = None,
     ) -> None:
-        """Consume messages forever, calling `handler` for each one.
+        """Consume messages, calling `handler` for each one, until `stop_event` is set.
 
-        Prefetch is bounded so a single worker doesn't hoard the queue —
-        this lets us scale by simply adding more worker containers.
+        Outcomes per message:
+        - handler returns: ack.
+        - handler raises `TransientError` (DB down, model not ready): re-publish to the
+          retry queue with exponential backoff, up to `max_attempts` deliveries, then
+          dead-letter it.
+        - any other exception, malformed JSON, or a payload that is not a JSON object:
+          dead-letter immediately (a poison message never blocks the queue).
+        Messages are processed one at a time. On `stop_event` (SIGTERM) the in-flight
+        job finishes and is acked; messages not yet started are left unacked, so the
+        broker redelivers them to another worker.
+
+        Prefetch is bounded so a single worker doesn't hoard the queue; this lets us
+        scale by simply adding more worker containers.
         """
+        attempts_cap = max_attempts or settings.max_ingest_attempts
+        stop = stop_event or asyncio.Event()
         conn = await self.connect()
         channel = await conn.channel()
         await channel.set_qos(prefetch_count=prefetch)
-        queue = await channel.declare_queue(self.queue_name, durable=True)
+        queue = await self._declare_queues(channel)
 
         log.info("Worker listening on queue %s (prefetch=%d)", self.queue_name, prefetch)
-        async with queue.iterator() as it:
-            async for message in it:
-                async with message.process(requeue=False):
+        stop_wait = asyncio.ensure_future(stop.wait())
+        try:
+            async with queue.iterator() as it:
+                while not stop.is_set():
+                    next_msg = asyncio.ensure_future(it.__anext__())
+                    await asyncio.wait({next_msg, stop_wait}, return_when=asyncio.FIRST_COMPLETED)
+                    if not next_msg.done():
+                        next_msg.cancel()
+                        break
                     try:
-                        payload = json.loads(message.body.decode("utf-8"))
-                        await handler(payload)
-                    except Exception:  # noqa: BLE001
-                        log.exception("Handler failed for message; dropping")
+                        message = next_msg.result()
+                    except StopAsyncIteration:
+                        break
+                    await self._handle(message, handler, channel, attempts_cap)
+        finally:
+            stop_wait.cancel()
+            await channel.close()  # unacked (not started) messages go back to the queue
+        log.info("Worker stopped consuming from %s", self.queue_name)
+
+    async def _handle(
+        self,
+        message: Any,
+        handler: Callable[[dict[str, Any]], Awaitable[None]],
+        channel: Any,
+        max_attempts: int,
+    ) -> None:
+        """Run the handler for one message and ack, retry or dead-letter it."""
+        attempt = _attempt_of(message)
+        try:
+            payload = json.loads(message.body.decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("payload is not a JSON object")
+        except (ValueError, UnicodeDecodeError) as exc:
+            await self._finish(
+                message, channel, self.dead_letter_queue_name, attempt,
+                reason=f"malformed message: {exc}",
+            )
+            return
+
+        try:
+            await handler(payload)
+        except TransientError as exc:
+            if attempt < max_attempts:
+                delay = retry_delay_seconds(attempt, settings.ingest_retry_backoff_seconds)
+                log.warning(
+                    "Transient failure (attempt %d/%d), retrying in %ds: %s",
+                    attempt, max_attempts, delay, exc,
+                )
+                await self._finish(
+                    message, channel, self.retry_queue_name, attempt + 1, expiration=delay
+                )
+            else:
+                log.error("Giving up after %d attempts: %s", attempt, exc)
+                await self._finish(
+                    message, channel, self.dead_letter_queue_name, attempt,
+                    reason=f"transient error after {attempt} attempts: {exc}",
+                )
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Handler failed with a permanent error; dead-lettering message")
+            await self._finish(
+                message, channel, self.dead_letter_queue_name, attempt,
+                reason=f"{type(exc).__name__}: {exc}",
+            )
+        else:
+            await message.ack()
+
+    async def _finish(
+        self,
+        message: Any,
+        channel: Any,
+        target: str,
+        attempt: int,
+        *,
+        reason: str | None = None,
+        expiration: float | None = None,
+    ) -> None:
+        """Copy the message to `target`, then ack the original.
+
+        If the copy cannot be published the original is nacked with requeue, so a
+        broker hiccup never loses a job.
+        """
+        headers: dict[str, Any] = {"x-attempt": attempt}
+        if reason:
+            headers["x-death-reason"] = reason[:1000]
+        try:
+            await channel.default_exchange.publish(
+                _message(message.body, headers=headers, expiration=expiration),
+                routing_key=target,
+            )
+        except Exception:  # noqa: BLE001
+            log.exception("Could not publish to %s; requeueing the original message", target)
+            await message.nack(requeue=True)
+            return
+        await message.ack()
+
+
+def _message(
+    body: bytes, headers: dict[str, Any] | None = None, expiration: float | None = None
+) -> aio_pika.Message:
+    return aio_pika.Message(
+        body=body,
+        delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+        content_type="application/json",
+        headers=headers,
+        expiration=expiration,
+    )
+
+
+def _attempt_of(message: Any) -> int:
+    """Delivery attempt of a message (1 for a first delivery)."""
+    try:
+        return max(1, int((message.headers or {}).get("x-attempt", 1)))
+    except (TypeError, ValueError):
+        return 1
+
+
+def retry_delay_seconds(attempt: int, base: float) -> int:
+    """Exponential backoff: base * 2**(attempt-1) seconds, capped at 5 minutes."""
+    return int(min(base * 2 ** max(attempt - 1, 0), MAX_RETRY_DELAY_SECONDS))
 
 
 # Module-level singleton used by the FastAPI app + workers.

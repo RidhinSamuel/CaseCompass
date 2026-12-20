@@ -48,6 +48,25 @@ class Settings(BaseSettings):
     rabbitmq_ingest_queue: str = Field(
         default="case_compass.ingest", alias="RABBITMQ_INGEST_QUEUE"
     )
+    # Ingestion reliability (see app/workers/ingest_worker.py and requeue.py).
+    # A document is tried at most this many times, then marked failed with a reason.
+    max_ingest_attempts: int = Field(default=3, ge=1, le=20, alias="MAX_INGEST_ATTEMPTS")
+    # Delay before the first retry of a transient error; doubles per attempt, capped at 5 min.
+    ingest_retry_backoff_seconds: float = Field(
+        default=5.0, ge=0, alias="INGEST_RETRY_BACKOFF_SECONDS"
+    )
+    # Sweeper: re-publish documents still `pending` after this long (queue was down).
+    pending_requeue_after_seconds: int = Field(
+        default=300, ge=1, alias="PENDING_REQUEUE_AFTER_SECONDS"
+    )
+    # Sweeper: a `processing` document older than this is assumed to belong to a dead worker.
+    processing_timeout_seconds: int = Field(
+        default=900, ge=1, alias="PROCESSING_TIMEOUT_SECONDS"
+    )
+    # The worker runs the sweeper this often (seconds); 0 turns the built-in sweeper off.
+    ingest_sweep_interval_seconds: int = Field(
+        default=300, ge=0, alias="INGEST_SWEEP_INTERVAL_SECONDS"
+    )
 
     # --- Hugging Face / RAG ---
     hf_embedding_model: str = Field(

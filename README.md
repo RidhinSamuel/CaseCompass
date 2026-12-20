@@ -104,11 +104,23 @@ flowchart LR
 
 **Upload path:** browser → `POST /api/documents/upload` → PDF text extracted → `documents` row saved as `pending` → job published to RabbitMQ → API returns `201` immediately.
 
-**Ingestion path:** worker consumes the job → marks document `processing` → chunks text → embeds all chunks in batches of 32 → writes all chunks in one transaction → marks document `ready` (or `failed`, which the user can retry from the UI).
+**Ingestion path:** worker consumes the job → marks document `processing` → chunks text → embeds all chunks in batches of 32 → replaces the document's chunks and marks it `ready` in one transaction (or `failed` with a stored reason, which the user can retry from the UI). See [Ingestion reliability](#ingestion-reliability) for redelivery, retries and stuck documents.
 
 **Query path:** browser → `POST /api/search` → embed question → one SQL query does vector + keyword search restricted to the user (and optionally a case) → top-k passages put into the prompt → Gemini answers → API returns `{answer, hits[]}`.
 
 **Why a queue?** Embedding is CPU-heavy. Doing it inside the request would make uploads slow and let a burst of uploads starve the API. With a queue, the API stays fast, messages survive restarts (durable queue + persistent messages), and throughput scales by adding worker containers. `prefetch=4` stops one worker hoarding jobs.
+
+#### Ingestion reliability
+
+What the worker (`app/workers/ingest_worker.py`), the queue client (`app/queue/rabbitmq.py`) and the sweeper (`app/workers/requeue.py`) guarantee:
+
+- **Idempotent.** Only `pending` and `processing` documents are worked on; a message for a `ready` or `failed` document is skipped without embedding. The chunk write takes a row lock on the document, deletes its old chunks and inserts the new set in one transaction, and migration `0004` adds a unique constraint on `(document_id, chunk_index)`. A redelivered job therefore leaves exactly one set of chunks. A document deleted while it is being embedded ends cleanly with no orphan chunks (the delete waits for the write, then cascades).
+- **Bounded retries.** Each attempt is counted in `documents.doc_metadata["ingest"]["attempts"]`. A transient error (database connection lost, `ConnectionError`, `TimeoutError`) raises `TransientError`: the consumer republishes the message to `<queue>.retry` with a delay of `INGEST_RETRY_BACKOFF_SECONDS` x 2^(attempt-1) (capped at 5 minutes), which RabbitMQ dead-letters back to the work queue. Any other error fails the document at once. After `MAX_INGEST_ATTEMPTS` the document is `failed` and the reason is stored in `doc_metadata["ingest"]["error"]` (the API does not return this field yet). Retrying a failed document from the UI starts a fresh count.
+- **Dead-letter queue.** Malformed JSON, a message without a valid `document_id`, a non-transient exception, or a transient error after the last attempt is copied to `<queue>.dlq` (with an `x-death-reason` header) and acked, so a poison message never blocks the queue. If that copy cannot be published the original is requeued, never dropped. The DLQ is inspected in the RabbitMQ management UI; nothing consumes it. The work queue is still declared exactly as before (durable, no arguments), so existing deployments do not need to recreate it.
+- **Stuck documents.** The sweeper re-publishes documents that stayed `pending` for `PENDING_REQUEUE_AFTER_SECONDS` (queue was down at upload), and resets `processing` documents older than `PROCESSING_TIMEOUT_SECONDS` (worker died) to `pending` and re-publishes them; documents that already used all attempts become `failed`. The worker runs it every `INGEST_SWEEP_INTERVAL_SECONDS` (0 turns that off); one-off run: `uv run python -m app.workers.requeue`. It uses `FOR UPDATE SKIP LOCKED`, so replicas do not sweep the same row, and it logs the counts when something was stuck.
+- **Graceful shutdown.** On SIGTERM or SIGINT the worker finishes the job in flight, acks it, closes the channel (unstarted prefetched messages go back to the queue) and exits.
+
+Verified with fake aio-pika objects and a real Postgres. Not verified against a real RabbitMQ broker: redelivery after a killed worker, the retry queue's TTL dead-lettering, and signal handling in a container.
 
 ## 6. The AI/ML pipeline in detail
 
@@ -203,7 +215,7 @@ users ──< documents ──< document_chunks
 | Table | Key columns |
 |---|---|
 | `users` | `id` (UUID), `email` (unique), `full_name`, `hashed_password` (bcrypt), `is_active` |
-| `documents` | `id`, `user_id` → users (cascade), `case_id`, `title`, `source_filename`, `mime_type`, `raw_text`, `status` (`pending → processing → ready / failed`), `chunk_count`, `doc_metadata` (JSONB, e.g. `page_count`) |
+| `documents` | `id`, `user_id` → users (cascade), `case_id`, `title`, `source_filename`, `mime_type`, `raw_text`, `status` (`pending → processing → ready / failed`), `chunk_count`, `doc_metadata` (JSONB, e.g. `page_count`; the worker keeps `ingest.attempts` and, on failure, `ingest.error` here) |
 | `document_chunks` | `id`, `document_id` → documents (cascade), **`user_id`** and `case_id` (denormalised for filtering), `chunk_index`, `content`, `embedding vector(384)`, `content_tsv` (generated `tsvector`), `content_len` (generated lexeme count, for BM25), `chunk_metadata` (JSONB) |
 
 All tables have `created_at` / `updated_at`. Schema is managed with **Alembic** (`backend/alembic/versions/`): `0001_initial` creates the tables, enables the `vector` extension and adds the indexes; `0002_hnsw_vector_index` replaces the original IVFFlat vector index with HNSW, which stays accurate as data grows; `0003_bm25_columns` adds the generated `content_tsv` / `content_len` columns, a GIN index on `content_tsv` and a `(user_id, case_id) INCLUDE (content_len)` index for BM25.
@@ -275,11 +287,11 @@ Protected routes redirect to `/login`. If any request returns `401` (expired tok
 | Tier | What it checks | Count | Result (local run, Dec 2026) |
 |---|---|---|---|
 | Smoke | App boots, `/health`, `/ready` (up and DB-down cases), OpenAPI served | 4 | ✅ all pass |
-| Unit | Chunker; config validation (incl. production safety rules and URL normalisation); JWT + bcrypt; password redaction in logged URLs; embeddings backend selection (with a fake embedder); PDF extraction and per-page report (text / scanned / blank / mixed pages, random bytes); upload route; delete/retry ownership rules (incl. "other user's document is 404"); rate limiter; LLM error handling and retries; search-route limits; **RRF fusion, re-rank ordering and re-ranker failure fallback** | 72 | ✅ all pass |
-| Functional | Against a real Postgres + pgvector after Alembic migrations: register → login → `/me`; **BM25 ranking matches an independent Python BM25 over the same lexemes, and another user's chunks change neither results nor statistics; long questions match on any term; keyword-only hits survive fusion; `case_id` scoping** | 5 | ✅ all pass |
+| Unit | Chunker; config validation (incl. production safety rules and URL normalisation); JWT + bcrypt; password redaction in logged URLs; embeddings backend selection (with a fake embedder); PDF extraction and per-page report (text / scanned / blank / mixed pages, random bytes); upload route; delete/retry ownership rules (incl. "other user's document is 404"); rate limiter; LLM error handling and retries; search-route limits; **RRF fusion, re-rank ordering and re-ranker failure fallback**; **ingest worker (idempotency, retries, failure reasons, deleted-during-processing), RabbitMQ client (durable publish, retry/dead-letter, graceful shutdown) and the stuck-document sweeper**, all with fakes | 90 | ✅ all pass |
+| Functional | Against a real Postgres + pgvector after Alembic migrations: register → login → `/me`; **BM25 ranking matches an independent Python BM25 over the same lexemes, and another user's chunks change neither results nor statistics; long questions match on any term; keyword-only hits survive fusion; `case_id` scoping; ingest worker on real Postgres (one chunk set after redelivery, unique `(document_id, chunk_index)`, delete during processing, sweeper query); migration 0004 removing duplicates and downgrade/upgrade** | 14 | ✅ all pass |
 | Frontend | App renders; auth slice reducers; page-range formatting for the extraction report | 5 | ✅ pass |
 
-Backend unit-test line coverage: **81 %** (`pytest -m unit --cov=app`). The lowest-covered parts are the ingestion worker and the RabbitMQ client, which need live services.
+Backend unit-test line coverage: **85 %** (`pytest -m unit --cov=app`; ingest worker 78 %, RabbitMQ client 92 %, requeue sweeper 83 %). What the unit tests cannot cover is behaviour against a real RabbitMQ broker.
 
 **CI pipeline** (`.github/workflows/ci.yml`): `ruff` lint → smoke → unit with coverage; then functional tests against a `pgvector/pgvector:pg16` service container with migrations applied; in parallel the frontend type-checks (`tsc --noEmit`), runs Vitest, and does a production build.
 
@@ -432,7 +444,12 @@ All settings are environment variables (or `backend/.env`), defined in `backend/
 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `10`, `20` | SQLAlchemy pool |
 | `DB_CONNECT_TIMEOUT` | `15` | Seconds; serverless Postgres such as Neon can take a few seconds to wake |
 | `RABBITMQ_URL` | `amqp://guest:guest@localhost:5672/` | |
-| `RABBITMQ_INGEST_QUEUE` | `case_compass.ingest` | |
+| `RABBITMQ_INGEST_QUEUE` | `case_compass.ingest` | Retries use `<name>.retry`, dead letters `<name>.dlq` |
+| `MAX_INGEST_ATTEMPTS` | `3` | Tries per document before it is marked `failed` |
+| `INGEST_RETRY_BACKOFF_SECONDS` | `5` | First retry delay after a transient error; doubles each attempt, max 300 |
+| `PENDING_REQUEUE_AFTER_SECONDS` | `300` | Sweeper re-publishes documents `pending` longer than this |
+| `PROCESSING_TIMEOUT_SECONDS` | `900` | Sweeper treats a `processing` document older than this as abandoned |
+| `INGEST_SWEEP_INTERVAL_SECONDS` | `300` | How often the worker runs the sweeper; `0` = off |
 | `REDIS_URL` | `redis://localhost:6379/0` | Reserved for caching (not used by the code yet) |
 | `HF_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | |
 | `EMBEDDING_BACKEND` | `local` | `local` (fastembed) or `hf` (Inference API) |
@@ -477,9 +494,9 @@ CaseCompass/
 │   │   ├── models/                # user.py, document.py, chunk.py
 │   │   ├── schemas/               # Pydantic request/response models
 │   │   ├── services/              # pdf_extract, chunker, embeddings, hybrid_search, fusion, reranker, rag
-│   │   ├── queue/rabbitmq.py      # aio-pika publish/consume client
-│   │   └── workers/ingest_worker.py
-│   ├── alembic/                   # migrations 0001_initial, 0002 HNSW, 0003 BM25 columns
+│   │   ├── queue/rabbitmq.py      # aio-pika publish/consume client (retry queue, DLQ, graceful stop)
+│   │   └── workers/               # ingest_worker.py, requeue.py (stuck-document sweeper)
+│   ├── alembic/                   # migrations 0001_initial, 0002 HNSW, 0003 BM25 columns, 0004 unique chunk index
 │   ├── eval/                      # RAGAS retrieval evaluation: dataset (13 judgments, 150 questions), harness, results
 │   ├── tests/{smoke,unit,functional}/
 │   ├── pyproject.toml, uv.lock
@@ -518,8 +535,7 @@ CaseCompass/
 
 **Performance and robustness**
 - Move rate-limit counters to a shared store so limits hold across many API replicas.
-- Make the ingest worker idempotent (clear old chunks first) so a redelivered job can't duplicate chunks.
-- Let documents stuck in `pending` (queue was down at upload) be re-queued; move blocking DB calls out of `async` routes.
+- Move blocking DB calls out of `async` routes. (Idempotent ingestion, re-queueing of stuck documents and retry/dead-lettering are built, see [Ingestion reliability](#ingestion-reliability); still open: verify them against a real broker in CI, expose `doc_metadata["ingest"]["error"]` through the API, and consume or alert on the dead-letter queue.)
 
 **Features**
 - OCR for scanned pages (today they are detected and reported, not read); store page numbers on chunks so citations can say "page 34"; DOCX support; streaming answers; Redis caching of repeated questions; shared public-law corpus alongside private documents; team workspaces.
