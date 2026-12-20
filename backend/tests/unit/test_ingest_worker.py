@@ -401,3 +401,25 @@ def test_timer_thread_stops_when_embedding_raises(env):
     doc = _doc("a")
     env.run(Store(doc), doc)
     assert not [t for t in threading.enumerate() if t.name == "ingest-heartbeat"]
+
+
+def test_processing_deadline_defaults_to_three_times_the_timeout_and_is_configurable(monkeypatch):
+    monkeypatch.setattr(w.settings, "processing_timeout_seconds", 100)
+    monkeypatch.setattr(w.settings, "processing_max_seconds", 0)
+    assert w._max_processing_seconds() == 300
+    monkeypatch.setattr(w.settings, "processing_max_seconds", 50)
+    assert w._max_processing_seconds() == 50
+
+
+def test_timer_beats_before_the_deadline_and_stops_after_it(env):
+    """Both directions of T-A1b-03: beats while within the deadline, none after it."""
+    import time
+
+    env.monkeypatch.setattr(w.settings, "processing_timeout_seconds", 3)  # beat every 1 s
+    env.monkeypatch.setattr(w.settings, "processing_max_seconds", 3)
+    beats = []
+    env.monkeypatch.setattr(w, "_heartbeat", lambda _sf, did: beats.append(time.monotonic()))
+    with w._HeartbeatTimer(lambda: None, uuid.uuid4()) as timer:
+        time.sleep(4.6)
+        assert timer.expired()
+    assert 1 <= len(beats) <= 2  # beats at ~1 s and ~2 s; the beat at ~3 s hits the deadline

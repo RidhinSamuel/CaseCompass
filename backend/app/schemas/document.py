@@ -1,8 +1,24 @@
 """Pydantic schemas for documents and search results."""
+import math
 import uuid
 from datetime import datetime
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def _all_finite(value: Any) -> bool:
+    """False if any float anywhere in a JSON value is NaN or infinite (iterative)."""
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, float) and not math.isfinite(item):
+            return False
+        if isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return True
 
 
 class DocumentCreate(BaseModel):
@@ -10,6 +26,14 @@ class DocumentCreate(BaseModel):
     case_id: str | None = Field(default=None, max_length=128)
     raw_text: str = Field(min_length=1)
     metadata: dict = Field(default_factory=dict)
+
+    @field_validator("metadata")
+    @classmethod
+    def _finite_numbers_only(cls, value: dict) -> dict:
+        """Reject NaN / Infinity / 1e400: Postgres JSONB cannot store them (T-A1b-04)."""
+        if not _all_finite(value):
+            raise ValueError("metadata must not contain NaN or Infinity")
+        return value
 
 
 class ExtractionReport(BaseModel):

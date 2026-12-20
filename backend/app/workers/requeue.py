@@ -26,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.core.config import settings
 from app.core.logging import setup_logging
@@ -122,6 +123,11 @@ async def sweep_once(
         for doc_id in ids:
             try:
                 _sweep_one(doc_id)
+            except (OperationalError, InterfaceError):
+                # Database unreachable: every remaining id would block for the connect
+                # timeout too, so abort the batch; the next sweep retries (T-A1b-05).
+                log.exception("Requeue sweep: database unreachable at document %s; aborting batch", doc_id)
+                return
             except Exception:  # noqa: BLE001  one bad row must not stop the batch
                 log.exception("Requeue sweep skipped document %s", doc_id)
 

@@ -1,5 +1,5 @@
 """Independent tester, batch A1b: adversarial tests of the sweeper, worker and document
-API on a real Postgres. Open defects are `xfail(strict=True)` with their T-A1b id.
+API on a real Postgres. Former defects T-A1b-02/03 (docs/REQUIREMENTS.md) are fixed; their tests now pass for real.
 """
 import asyncio
 import os
@@ -144,7 +144,6 @@ def test_heartbeat_after_a_sweeper_reset_does_not_revive_or_duplicate(
     assert _row(session_factory, doc_id) == ("ready", 5, "2")
 
 
-@pytest.mark.xfail(strict=True, reason="T-A1b-03: timer heartbeat has no upper bound; a hung embed is never recovered")
 def test_a_hung_embedding_call_is_eventually_treated_as_stuck(fake_models, make_doc, session_factory, monkeypatch):
     from app.workers.requeue import _stuck_ids
 
@@ -183,7 +182,6 @@ def api(user_id, monkeypatch):
         yield c
 
 
-@pytest.mark.xfail(strict=True, reason="T-A1b-02: undecodable/malformed rows outside the sweeper's reach")
 @pytest.mark.parametrize(
     ("status", "meta"),
     [

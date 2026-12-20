@@ -1,6 +1,4 @@
 // Independent tester, batch A1b: failure reason rendering and list-error handling.
-// `it.fails` marks an open defect (docs/REQUIREMENTS.md, T-A1b ids): it passes while the
-// defect exists and turns red once it is fixed, so the marker is removed with the fix.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import { Documents } from '../src/pages/Documents';
@@ -32,11 +30,12 @@ describe('Documents page, A1b tester', () => {
     expect(screen.queryByTestId('failure-reason')).toBeNull();
   });
 
-  // T-A1b-06: a failing list request is shown as "No documents uploaded yet".
-  it.fails('does not show the empty state when the document list request fails', async () => {
+  // T-A1b-06 (fixed): a failing list request used to be shown as "No documents uploaded yet".
+  it('shows an error, not the empty state, when the document list request fails', async () => {
     mockApi({ 'GET /documents': { status: 500, body: { detail: 'Internal server error' } } });
     renderPage(<Documents />, { authed: true });
     await waitFor(() => expect(screen.queryByText(/Loading documents/)).toBeNull());
     expect(screen.queryByText(/No documents uploaded yet/)).toBeNull();
+    expect(await screen.findByTestId('documents-error')).toBeTruthy();
   });
 });

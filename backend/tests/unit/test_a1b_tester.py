@@ -1,8 +1,7 @@
 """Independent tester, batch A1b: adversarial unit tests for the worker edge-case fixes.
 
-Open defects are `xfail(strict=True)` with their T-A1b id (docs/REQUIREMENTS.md): CI
-stays green while they are open, and the test turns red once the defect is fixed, so
-the marker gets removed together with the fix.
+Former defects T-A1b-01, -04 and -05 (docs/REQUIREMENTS.md) are fixed; their tests now
+pass for real, with the expected-failure markers removed.
 """
 import uuid
 from datetime import UTC, datetime
@@ -44,7 +43,6 @@ def test_failure_reason_is_always_one_of_the_fixed_sentences(code):
     assert reason in PUBLIC_REASONS.values()
 
 
-@pytest.mark.xfail(strict=True, reason="T-A1b-01: unhashable ingest.code raises TypeError")
 @pytest.mark.parametrize("code", [[1], {"a": 1}])
 def test_failure_reason_survives_unhashable_code(code):
     assert public_failure_reason("failed", {"ingest": {"code": code}}) == PUBLIC_REASONS["error"]
@@ -63,7 +61,6 @@ def api(app, client):
     app.dependency_overrides.clear()
 
 
-@pytest.mark.xfail(strict=True, reason="T-A1b-04: NaN/Infinity metadata reaches Postgres and returns 500")
 @pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity", "1e400"])
 def test_create_document_rejects_non_finite_metadata_numbers(api, number):
     body = f'{{"title": "t", "raw_text": "some text", "metadata": {{"x": {number}}}}}'
@@ -79,7 +76,6 @@ class _DownDb:
         return False
 
 
-@pytest.mark.xfail(strict=True, reason="T-A1b-05: sweeper retries every id after the DB is gone")
 async def test_sweep_stops_the_batch_when_the_database_is_unreachable(monkeypatch):
     ids = [uuid.uuid4() for _ in range(50)]
     opened = {"n": 0}

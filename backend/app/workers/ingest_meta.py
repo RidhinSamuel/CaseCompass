@@ -32,6 +32,22 @@ def meta_dict(doc_metadata: Any) -> dict:
     return doc_metadata if isinstance(doc_metadata, dict) else {}
 
 
+def valid_extraction(value: Any) -> dict | None:
+    """The stored PDF extraction report if it has the expected shape, else None.
+
+    The API response model rejects anything else, so a malformed value (a list, a
+    missing key) must not reach it: it would turn into a 500 for the whole list.
+    """
+    from app.schemas.document import ExtractionReport  # local: avoids an import cycle
+
+    if not isinstance(value, dict):
+        return None
+    try:
+        return ExtractionReport.model_validate(value).model_dump()
+    except ValueError:
+        return None
+
+
 def failure_state(code: str, attempts: int, reason: str) -> dict:
     """The `ingest` value stored when a document is marked failed."""
     return {
@@ -47,7 +63,9 @@ def public_failure_reason(status: str, doc_metadata: Any) -> str | None:
     if status != "failed":
         return None
     code = ingest_state(doc_metadata).get("code")
-    return PUBLIC_REASONS.get(code, PUBLIC_REASONS["error"])  # type: ignore[arg-type]
+    if not isinstance(code, str):  # a list/object here is unhashable; never look it up
+        return PUBLIC_REASONS["error"]
+    return PUBLIC_REASONS.get(code, PUBLIC_REASONS["error"])
 
 
 def ingest_state(doc_metadata: Any) -> dict:

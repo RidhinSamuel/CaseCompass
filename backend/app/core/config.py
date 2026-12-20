@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     processing_timeout_seconds: int = Field(
         default=900, ge=1, alias="PROCESSING_TIMEOUT_SECONDS"
     )
+    # Hard processing deadline: the worker stops refreshing `updated_at` once one document has
+    # been processing this long, so a hung embedding call becomes "stuck" and the sweeper
+    # recovers it. 0 = 3 x PROCESSING_TIMEOUT_SECONDS.
+    processing_max_seconds: int = Field(default=0, ge=0, alias="PROCESSING_MAX_SECONDS")
     # The worker runs the sweeper this often (seconds); 0 turns the built-in sweeper off.
     ingest_sweep_interval_seconds: int = Field(
         default=300, ge=0, alias="INGEST_SWEEP_INTERVAL_SECONDS"

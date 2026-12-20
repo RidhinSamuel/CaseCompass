@@ -22,7 +22,8 @@ const formatSize = (bytes: number) =>
 export const Documents: React.FC = () => {
   // Poll only while some document is pending or processing; stop when all have settled.
   const [pollingInterval, setPollingInterval] = useState(0);
-  const { data: documents = [], isLoading, refetch } = useGetDocumentsQuery(undefined, { pollingInterval });
+  const { data, isLoading, isError, refetch } = useGetDocumentsQuery(undefined, { pollingInterval });
+  const documents = data ?? [];
   const hasActive = documents.some((d) => d.status === 'pending' || d.status === 'processing');
   useEffect(() => {
     setPollingInterval(hasActive ? POLL_INTERVAL_MS : 0);
@@ -264,6 +265,11 @@ export const Documents: React.FC = () => {
 
             {isLoading ? (
               <p style={{ color: 'var(--text-muted)' }}>Loading documents...</p>
+            ) : isError && data === undefined ? (
+              <div role="alert" data-testid="documents-error" style={{ textAlign: 'center', padding: '3rem 1rem', color: '#fca5a5' }}>
+                <p>Could not load your documents. Please try again.</p>
+                <button type="button" className="btn-secondary" onClick={() => refetch()}>Retry</button>
+              </div>
             ) : documents.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
                 <FileText size={40} style={{ marginBottom: '0.75rem', opacity: 0.5 }} />

@@ -25,6 +25,7 @@ import asyncio
 import logging
 import signal
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from contextlib import suppress
@@ -128,6 +129,11 @@ def _release(session_factory: Callable[[], Any], document_id: uuid.UUID) -> None
         log.warning("Could not release document %s before retry", document_id, exc_info=True)
 
 
+def _max_processing_seconds() -> float:
+    """Longest a live worker keeps one document looking alive (T-A1b-03)."""
+    return float(settings.processing_max_seconds or 3 * settings.processing_timeout_seconds)
+
+
 class _HeartbeatTimer:
     """Refresh `updated_at` from a background thread while the embedder is busy (N2).
 
@@ -136,6 +142,9 @@ class _HeartbeatTimer:
     every `PROCESSING_TIMEOUT_SECONDS / 3` seconds (at least 1) and stops cleanly when
     the block exits (the stop event wakes it at once; `join` waits for a beat in flight).
     It uses its own session, so it shares nothing with the worker's session.
+    Hard deadline: once the document has been processing for `_max_processing_seconds()`
+    (`PROCESSING_MAX_SECONDS`, default 3 x `PROCESSING_TIMEOUT_SECONDS`) the thread stops
+    beating, so a hung embedding call goes stale and the sweeper recovers the document.
     Limit: a thread cannot beat while the whole process is frozen or killed; that
     case is what the sweeper is for.
     """
@@ -144,12 +153,20 @@ class _HeartbeatTimer:
         self._session_factory = session_factory
         self._document_id = document_id
         self._stop = threading.Event()
+        self.started = time.monotonic()
         self._thread = threading.Thread(target=self._run, name="ingest-heartbeat", daemon=True)
 
     def _run(self) -> None:
         interval = max(1.0, settings.processing_timeout_seconds / 3)
         while not self._stop.wait(interval):
+            if self.expired():
+                log.error("Document %s exceeded the processing deadline; no more heartbeats",
+                          self._document_id)
+                return
             _heartbeat(self._session_factory, self._document_id)
+
+    def expired(self) -> bool:
+        return time.monotonic() - self.started >= _max_processing_seconds()
 
     def __enter__(self) -> "_HeartbeatTimer":
         self._thread.start()
@@ -165,10 +182,11 @@ def _embed_with_heartbeat(
 ) -> list[list[float]]:
     """Embed in batches; refresh the heartbeat after each batch and from a timer thread."""
     vectors: list[list[float]] = []
-    with _HeartbeatTimer(session_factory, document_id):
+    with _HeartbeatTimer(session_factory, document_id) as timer:
         for start in range(0, len(chunks), _EMBED_BATCH):
             vectors.extend(embed_texts(chunks[start : start + _EMBED_BATCH]))
-            _heartbeat(session_factory, document_id)
+            if not timer.expired():
+                _heartbeat(session_factory, document_id)
     return vectors
 
 
