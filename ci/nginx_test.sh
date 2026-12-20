@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Container test for the frontend image's nginx config (CC-102).
+# Usage: ci/nginx_test.sh <image>   (the image is run standalone; /api is not exercised)
+set -euo pipefail
+IMAGE="${1:?image}"
+NAME=cc-nginx-test
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+# nginx refuses to start if the `backend` upstream does not resolve; point it at loopback.
+docker run -d --name "$NAME" --add-host backend:127.0.0.1 -p 8081:80 "$IMAGE" >/dev/null
+trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+for _ in $(seq 1 20); do curl -fsS http://localhost:8081/healthz >/dev/null 2>&1 && break; sleep 1; done
+curl -fsS http://localhost:8081/healthz >/dev/null || { docker logs "$NAME"; exit 1; }
+
+fail=0
+check() { if ! "$@"; then echo "FAIL: $*"; fail=1; fi; }
+
+HEADERS=$(curl -sI http://localhost:8081/)
+echo "$HEADERS"
+check grep -qi '^X-Content-Type-Options: nosniff' <<<"$HEADERS"
+check grep -qi '^X-Frame-Options: DENY' <<<"$HEADERS"
+check grep -qi '^Referrer-Policy: strict-origin-when-cross-origin' <<<"$HEADERS"
+# server_tokens off: no version in the Server header
+check test -z "$(grep -i '^Server: nginx/' <<<"$HEADERS" || true)"
+
+# Unknown path returns the SPA shell with 200.
+CODE=$(curl -s -o /tmp/spa.html -w '%{http_code}' http://localhost:8081/some/unknown/route)
+check test "$CODE" = 200
+check grep -q '<div id="root"' /tmp/spa.html
+
+# Body over 10 MB is rejected by nginx before it reaches the backend.
+head -c 11534336 /dev/zero > /tmp/big.bin
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @/tmp/big.bin http://localhost:8081/api/documents/upload)
+echo "11 MB upload -> $CODE"
+check test "$CODE" = 413
+
+exit $fail

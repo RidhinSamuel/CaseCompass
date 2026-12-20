@@ -43,14 +43,13 @@ jobs:
         run: uv run pytest -m smoke --maxfail=1
 
       - name: Unit tests
-        run: uv run pytest -m unit --cov=app --cov-report=term-missing
+        run: uv run pytest -m unit --cov=app --cov-report=term-missing --cov-fail-under=89
 
       - name: Security tests (mock LLM, no network)
         run: uv run pytest -m security
 
-      - name: Dependency audit (informational, does not fail the build yet)
-        continue-on-error: true
-        run: uv run --with pip-audit pip-audit
+      - name: Dependency audit (pip-audit; fails on findings not waived in ci/pip_audit_waivers.json)
+        run: uv run --with pip-audit python ../ci/pip_audit_gate.py
 
   # ------------------------------------------------------------------
   # Backend: functional tests against real Postgres (+ pgvector)
@@ -142,3 +141,193 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # ------------------------------------------------------------------
+  # Docker: build both images and test the frontend's nginx config
+  # ------------------------------------------------------------------
+  docker-images:
+    name: Docker • build images + nginx test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          load: true
+          tags: case-compass-backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          load: true
+          tags: case-compass-frontend:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+
+      - name: Backend image runs as non-root and has the models baked in
+        run: |
+          test "$(docker run --rm case-compass-backend:ci id -u)" != "0"
+          docker run --rm case-compass-backend:ci sh -c 'ls /app/models | grep -q .'
+
+      - name: Frontend nginx container test (headers, SPA fallback, 10 MB limit)
+        run: ci/nginx_test.sh case-compass-frontend:ci
+
+  # ------------------------------------------------------------------
+  # Docker: Trivy scan of both images (fails on CRITICAL only)
+  # ------------------------------------------------------------------
+  docker-scan:
+    name: Docker • Trivy image scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          load: true
+          tags: case-compass-backend:ci
+          cache-from: type=gha,scope=backend
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          load: true
+          tags: case-compass-frontend:ci
+          cache-from: type=gha,scope=frontend
+
+      - name: Trivy scan backend (CRITICAL fails; unfixed findings ignored)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: case-compass-backend:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          vuln-type: os,library
+
+      - name: Trivy scan frontend (CRITICAL fails; unfixed findings ignored)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: case-compass-frontend:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          vuln-type: os,library
+
+  # ------------------------------------------------------------------
+  # Docker Compose stack: up, wait for /ready, API smoke (fake LLM, no secrets)
+  # ------------------------------------------------------------------
+  docker-stack:
+    name: Docker • compose stack + API smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_FILES: -f docker-compose.yml -f docker-compose.ci.yml
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate compose files
+        run: docker compose $COMPOSE_FILES config -q
+
+      - name: Build and start the stack
+        run: docker compose $COMPOSE_FILES up -d --build
+
+      - name: Wait for /ready (migrations ran, API up)
+        run: |
+          for i in $(seq 1 90); do
+            curl -fsS http://localhost:8000/ready && exit 0
+            sleep 3
+          done
+          docker compose $COMPOSE_FILES ps -a
+          docker compose $COMPOSE_FILES logs --no-color
+          exit 1
+
+      - name: Worker is healthy
+        run: |
+          for i in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' case_compass_worker)" = healthy ] && exit 0
+            sleep 3
+          done
+          docker inspect -f '{{json .State.Health}}' case_compass_worker
+          exit 1
+
+      - name: API smoke (register, login cookie, upload text, wait ready, search, logout)
+        run: ci/api_smoke.sh
+
+      - name: Dump logs on failure
+        if: failure()
+        run: |
+          docker compose $COMPOSE_FILES ps -a
+          docker compose $COMPOSE_FILES logs --no-color
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose $COMPOSE_FILES down -v
+
+  # ------------------------------------------------------------------
+  # Browser end-to-end: Playwright (Chromium) against the compose stack
+  # ------------------------------------------------------------------
+  e2e-browser:
+    name: Browser • Playwright end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      COMPOSE_FILES: -f docker-compose.yml -f docker-compose.ci.yml
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start the stack
+        run: docker compose $COMPOSE_FILES up -d --build
+
+      - name: Wait for /ready
+        run: |
+          for i in $(seq 1 90); do
+            curl -fsS http://localhost:8000/ready && exit 0
+            sleep 3
+          done
+          docker compose $COMPOSE_FILES logs --no-color
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install Playwright and Chromium
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run browser tests
+        working-directory: e2e
+        run: npx playwright test
+
+      - name: Upload screenshots and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: |
+            e2e/screenshots
+            e2e/test-results
+          if-no-files-found: warn
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose $COMPOSE_FILES logs --no-color
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose $COMPOSE_FILES down -v
