@@ -21,6 +21,9 @@ _INSECURE_SECRETS = {
 
 # Measured resident size of one API process with the embedding model loaded (README section 12).
 API_PROCESS_FOOTPRINT_MB = 580
+# Measured on uvicorn with `--workers 2`: the supervisor process (28 MB) plus the multiprocessing
+# resource tracker (16 MB) that run besides the API workers (T-A3-13).
+UVICORN_SUPERVISOR_MB = 44
 
 
 class Settings(BaseSettings):
@@ -183,10 +186,11 @@ class Settings(BaseSettings):
     # Each PDF is read in a child process (see app/services/pdf_isolation.py) that is killed at
     # the time box. Its address space is capped at PDF_EXTRACT_MEMORY_MB (0 = no cap) and at most
     # PDF_EXTRACT_MAX_PARALLEL such processes run at once per API process (T-A3-10). Budget:
-    # WEB_CONCURRENCY x (API_PROCESS_FOOTPRINT_MB + MAX_PARALLEL x MEMORY_MB) must stay inside
-    # the container's memory limit; the defaults (2 x (580 + 2 x 220) = 2040 MB) fit the 2 GB
-    # `mem_limit` of the backend in docker-compose.yml (README section 12, checked by a test).
-    pdf_extract_memory_mb: int = Field(default=220, ge=0, alias="PDF_EXTRACT_MEMORY_MB")
+    # WEB_CONCURRENCY x (API_PROCESS_FOOTPRINT_MB + MAX_PARALLEL x MEMORY_MB) + UVICORN_SUPERVISOR_MB
+    # must stay inside the container's memory limit; the defaults
+    # (2 x (580 + 2 x 200) + 44 = 2004 MB) fit the 2 GB `mem_limit` of the backend in
+    # docker-compose.yml with 44 MB to spare (README section 12, checked by a test; T-A3-13).
+    pdf_extract_memory_mb: int = Field(default=200, ge=0, alias="PDF_EXTRACT_MEMORY_MB")
     pdf_extract_max_parallel: int = Field(default=2, ge=1, alias="PDF_EXTRACT_MAX_PARALLEL")
     # Fair sharing of those slots per API process (T-A3-7): one user may hold (run or wait for)
     # at most MAX_PER_USER of them (more: 429), and a request waits at most QUEUE_WAIT seconds
@@ -194,6 +198,17 @@ class Settings(BaseSettings):
     pdf_extract_max_per_user: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_USER")
     pdf_extract_queue_wait_seconds: float = Field(
         default=1.0, ge=0, alias="PDF_EXTRACT_QUEUE_WAIT_SECONDS"
+    )
+    # Fairness between accounts (T-A3-11), per API process. One client IP may run or wait for at
+    # most MAX_PER_IP parses (more: 429), however many accounts it uses. The last RESERVED_SLOTS
+    # of the slots are an express lane: a parse there is stopped after EXPRESS_SECONDS, and only
+    # a user who has used less than EXPRESS_SECONDS of reader time in the last minute may take
+    # it. So accounts that keep slow PDFs in the reader cannot keep the express lane busy, and a
+    # user with no recent reader use can always start a quick parse. 0 reserved = no express lane.
+    pdf_extract_max_per_ip: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_IP")
+    pdf_extract_reserved_slots: int = Field(default=1, ge=0, alias="PDF_EXTRACT_RESERVED_SLOTS")
+    pdf_extract_express_seconds: float = Field(
+        default=8.0, gt=0, alias="PDF_EXTRACT_EXPRESS_SECONDS"
     )
     # Per-user caps, checked before each new document (409 when full). 0 = no cap.
     max_documents_per_user: int = Field(default=0, ge=0, alias="MAX_DOCUMENTS_PER_USER")

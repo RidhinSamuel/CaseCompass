@@ -39,7 +39,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
     HF_HOME=/home/app/.cache/huggingface \
-    EMBEDDING_CACHE_DIR=/app/models
+    EMBEDDING_CACHE_DIR=/app/models \
+    FORWARDED_ALLOW_IPS=127.0.0.1
 
 RUN groupadd --system app && useradd --system --gid app --create-home app
 
@@ -54,4 +55,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" || exit 1
 
 # Workers per container are set with WEB_CONCURRENCY; scale further with more containers.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips='*'"]
+# FORWARDED_ALLOW_IPS lists the only peers whose X-Forwarded-For / X-Forwarded-Proto uvicorn
+# believes (addresses or networks, comma separated; T-A3-12). The default trusts nobody but
+# loopback; docker-compose.yml sets it to the frontend (nginx) container's fixed address. Never
+# use '*' unless every connection to the API comes through a proxy that replaces the header.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips=\"$FORWARDED_ALLOW_IPS\""]
