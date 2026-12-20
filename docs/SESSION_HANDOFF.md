@@ -26,3 +26,6 @@ Eval DB: `case_compass_eval` (start Postgres with `service postgresql start`, pa
 ## Environment notes
 - Cloud containers are ephemeral: tools installed with uv/npx vanish with the container unless added to the environment setup script.
 - Tests: smoke 4, unit 58, functional 5, frontend 5; unit coverage 78%.
+
+## Cloud tooling
+`scripts/cloud-setup.sh` installs graphify and pre-fetches the caveman CLI. It only runs automatically if it is saved as the environment's setup script (and `api.caveman.so` must be an allowed host for `cave login`). Without that, install by hand in each new session.
