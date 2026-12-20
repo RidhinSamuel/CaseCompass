@@ -30,3 +30,9 @@ Eval DB: `case_compass_eval` (start Postgres with `service postgresql start`, pa
 ## Cloud tooling
 `scripts/cloud-setup.sh` installs graphify and pre-fetches the caveman CLI. It only runs automatically if it is saved as the environment's setup script (and `api.caveman.so` must be an allowed host for `cave login`). Without that, install by hand in each new session.
 `.claude/skills/caveman-learn/SKILL.md` is the Caveman skill (installed with `cave tools skills install --no-pixel`). It is committed, so every cloud session that clones the repo gets it. Invoke as `/caveman-learn`. It needs the `caveman` binaries (`cave setup --install`) to produce reports.
+
+## Agent roles (owner's standing instruction)
+- Architect and tester agents run on the strongest available model at medium effort; raise the effort for security and penetration testing or hard design work.
+- Developer agents run on the faster model.
+- Each developer works in its own worktree and branch with its own test database. Worktrees branch from `main`, not from the working branch, so merge by cherry-pick and update `docs/REQUIREMENTS.md` ticket status in the working branch.
+- The owner must not be asked to approve the same decision twice; decisions are recorded in `docs/REQUIREMENTS.md` (section "Owner answers and decisions").
