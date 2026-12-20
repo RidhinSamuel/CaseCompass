@@ -32,6 +32,8 @@ class DocumentRead(BaseModel):
     chunk_count: int
     created_at: datetime
     extraction: ExtractionReport | None = None
+    # Short fixed sentence, set only when status is "failed". Never the raw error.
+    failure_reason: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -43,7 +43,9 @@ def _run(monkeypatch, docs, publish=None):
     async def default_publish(msg):
         published.append(msg["document_id"])
 
-    monkeypatch.setattr(requeue, "_stuck_documents", lambda _db, _now: docs)
+    by_id = {d.id: d for d in docs}
+    monkeypatch.setattr(requeue, "_stuck_ids", lambda _db, _now: list(by_id))
+    monkeypatch.setattr(requeue, "_load_stuck", lambda _db, i, _now: by_id[i])
     db = FakeDb()
     counts = None
 
@@ -145,3 +147,64 @@ async def test_one_bad_row_does_not_stop_the_batch(monkeypatch, cfg):
     await go()
     assert published == [str(good.id)]
     assert counts()["requeued_pending"] == 1
+
+
+# --- N1/N3/N4: unreadable rows, capped attempts, non-dict metadata ----------------------
+
+async def test_decode_error_fails_that_document_only(monkeypatch, cfg):
+    bad, good = _doc("processing", 2000, attempts=1), _doc("pending", 600)
+    raw_failed = []
+
+    def load(_db, doc_id, _now):
+        if doc_id == bad.id:
+            raise ValueError("Exceeds the limit (4300 digits) for integer string conversion")
+        return good
+
+    db, published, go, counts = _run(monkeypatch, [bad, good])
+    monkeypatch.setattr(requeue, "_load_stuck", load)
+    monkeypatch.setattr(requeue, "mark_failed_raw", lambda _sf, i, reason: raw_failed.append((i, reason)))
+    await go()
+
+    assert raw_failed == [(bad.id, "stored document data could not be read")]
+    assert published == [str(good.id)]
+    assert counts()["failed"] == 1 and counts()["requeued_pending"] == 1
+
+
+async def test_ids_query_does_not_load_rows(monkeypatch, cfg):
+    """The select step must name only the id column, so a bad JSONB value is never decoded."""
+    seen = []
+
+    class Db:
+        def scalars(self, stmt):
+            seen.append(stmt)
+            return []
+
+    assert requeue._stuck_ids(Db(), NOW) == []
+    sql = str(seen[0])
+    assert "documents.id" in sql and "doc_metadata" not in sql.split("FROM")[0]
+
+
+async def test_huge_attempts_gives_short_reason(monkeypatch, cfg):
+    doc = _doc("processing", age_s=2000)
+    doc.doc_metadata = {"ingest": {"attempts": 10**5000}}
+    db, published, go, counts = _run(monkeypatch, [doc])
+    await go()
+    err = doc.doc_metadata["ingest"]["error"]
+    assert doc.status == "failed" and len(err) < 200 and doc.doc_metadata["ingest"]["attempts"] <= 1_000_000
+
+
+@pytest.mark.parametrize("meta", [[1, 2], "text", 7, None])
+async def test_non_dict_doc_metadata_is_requeued(monkeypatch, cfg, meta):
+    doc = _doc("pending", age_s=600)
+    doc.doc_metadata = meta
+    db, published, go, counts = _run(monkeypatch, [doc])
+    await go()
+    assert published == [str(doc.id)]
+
+
+async def test_failed_exhausted_doc_keeps_other_metadata_and_code(monkeypatch, cfg):
+    doc = _doc("processing", age_s=2000, attempts=3, meta={"extraction": {"page_count": 2}})
+    db, published, go, counts = _run(monkeypatch, [doc])
+    await go()
+    assert doc.doc_metadata["extraction"] == {"page_count": 2}
+    assert doc.doc_metadata["ingest"]["code"] == "timeout"

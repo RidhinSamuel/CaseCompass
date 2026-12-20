@@ -162,7 +162,7 @@ def test_embedding_failure_leaves_failed_status_and_zero_chunks(
 
 
 def test_sweeper_selects_only_old_pending_and_processing(make_doc, session_factory):
-    from app.workers.requeue import _stuck_documents
+    from app.workers.requeue import _stuck_ids
 
     old_pending = make_doc("pending")
     old_processing = make_doc("processing")
@@ -174,7 +174,7 @@ def test_sweeper_selects_only_old_pending_and_processing(make_doc, session_facto
             db.execute(text("UPDATE documents SET updated_at=:t WHERE id=:i"), {"t": long_ago, "i": i})
         db.commit()
     with session_factory() as db:
-        found = {d.id for d in _stuck_documents(db, datetime.now(UTC))}
+        found = set(_stuck_ids(db, datetime.now(UTC)))
     assert {old_pending, old_processing} <= found
     assert fresh_pending not in found and old_ready not in found
 
@@ -272,7 +272,7 @@ def test_concurrent_duplicate_delivery_does_not_burn_an_attempt(
 
 def test_sweeper_does_not_reset_a_slow_live_worker(fake_models, make_doc, session_factory, monkeypatch):
     """A worker embedding for a long time heartbeats, so the sweeper leaves it alone (D3)."""
-    from app.workers.requeue import _stuck_documents
+    from app.workers.requeue import _stuck_ids
 
     doc_id = make_doc()
     monkeypatch.setattr(fake_models, "_EMBED_BATCH", 2)
@@ -285,7 +285,7 @@ def test_sweeper_does_not_reset_a_slow_live_worker(fake_models, make_doc, sessio
                 db.commit()
         else:
             with session_factory() as db:
-                seen_stuck.append(doc_id in {d.id for d in _stuck_documents(db, datetime.now(UTC))})
+                seen_stuck.append(doc_id in set(_stuck_ids(db, datetime.now(UTC))))
         calls.append(1)
         return [[0.25] * 384 for _ in texts]
 
@@ -319,3 +319,57 @@ def test_garbage_ingest_metadata_neither_breaks_worker_nor_sweeper(
     assert {str(stuck), str(fine)} <= set(published)
     assert fake_models.process_document(stuck) == "ingested"
     assert _attempts(session_factory, stuck) == "1"
+
+
+def _insert_raw_meta(session_factory, doc_id, json_text):
+    """Write doc_metadata as raw JSON text (bypasses the ORM, as a direct DB write would)."""
+    with session_factory() as db:
+        db.execute(
+            text("UPDATE documents SET doc_metadata = CAST(:m AS jsonb), "
+                 "updated_at = now() - interval '1 day' WHERE id = :i"),
+            {"m": json_text, "i": doc_id},
+        )
+        db.commit()
+
+
+def test_undecodable_attempts_row_is_failed_alone_by_the_sweeper(make_doc, session_factory):
+    """N1: a 5000-digit `attempts` makes JSONB decoding raise; other rows still get swept."""
+    import asyncio
+
+    from app.workers.requeue import sweep_once
+
+    bad = make_doc("processing")
+    good = make_doc("pending")
+    _insert_raw_meta(session_factory, bad, '{"keep": 1, "ingest": {"attempts": %s}}' % ("9" * 5000))
+    _insert_raw_meta(session_factory, good, "{}")
+    published = []
+
+    async def publish(msg):
+        published.append(msg["document_id"])
+
+    asyncio.run(sweep_once(publish=publish))
+
+    assert str(good) in published and str(bad) not in published
+    with session_factory() as db:
+        status, error, code, keep = db.execute(
+            text("SELECT status, doc_metadata->'ingest'->>'error', doc_metadata->'ingest'->>'code', "
+                 "doc_metadata->>'keep' FROM documents WHERE id=:i"), {"i": bad}
+        ).one()
+    assert status == "failed" and code == "corrupt" and keep == "1"
+    assert error is not None and len(error) < 200
+
+
+def test_worker_fails_undecodable_row_without_retry_loop(fake_models, make_doc, session_factory):
+    doc_id = make_doc("pending")
+    _insert_raw_meta(session_factory, doc_id, '{"ingest": {"attempts": %s}}' % ("9" * 5000))
+    assert fake_models.process_document(doc_id) == "failed"
+    with session_factory() as db:
+        assert db.execute(text("SELECT status FROM documents WHERE id=:i"), {"i": doc_id}).scalar() == "failed"
+
+
+@pytest.mark.parametrize("raw", ["[1, 2]", '"text"', "7"])
+def test_non_dict_doc_metadata_is_ingested(fake_models, make_doc, session_factory, raw):
+    """N4: a top-level JSON array/string/number must not crash the worker."""
+    doc_id = make_doc("pending")
+    _insert_raw_meta(session_factory, doc_id, raw)
+    assert fake_models.process_document(doc_id) == "ingested"

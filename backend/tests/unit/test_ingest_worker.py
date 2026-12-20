@@ -324,3 +324,80 @@ def test_heartbeat_keeps_a_slow_embedding_from_looking_dead(env):
     assert env.run(store, doc) == "ingested"
     assert len(ages) == 3
     assert all(a < timedelta(seconds=30) for a in ages[1:])
+
+
+# --- N4: non-dict doc_metadata; N1: undecodable row; N2: timer heartbeat; N3: caps ---------
+
+@pytest.mark.parametrize("meta", [[1, 2], "text", 7])
+def test_non_dict_doc_metadata_is_treated_as_empty(env, meta):
+    doc = _doc("one|two")
+    doc.doc_metadata = meta
+    store = Store(doc)
+    assert env.run(store, doc) == "ingested"
+    assert doc.doc_metadata["ingest"]["attempts"] == 1
+
+
+def test_non_dict_doc_metadata_failure_path_does_not_raise(env):
+    env.monkeypatch.setattr(w, "embed_texts", lambda _t: (_ for _ in ()).throw(RuntimeError("boom")))
+    doc = _doc("one")
+    doc.doc_metadata = [1]
+    store = Store(doc)
+    assert env.run(store, doc) == "failed"
+    assert doc.doc_metadata["ingest"]["code"] == "error"
+
+
+def test_undecodable_row_is_marked_failed_once_not_retried(env):
+    marked = []
+
+    class Bad(FakeSession):
+        def get(self, *a, **k):
+            raise ValueError("Exceeds the limit (4300 digits) for integer string conversion")
+
+    env.monkeypatch.setattr(w, "mark_failed_raw", lambda _sf, i, reason: marked.append((i, reason)))
+    doc_id = uuid.uuid4()
+    assert w.process_document(doc_id, session_factory=lambda: Bad(Store())) == "failed"
+    assert marked == [(doc_id, "stored document data could not be read")]
+
+
+def test_huge_attempts_in_worker_gives_capped_reason(env):
+    doc = _doc("one", meta={"ingest": {"attempts": 10**5000}})
+    store = Store(doc)
+    assert env.run(store, doc) == "failed"
+    ingest = doc.doc_metadata["ingest"]
+    assert len(ingest["error"]) < 200 and ingest["attempts"] <= 1_000_000
+    assert ingest["code"] == "timeout"
+
+
+def test_timer_thread_heartbeats_during_one_slow_batch(env):
+    """One batch longer than the timeout still refreshes updated_at (N2)."""
+    import time
+
+    env.monkeypatch.setattr(w.settings, "processing_timeout_seconds", 3)  # beat every 1 s
+    doc = _doc("a|b")
+    store = Store(doc)
+    beats = []
+    real = w._heartbeat
+
+    def spy(sf, did):
+        beats.append(did)
+        real(sf, did)
+
+    env.monkeypatch.setattr(w, "_heartbeat", spy)
+
+    def slow(texts):
+        time.sleep(2.6)  # a single batch, no between-batch heartbeat can fire
+        return [[0.1] * 384 for _ in texts]
+
+    env.monkeypatch.setattr(w, "embed_texts", slow)
+    assert env.run(store, doc) == "ingested"
+    assert len(beats) >= 3  # >= 2 from the timer during the batch + 1 after it
+
+
+def test_timer_thread_stops_when_embedding_raises(env):
+    import threading
+
+    env.monkeypatch.setattr(w.settings, "processing_timeout_seconds", 3)
+    env.monkeypatch.setattr(w, "embed_texts", lambda _t: (_ for _ in ()).throw(RuntimeError("x")))
+    doc = _doc("a")
+    env.run(Store(doc), doc)
+    assert not [t for t in threading.enumerate() if t.name == "ingest-heartbeat"]

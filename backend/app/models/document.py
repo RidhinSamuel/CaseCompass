@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
+from app.workers.ingest_meta import public_failure_reason
 
 
 class Document(Base, TimestampMixin):
@@ -44,3 +45,8 @@ class Document(Base, TimestampMixin):
     def extraction(self) -> dict | None:
         """Per-page PDF extraction report, if this document came from a PDF."""
         return (self.doc_metadata or {}).get("extraction")
+
+    @property
+    def failure_reason(self) -> str | None:
+        """Short, fixed-text reason when `status == "failed"` (no internals); else None."""
+        return public_failure_reason(self.status, self.doc_metadata)

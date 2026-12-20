@@ -290,6 +290,12 @@ export const Documents: React.FC = () => {
                       </span>
                     </div>
 
+                    {doc.status === 'failed' && doc.failure_reason && (
+                      <p data-testid="failure-reason" style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: '#fca5a5' }}>
+                        <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                        <span>{doc.failure_reason}</span>
+                      </p>
+                    )}
                     {doc.extraction && describeSkippedPages(doc.extraction) && (
                       <p style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: '#fbbf24' }}>
                         <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
