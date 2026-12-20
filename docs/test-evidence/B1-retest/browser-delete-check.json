@@ -1,0 +1,45 @@
+{
+ "log": [
+  {
+   "status": 200,
+   "xcache": "miss",
+   "cache": "miss",
+   "answer": "From the documents [1]: Clause ZEBRA-41: the builder shall pay compensation at nine percent per annum for every month of delay in handing over possession of the",
+   "sources_with_mark": 1,
+   "mark_on_page": true
+  },
+  {
+   "status": 200,
+   "xcache": "hit",
+   "cache": "hit",
+   "answer": "From the documents [1]: Clause ZEBRA-41: the builder shall pay compensation at nine percent per annum for every month of delay in handing over possession of the",
+   "sources_with_mark": 1,
+   "mark_on_page": true
+  },
+  {
+   "status": 200,
+   "xcache": "miss",
+   "cache": "miss",
+   "answer": "From the documents [1]: HELD 1. The force majeure clause protects the builder only for the actual lockdown period. The Court allowed an extension of 6 months (2",
+   "sources_with_mark": 0,
+   "mark_on_page": false
+  },
+  {
+   "status": 200,
+   "xcache": "hit",
+   "cache": "hit",
+   "answer": "From the documents [1]: HELD 1. The force majeure clause protects the builder only for the actual lockdown period. The Court allowed an extension of 6 months (2",
+   "sources_with_mark": 0,
+   "mark_on_page": false
+  }
+ ],
+ "before_delete_mark_shown": [
+  true,
+  true
+ ],
+ "after_delete_mark_shown": [
+  false,
+  false
+ ],
+ "verdict": "PASS: deleted text never shown after the delete"
+}

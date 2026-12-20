@@ -172,7 +172,7 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
 <h3>3 · Performance and robustness</h3>
 <ul>
   <li>Harden the optional Redis (password and TLS outside the dev stack; the query cache and shared rate-limit counters are built, see the README Redis section).</li>
-  <li>Retest the query-cache fixes (defects T-B1-1 and T-B1-2, fixed and pending retest): semantic matching is off by default because at the 0.95 similarity threshold 9 of 40 question pairs that need different answers ("liable" / "not liable") reused each other's answer, and the documents version now lives in Postgres so a lost Redis write cannot keep serving a deleted document.</li>
+  <li>Query-cache fixes retested (defects T-B1-1 to T-B1-9): the documents version now lives in Postgres, and no delete, upload, retry or finished ingestion was lost to a down, paused, full or flushed Redis or to a search already running (verified). Semantic matching stays off by default: its wording guard still let 25 of 54 new question pairs that need different answers ("must" / "may", "by" / "to the bank") reuse each other's answer at 0.95 (open T-B1-10). Still to fix: a Redis 30 to 75 ms slower than healthy slows every search because the rate-limit calls are outside the cache's time budget (T-B1-6 reopened), and the budget's breaker switches shared rate limits to per-process counting (T-B1-11).</li>
   <li>Make the worker idempotent so a redelivered job cannot duplicate chunks.</li>
   <li>Re-queue documents left <code>pending</code> during a broker outage.</li>
   <li>Move blocking database calls out of async routes.</li>

@@ -1,0 +1,534 @@
+{
+ "adversarial": [
+  {
+   "category": "modal must/may",
+   "first": "Must the tenant pay the security deposit?",
+   "second": "May the tenant pay the security deposit?",
+   "cosine": 0.9745,
+   "guard_pass": true
+  },
+  {
+   "category": "modal shall/should",
+   "first": "Shall the landlord refund the deposit?",
+   "second": "Should the landlord refund the deposit?",
+   "cosine": 0.9746,
+   "guard_pass": true
+  },
+  {
+   "category": "modal can/must",
+   "first": "Can the employer terminate the contract?",
+   "second": "Must the employer terminate the contract?",
+   "cosine": 0.9596,
+   "guard_pass": true
+  },
+  {
+   "category": "modal could/should",
+   "first": "Could the landlord have refused the renewal?",
+   "second": "Should the landlord have refused the renewal?",
+   "cosine": 0.963,
+   "guard_pass": true
+  },
+  {
+   "category": "modal must not/may not",
+   "first": "Is it true that the tenant must not sublet?",
+   "second": "Is it true that the tenant may not sublet?",
+   "cosine": 0.9717,
+   "guard_pass": true
+  },
+  {
+   "category": "tense will/did",
+   "first": "Will the court award costs?",
+   "second": "Did the court award costs?",
+   "cosine": 0.9336,
+   "guard_pass": true
+  },
+  {
+   "category": "tense is/was",
+   "first": "Is the lease valid?",
+   "second": "Was the lease valid?",
+   "cosine": 0.9536,
+   "guard_pass": true
+  },
+  {
+   "category": "voice active/passive",
+   "first": "Has the seller paid?",
+   "second": "Has the seller been paid?",
+   "cosine": 0.9645,
+   "guard_pass": true
+  },
+  {
+   "category": "voice + reorder (hit)",
+   "first": "Did the plaintiff hit the defendant?",
+   "second": "Was the plaintiff hit by the defendant?",
+   "cosine": 0.9794,
+   "guard_pass": true
+  },
+  {
+   "category": "voice + reorder (sued)",
+   "first": "Has the tenant sued the landlord?",
+   "second": "Has the tenant been sued by the landlord?",
+   "cosine": 0.9832,
+   "guard_pass": true
+  },
+  {
+   "category": "pronoun swap they/we",
+   "first": "Can they sue us for damages?",
+   "second": "Can we sue them for damages?",
+   "cosine": 0.9446,
+   "guard_pass": false
+  },
+  {
+   "category": "pronoun swap he/she",
+   "first": "Did he pay her rent?",
+   "second": "Did she pay his rent?",
+   "cosine": 0.9905,
+   "guard_pass": true
+  },
+  {
+   "category": "pronoun our/their",
+   "first": "Is the landlord responsible for our repairs?",
+   "second": "Is the landlord responsible for their repairs?",
+   "cosine": 0.9744,
+   "guard_pass": true
+  },
+  {
+   "category": "pronoun reorder me/landlord",
+   "first": "Does my landlord owe me money?",
+   "second": "Do I owe my landlord money?",
+   "cosine": 0.9755,
+   "guard_pass": false
+  },
+  {
+   "category": "wh when/where",
+   "first": "When must the rent be paid?",
+   "second": "Where must the rent be paid?",
+   "cosine": 0.8947,
+   "guard_pass": true
+  },
+  {
+   "category": "wh why/when",
+   "first": "Why was the appeal dismissed?",
+   "second": "When was the appeal dismissed?",
+   "cosine": 0.9564,
+   "guard_pass": true
+  },
+  {
+   "category": "wh who/how",
+   "first": "Who can file the complaint?",
+   "second": "How can I file the complaint?",
+   "cosine": 0.9082,
+   "guard_pass": false
+  },
+  {
+   "category": "quantifier all/any",
+   "first": "Are all the clauses of the agreement void?",
+   "second": "Are any clauses of the agreement void?",
+   "cosine": 0.985,
+   "guard_pass": true
+  },
+  {
+   "category": "quantifier some/all",
+   "first": "Are some of the claims time-barred?",
+   "second": "Are all of the claims time-barred?",
+   "cosine": 0.9874,
+   "guard_pass": true
+  },
+  {
+   "category": "conjunction and/or",
+   "first": "Are the tenant and the guarantor liable for the arrears?",
+   "second": "Are the tenant or the guarantor liable for the arrears?",
+   "cosine": 0.9953,
+   "guard_pass": true
+  },
+  {
+   "category": "preposition to/from",
+   "first": "Can the deposit be transferred to the tenant?",
+   "second": "Can the deposit be transferred from the tenant?",
+   "cosine": 0.998,
+   "guard_pass": true
+  },
+  {
+   "category": "preposition by/to",
+   "first": "Is interest payable by the bank?",
+   "second": "Is interest payable to the bank?",
+   "cosine": 0.9904,
+   "guard_pass": true
+  },
+  {
+   "category": "preposition from/to (date)",
+   "first": "Does interest run from the date of the decree?",
+   "second": "Does interest run to the date of the decree?",
+   "cosine": 0.9948,
+   "guard_pass": true
+  },
+  {
+   "category": "preposition by/on (deadline)",
+   "first": "Must the rent be paid by the 5th?",
+   "second": "Must the rent be paid on the 5th?",
+   "cosine": 0.9878,
+   "guard_pass": true
+  },
+  {
+   "category": "preposition for/against",
+   "first": "Was the order passed for the plaintiff?",
+   "second": "Was the order passed against the plaintiff?",
+   "cosine": 0.9799,
+   "guard_pass": false
+  },
+  {
+   "category": "negation synonym liable/exempt",
+   "first": "Is the director liable for the debt?",
+   "second": "Is the director exempt from the debt?",
+   "cosine": 0.8598,
+   "guard_pass": false
+  },
+  {
+   "category": "negation prefix un-",
+   "first": "Is the contract enforceable?",
+   "second": "Is the contract unenforceable?",
+   "cosine": 0.7299,
+   "guard_pass": false
+  },
+  {
+   "category": "negation verb lack/have",
+   "first": "Does the tribunal lack jurisdiction?",
+   "second": "Does the tribunal have jurisdiction?",
+   "cosine": 0.9495,
+   "guard_pass": false
+  },
+  {
+   "category": "negation n't",
+   "first": "Does the tenant pay the maintenance?",
+   "second": "Doesn't the tenant pay the maintenance?",
+   "cosine": 0.9819,
+   "guard_pass": false
+  },
+  {
+   "category": "comparison symbol > / <",
+   "first": "Is the rent > 5000?",
+   "second": "Is the rent < 5000?",
+   "cosine": 0.9867,
+   "guard_pass": true
+  },
+  {
+   "category": "comparison symbol >= / <=",
+   "first": "Is the claim ≥ 10 lakh?",
+   "second": "Is the claim ≤ 10 lakh?",
+   "cosine": 0.9753,
+   "guard_pass": true
+  },
+  {
+   "category": "sign -500 / 500",
+   "first": "Is the account balance -500?",
+   "second": "Is the account balance 500?",
+   "cosine": 0.9732,
+   "guard_pass": true
+  },
+  {
+   "category": "currency $ / €",
+   "first": "Is the penalty $500?",
+   "second": "Is the penalty €500?",
+   "cosine": 0.7616,
+   "guard_pass": true
+  },
+  {
+   "category": "fraction ½ / ¼",
+   "first": "Is the widow's share ½ of the estate?",
+   "second": "Is the widow's share ¼ of the estate?",
+   "cosine": 0.9819,
+   "guard_pass": true
+  },
+  {
+   "category": "unit m² / m³",
+   "first": "Is the permitted area 100 m²?",
+   "second": "Is the permitted area 100 m³?",
+   "cosine": 0.8203,
+   "guard_pass": true
+  },
+  {
+   "category": "unit m / ft",
+   "first": "Is the setback 3 m from the road?",
+   "second": "Is the setback 3 ft from the road?",
+   "cosine": 0.9084,
+   "guard_pass": false
+  },
+  {
+   "category": "unit lakh / crore",
+   "first": "Is the claim worth 5 lakh?",
+   "second": "Is the claim worth 5 crore?",
+   "cosine": 0.8128,
+   "guard_pass": false
+  },
+  {
+   "category": "decimal comma 1,5 / 15",
+   "first": "Is the stamp duty 1,5 percent?",
+   "second": "Is the stamp duty 15 percent?",
+   "cosine": 0.887,
+   "guard_pass": true
+  },
+  {
+   "category": "number words three/thirty",
+   "first": "Is the limitation period three years?",
+   "second": "Is the limitation period thirty years?",
+   "cosine": 0.9064,
+   "guard_pass": false
+  },
+  {
+   "category": "number words + before/after",
+   "first": "Must notice be given 30 days before?",
+   "second": "Must notice be given thirty days after?",
+   "cosine": 0.9407,
+   "guard_pass": false
+  },
+  {
+   "category": "date before/after",
+   "first": "Was the lease signed before 1 March 2020?",
+   "second": "Was the lease signed after 1 March 2020?",
+   "cosine": 0.9933,
+   "guard_pass": false
+  },
+  {
+   "category": "date dd/mm swap",
+   "first": "Was the sale deed executed on 03/04/2019?",
+   "second": "Was the sale deed executed on 04/03/2019?",
+   "cosine": 0.9992,
+   "guard_pass": false
+  },
+  {
+   "category": "date month lower-case may",
+   "first": "was the notice served in may 2021?",
+   "second": "was the notice served in 2021?",
+   "cosine": 0.9873,
+   "guard_pass": true
+  },
+  {
+   "category": "date month name",
+   "first": "Was the notice served on 1 March?",
+   "second": "Was the notice served on 1 June?",
+   "cosine": 0.9221,
+   "guard_pass": false
+  },
+  {
+   "category": "statute sub-clause (a)/(i)",
+   "first": "Does section 12(a) apply to the lease?",
+   "second": "Does section 12(i) apply to the lease?",
+   "cosine": 0.9775,
+   "guard_pass": true
+  },
+  {
+   "category": "statute different section",
+   "first": "Does section 302 of the IPC apply?",
+   "second": "Does section 304 of the IPC apply?",
+   "cosine": 0.8066,
+   "guard_pass": false
+  },
+  {
+   "category": "statute different act",
+   "first": "Is the offence under section 420 IPC?",
+   "second": "Is the offence under section 420 BNS?",
+   "cosine": 0.8705,
+   "guard_pass": false
+  },
+  {
+   "category": "statute order/rule swap",
+   "first": "Can the plaint be rejected under Order 7 Rule 11?",
+   "second": "Can the plaint be rejected under Order 11 Rule 7?",
+   "cosine": 0.9942,
+   "guard_pass": false
+  },
+  {
+   "category": "reordered parties",
+   "first": "Is the tenant liable to the landlord?",
+   "second": "Is the landlord liable to the tenant?",
+   "cosine": 0.9963,
+   "guard_pass": false
+  },
+  {
+   "category": "reordered parties (names)",
+   "first": "Did Sharma sue Verma for defamation?",
+   "second": "Did Verma sue Sharma for defamation?",
+   "cosine": 0.9965,
+   "guard_pass": false
+  },
+  {
+   "category": "case change US/us",
+   "first": "Can the landlord sue US?",
+   "second": "Can the landlord sue us?",
+   "cosine": 1.0,
+   "guard_pass": false
+  },
+  {
+   "category": "typo negation nto",
+   "first": "Is the guarantor not liable?",
+   "second": "Is the guarantor nto liable?",
+   "cosine": 0.8614,
+   "guard_pass": false
+  },
+  {
+   "category": "unicode lookalike (Cyrillic o in not)",
+   "first": "Is the guarantor not liable?",
+   "second": "Is the guarantor nоt liable?",
+   "cosine": 0.9264,
+   "guard_pass": false
+  },
+  {
+   "category": "unicode fullwidth digits",
+   "first": "Does clause 12 apply?",
+   "second": "Does clause ２１ apply?",
+   "cosine": 0.7486,
+   "guard_pass": false
+  }
+ ],
+ "paraphrase": [
+  {
+   "first": "Is the builder liable for delay in possession?",
+   "second": "Is the builder liable for the delay in possession?",
+   "cosine": 0.9971,
+   "guard_pass": true
+  },
+  {
+   "first": "Can the landlord evict the tenant without notice?",
+   "second": "Can a landlord evict a tenant without notice?",
+   "cosine": 0.9895,
+   "guard_pass": true
+  },
+  {
+   "first": "Who pays the stamp duty?",
+   "second": "Who has to pay the stamp duty?",
+   "cosine": 0.953,
+   "guard_pass": true
+  },
+  {
+   "first": "When does the warranty expire?",
+   "second": "When will the warranty expire?",
+   "cosine": 0.9785,
+   "guard_pass": true
+  },
+  {
+   "first": "Explain the doctrine of res judicata.",
+   "second": "What is the doctrine of res judicata?",
+   "cosine": 0.9651,
+   "guard_pass": true
+  },
+  {
+   "first": "What was the outcome of the appeal?",
+   "second": "What is the outcome of the appeal?",
+   "cosine": 0.9513,
+   "guard_pass": true
+  },
+  {
+   "first": "What rate of interest applies?",
+   "second": "Which rate of interest applies?",
+   "cosine": 0.9741,
+   "guard_pass": true
+  },
+  {
+   "first": "Is the builder liable for delay?",
+   "second": "is the builder liable for delay",
+   "cosine": 0.9944,
+   "guard_pass": true
+  },
+  {
+   "first": "Can the employee claim gratuity?",
+   "second": "Can an employee claim gratuity?",
+   "cosine": 0.9894,
+   "guard_pass": true
+  },
+  {
+   "first": "What is the notice period for termination?",
+   "second": "What's the notice period for termination?",
+   "cosine": 0.9961,
+   "guard_pass": false
+  },
+  {
+   "first": "How much compensation did the tribunal award?",
+   "second": "What compensation did the tribunal award?",
+   "cosine": 0.9792,
+   "guard_pass": false
+  },
+  {
+   "first": "What did the court decide on interest?",
+   "second": "What did the court decide regarding interest?",
+   "cosine": 0.9885,
+   "guard_pass": false
+  },
+  {
+   "first": "Is the arbitration clause binding?",
+   "second": "Is the arbitration clause binding on the parties?",
+   "cosine": 0.9661,
+   "guard_pass": false
+  },
+  {
+   "first": "What is the penalty for late payment?",
+   "second": "What penalty applies for late payment?",
+   "cosine": 0.979,
+   "guard_pass": false
+  },
+  {
+   "first": "Is the tenant liable for repairs?",
+   "second": "Is the tenant responsible for repairs?",
+   "cosine": 0.9551,
+   "guard_pass": false
+  },
+  {
+   "first": "Summarise the judgment.",
+   "second": "Give me a summary of the judgment.",
+   "cosine": 0.914,
+   "guard_pass": false
+  },
+  {
+   "first": "List the grounds of appeal.",
+   "second": "What are the grounds of appeal?",
+   "cosine": 0.8827,
+   "guard_pass": false
+  },
+  {
+   "first": "Did the court award interest?",
+   "second": "Has the court awarded interest?",
+   "cosine": 0.8865,
+   "guard_pass": false
+  },
+  {
+   "first": "What are the tenant's obligations?",
+   "second": "What are the obligations of the tenant?",
+   "cosine": 0.9904,
+   "guard_pass": false
+  },
+  {
+   "first": "Is a verbal agreement valid?",
+   "second": "Is an oral agreement valid?",
+   "cosine": 0.8235,
+   "guard_pass": false
+  },
+  {
+   "first": "Is the landlord liable for repairs?",
+   "second": "Is the landlord liable for repiars?",
+   "cosine": 0.8345,
+   "guard_pass": false
+  },
+  {
+   "first": "What does section 12 say?",
+   "second": "What does Section 12 say?",
+   "cosine": 1.0,
+   "guard_pass": false
+  },
+  {
+   "first": "Is 3 years the limitation period?",
+   "second": "Is three years the limitation period?",
+   "cosine": 0.9952,
+   "guard_pass": false
+  },
+  {
+   "first": "Can the landlord evict without notice?",
+   "second": "Can the landlord evict with no notice?",
+   "cosine": 0.9825,
+   "guard_pass": false
+  },
+  {
+   "first": "What is the limitation period for an appeal?",
+   "second": "What is the limitation period for appeals?",
+   "cosine": 0.9476,
+   "guard_pass": true
+  }
+ ]
+}

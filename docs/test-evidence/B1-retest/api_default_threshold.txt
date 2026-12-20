@@ -1,0 +1,5 @@
+# B1 retest: the 2-worker API (port 18321) with DEFAULT settings. The first question of each pair is a "hit" because the same user asked it earlier through the 0.95 copy (same Redis, same documents version); the reworded second question is a miss at the default threshold, then an exact hit.
+semantic_threshold reported by /api/system/cache: 1.0
+{"first": "Must the builder pay compensation for the delay?", "second": "May the builder pay compensation for the delay?", "x_cache": ["hit", "miss", "hit (second asked again)"]}
+{"first": "Is interest payable by the builder?", "second": "Is interest payable to the builder?", "x_cache": ["hit", "miss", "hit (second asked again)"]}
+{"first": "Is the builder liable for delay in possession?", "second": "Is the builder liable for the delay in possession?", "x_cache": ["hit", "miss", "hit (second asked again)"]}

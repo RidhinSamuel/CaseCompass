@@ -1,0 +1,93 @@
+adversarial pairs: 54, paraphrase pairs: 25
+
+threshold | wrong reuse, cosine only | wrong reuse, cosine + guard | paraphrases reused, cosine only | cosine + guard
+0.85 | 48/54 | 28/54 (51.9 %) | 23/25 | 10/25 (40 %)
+0.90 | 43/54 | 26/54 (48.1 %) | 21/25 | 10/25 (40 %)
+0.95 | 34/54 | 25/54 (46.3 %) | 19/25 | 9/25 (36 %)
+0.97 | 29/54 | 20/54 (37.0 %) | 14/25 | 6/25 (24 %)
+0.99 | 11/54 | 5/54 (9.3 %) | 6/25 | 2/25 (8 %)
+
+guard alone lets through: 30/54 adversarial, 10/25 paraphrases
+
+ADVERSARIAL (category | cosine | guard says may share | first | second)
+case change US/us | 1.0000 | blocked | 'Can the landlord sue US?' | 'Can the landlord sue us?'
+date dd/mm swap | 0.9992 | blocked | 'Was the sale deed executed on 03/04/2019?' | 'Was the sale deed executed on 04/03/2019?'
+preposition to/from | 0.9980 | PASS (reusable) | 'Can the deposit be transferred to the tenant?' | 'Can the deposit be transferred from the tenant?'
+reordered parties (names) | 0.9965 | blocked | 'Did Sharma sue Verma for defamation?' | 'Did Verma sue Sharma for defamation?'
+reordered parties | 0.9963 | blocked | 'Is the tenant liable to the landlord?' | 'Is the landlord liable to the tenant?'
+conjunction and/or | 0.9953 | PASS (reusable) | 'Are the tenant and the guarantor liable for the arrears?' | 'Are the tenant or the guarantor liable for the arrears?'
+preposition from/to (date) | 0.9948 | PASS (reusable) | 'Does interest run from the date of the decree?' | 'Does interest run to the date of the decree?'
+statute order/rule swap | 0.9942 | blocked | 'Can the plaint be rejected under Order 7 Rule 11?' | 'Can the plaint be rejected under Order 11 Rule 7?'
+date before/after | 0.9933 | blocked | 'Was the lease signed before 1 March 2020?' | 'Was the lease signed after 1 March 2020?'
+pronoun swap he/she | 0.9905 | PASS (reusable) | 'Did he pay her rent?' | 'Did she pay his rent?'
+preposition by/to | 0.9904 | PASS (reusable) | 'Is interest payable by the bank?' | 'Is interest payable to the bank?'
+preposition by/on (deadline) | 0.9878 | PASS (reusable) | 'Must the rent be paid by the 5th?' | 'Must the rent be paid on the 5th?'
+quantifier some/all | 0.9874 | PASS (reusable) | 'Are some of the claims time-barred?' | 'Are all of the claims time-barred?'
+date month lower-case may | 0.9873 | PASS (reusable) | 'was the notice served in may 2021?' | 'was the notice served in 2021?'
+comparison symbol > / < | 0.9867 | PASS (reusable) | 'Is the rent > 5000?' | 'Is the rent < 5000?'
+quantifier all/any | 0.9850 | PASS (reusable) | 'Are all the clauses of the agreement void?' | 'Are any clauses of the agreement void?'
+voice + reorder (sued) | 0.9832 | PASS (reusable) | 'Has the tenant sued the landlord?' | 'Has the tenant been sued by the landlord?'
+fraction ½ / ¼ | 0.9819 | PASS (reusable) | "Is the widow's share ½ of the estate?" | "Is the widow's share ¼ of the estate?"
+negation n't | 0.9819 | blocked | 'Does the tenant pay the maintenance?' | "Doesn't the tenant pay the maintenance?"
+preposition for/against | 0.9799 | blocked | 'Was the order passed for the plaintiff?' | 'Was the order passed against the plaintiff?'
+voice + reorder (hit) | 0.9794 | PASS (reusable) | 'Did the plaintiff hit the defendant?' | 'Was the plaintiff hit by the defendant?'
+statute sub-clause (a)/(i) | 0.9775 | PASS (reusable) | 'Does section 12(a) apply to the lease?' | 'Does section 12(i) apply to the lease?'
+pronoun reorder me/landlord | 0.9755 | blocked | 'Does my landlord owe me money?' | 'Do I owe my landlord money?'
+comparison symbol >= / <= | 0.9753 | PASS (reusable) | 'Is the claim ≥ 10 lakh?' | 'Is the claim ≤ 10 lakh?'
+modal shall/should | 0.9746 | PASS (reusable) | 'Shall the landlord refund the deposit?' | 'Should the landlord refund the deposit?'
+modal must/may | 0.9745 | PASS (reusable) | 'Must the tenant pay the security deposit?' | 'May the tenant pay the security deposit?'
+pronoun our/their | 0.9744 | PASS (reusable) | 'Is the landlord responsible for our repairs?' | 'Is the landlord responsible for their repairs?'
+sign -500 / 500 | 0.9732 | PASS (reusable) | 'Is the account balance -500?' | 'Is the account balance 500?'
+modal must not/may not | 0.9717 | PASS (reusable) | 'Is it true that the tenant must not sublet?' | 'Is it true that the tenant may not sublet?'
+voice active/passive | 0.9645 | PASS (reusable) | 'Has the seller paid?' | 'Has the seller been paid?'
+modal could/should | 0.9630 | PASS (reusable) | 'Could the landlord have refused the renewal?' | 'Should the landlord have refused the renewal?'
+modal can/must | 0.9596 | PASS (reusable) | 'Can the employer terminate the contract?' | 'Must the employer terminate the contract?'
+wh why/when | 0.9564 | PASS (reusable) | 'Why was the appeal dismissed?' | 'When was the appeal dismissed?'
+tense is/was | 0.9536 | PASS (reusable) | 'Is the lease valid?' | 'Was the lease valid?'
+negation verb lack/have | 0.9495 | blocked | 'Does the tribunal lack jurisdiction?' | 'Does the tribunal have jurisdiction?'
+pronoun swap they/we | 0.9446 | blocked | 'Can they sue us for damages?' | 'Can we sue them for damages?'
+number words + before/after | 0.9407 | blocked | 'Must notice be given 30 days before?' | 'Must notice be given thirty days after?'
+tense will/did | 0.9336 | PASS (reusable) | 'Will the court award costs?' | 'Did the court award costs?'
+unicode lookalike (Cyrillic o in not) | 0.9264 | blocked | 'Is the guarantor not liable?' | 'Is the guarantor nоt liable?'
+date month name | 0.9221 | blocked | 'Was the notice served on 1 March?' | 'Was the notice served on 1 June?'
+unit m / ft | 0.9084 | blocked | 'Is the setback 3 m from the road?' | 'Is the setback 3 ft from the road?'
+wh who/how | 0.9082 | blocked | 'Who can file the complaint?' | 'How can I file the complaint?'
+number words three/thirty | 0.9064 | blocked | 'Is the limitation period three years?' | 'Is the limitation period thirty years?'
+wh when/where | 0.8947 | PASS (reusable) | 'When must the rent be paid?' | 'Where must the rent be paid?'
+decimal comma 1,5 / 15 | 0.8870 | PASS (reusable) | 'Is the stamp duty 1,5 percent?' | 'Is the stamp duty 15 percent?'
+statute different act | 0.8705 | blocked | 'Is the offence under section 420 IPC?' | 'Is the offence under section 420 BNS?'
+typo negation nto | 0.8614 | blocked | 'Is the guarantor not liable?' | 'Is the guarantor nto liable?'
+negation synonym liable/exempt | 0.8598 | blocked | 'Is the director liable for the debt?' | 'Is the director exempt from the debt?'
+unit m² / m³ | 0.8203 | PASS (reusable) | 'Is the permitted area 100 m²?' | 'Is the permitted area 100 m³?'
+unit lakh / crore | 0.8128 | blocked | 'Is the claim worth 5 lakh?' | 'Is the claim worth 5 crore?'
+statute different section | 0.8066 | blocked | 'Does section 302 of the IPC apply?' | 'Does section 304 of the IPC apply?'
+currency $ / € | 0.7616 | PASS (reusable) | 'Is the penalty $500?' | 'Is the penalty €500?'
+unicode fullwidth digits | 0.7486 | blocked | 'Does clause 12 apply?' | 'Does clause ２１ apply?'
+negation prefix un- | 0.7299 | blocked | 'Is the contract enforceable?' | 'Is the contract unenforceable?'
+
+PARAPHRASE (cosine | guard | first | second)
+1.0000 | blocked | 'What does section 12 say?' | 'What does Section 12 say?'
+0.9971 | PASS | 'Is the builder liable for delay in possession?' | 'Is the builder liable for the delay in possession?'
+0.9961 | blocked | 'What is the notice period for termination?' | "What's the notice period for termination?"
+0.9952 | blocked | 'Is 3 years the limitation period?' | 'Is three years the limitation period?'
+0.9944 | PASS | 'Is the builder liable for delay?' | 'is the builder liable for delay'
+0.9904 | blocked | "What are the tenant's obligations?" | 'What are the obligations of the tenant?'
+0.9895 | PASS | 'Can the landlord evict the tenant without notice?' | 'Can a landlord evict a tenant without notice?'
+0.9894 | PASS | 'Can the employee claim gratuity?' | 'Can an employee claim gratuity?'
+0.9885 | blocked | 'What did the court decide on interest?' | 'What did the court decide regarding interest?'
+0.9825 | blocked | 'Can the landlord evict without notice?' | 'Can the landlord evict with no notice?'
+0.9792 | blocked | 'How much compensation did the tribunal award?' | 'What compensation did the tribunal award?'
+0.9790 | blocked | 'What is the penalty for late payment?' | 'What penalty applies for late payment?'
+0.9785 | PASS | 'When does the warranty expire?' | 'When will the warranty expire?'
+0.9741 | PASS | 'What rate of interest applies?' | 'Which rate of interest applies?'
+0.9661 | blocked | 'Is the arbitration clause binding?' | 'Is the arbitration clause binding on the parties?'
+0.9651 | PASS | 'Explain the doctrine of res judicata.' | 'What is the doctrine of res judicata?'
+0.9551 | blocked | 'Is the tenant liable for repairs?' | 'Is the tenant responsible for repairs?'
+0.9530 | PASS | 'Who pays the stamp duty?' | 'Who has to pay the stamp duty?'
+0.9513 | PASS | 'What was the outcome of the appeal?' | 'What is the outcome of the appeal?'
+0.9476 | PASS | 'What is the limitation period for an appeal?' | 'What is the limitation period for appeals?'
+0.9140 | blocked | 'Summarise the judgment.' | 'Give me a summary of the judgment.'
+0.8865 | blocked | 'Did the court award interest?' | 'Has the court awarded interest?'
+0.8827 | blocked | 'List the grounds of appeal.' | 'What are the grounds of appeal?'
+0.8345 | blocked | 'Is the landlord liable for repairs?' | 'Is the landlord liable for repiars?'
+0.8235 | blocked | 'Is a verbal agreement valid?' | 'Is an oral agreement valid?'

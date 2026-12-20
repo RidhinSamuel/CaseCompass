@@ -1,0 +1,7 @@
+{"round": 0, "delete_status": 204, "delete_ms": 54, "in_flight": {"cache": "miss", "had_deleted_text": true}, "after_delete": ["miss", "hit", "hit"], "stale_after_delete": 0}
+{"round": 1, "delete_status": 204, "delete_ms": 15, "in_flight": {"cache": "miss", "had_deleted_text": true}, "after_delete": ["miss", "hit", "hit"], "stale_after_delete": 0}
+{"round": 2, "delete_status": 204, "delete_ms": 14, "in_flight": {"cache": "miss", "had_deleted_text": true}, "after_delete": ["miss", "hit", "hit"], "stale_after_delete": 0}
+{"round": 3, "delete_status": 204, "delete_ms": 13, "in_flight": {"cache": "miss", "had_deleted_text": true}, "after_delete": ["miss", "hit", "hit"], "stale_after_delete": 0}
+{"round": 4, "delete_status": 204, "delete_ms": 13, "in_flight": {"cache": "miss", "had_deleted_text": true}, "after_delete": ["miss", "hit", "hit"], "stale_after_delete": 0}
+{"round": 5, "delete_status": 204, "delete_ms": 16, "in_flight": {"cache": "miss", "had_deleted_text": true}, "after_delete": ["miss", "hit", "hit"], "stale_after_delete": 0}
+{"rounds": 6, "rounds_with_stale_answers": 0}
