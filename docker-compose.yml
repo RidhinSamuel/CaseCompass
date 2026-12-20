@@ -31,13 +31,25 @@ services:
       timeout: 5s
       retries: 10
 
-  # Redis is NOT used by any code yet (planned, ticket CC-060): no service depends on it.
-  # Kept so the planned caching work has a service to point at.
+  # Optional cache and shared rate-limit counters (CC-060 to CC-063). Nothing depends on it
+  # being up: the backend works without it, and the worker does not use it at all (the documents
+  # version the cache is keyed on lives in Postgres, T-B1-2). A cache, not a database: no
+  # persistence, and when `maxmemory` is reached the least recently used keys are evicted. Not
+  # published to the host (only the backend reaches it on the compose network); if you publish
+  # it for debugging, set a password (`--requirepass`) and put it in REDIS_URL.
   redis:
     image: redis:7-alpine
     container_name: case_compass_redis
-    ports:
-      - "6379:6379"   # DEV ONLY
+    command:
+      - redis-server
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -96,6 +108,10 @@ services:
       JWT_SECRET_KEY: docker-dev-secret-key-change-me   # DEV ONLY
       EMBEDDING_CACHE_DIR: /app/models   # model baked into the image; overrides backend/.env
       CORS_ORIGINS: '["http://localhost:5173", "http://localhost:3000"]'
+      # Only the frontend (nginx) container may set the client IP through X-Forwarded-For
+      # (T-A3-12); its address is fixed in the `networks` block below. Requests that reach
+      # the published dev port 8000 directly are not trusted, so their header is ignored.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.29.250.10}
     depends_on:
       postgres:
         condition: service_healthy
@@ -118,7 +134,6 @@ services:
     environment:
       APP_ENV: development
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/case_compass
-      REDIS_URL: redis://redis:6379/0
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       JWT_SECRET_KEY: docker-dev-secret-key-change-me   # DEV ONLY
       EMBEDDING_CACHE_DIR: /app/models   # model baked into the image; overrides backend/.env
@@ -146,9 +161,18 @@ services:
     mem_limit: 128m
     ports:
       - "5173:80"   # nginx listens on 80 inside the container
+    networks:
+      default:
+        ipv4_address: 172.29.250.10   # trusted by the backend as the proxy (FORWARDED_ALLOW_IPS)
     depends_on:
       backend:
         condition: service_healthy
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.29.250.0/24   # fixed so the proxy's address above is known
 
 volumes:
   postgres_data:

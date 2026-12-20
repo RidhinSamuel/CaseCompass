@@ -1,0 +1,11 @@
+filled: 200000 users (38 MB), 2000 documents
+upgrade 0005 -> 0006: 651 ms wall (includes uv/alembic start-up)
+heads: 0006_users_docs_version (head)
+column: [('bigint', 'NO', '0')]
+values: [(0, 200000)]
+users unchanged: True documents: 2000
+table rewritten? relfilenode before/after is checked below on a second round trip
+downgrade: 581 ms; docs_version present: False; users kept: True documents: 2000
+upgrade again: 567 ms; table rewritten: False
+while an open transaction has read users: sessions waiting on a lock = 1; a new SELECT on users: BLOCKED for 2 s (statement_timeout), queued behind the migration's lock
+migration finished 6155 ms after it started (it waited for the open transaction)

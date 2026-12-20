@@ -1,0 +1,24 @@
+== A: poisoned version key (too long) ==
+LOG WARNING app.core.redis_client: Redis at localhost:6391 is unavailable (ValueError); the query cache is skipped and rate limits are counted in this process until it is back
+ctx None
+breaker open? True | limiter now uses redis? False
+== B: wrong type at semantic key ==
+LOG INFO app.core.redis_client: Redis at localhost:6391 is reachable again
+semantic: None
+breaker open? True | limiter uses redis? False
+== C: wrong type at rate-limit key ==
+hit: None breaker open? True
+== D: semantic entries outlive the TTL ==
+LOG INFO app.core.redis_client: Redis at localhost:6391 is reachable again
+after 6s, exact: None | semantic for the old question: OLD ANSWER
+== E: TTL of every key ==
+LOG INFO app.services.cache: query cache hit (this process: 1 hits, 0 semantic hits, 0 misses)
+string cc:test:qc:7cca14c2-89a5-4809-9fa3-2e64198929be:-:d25fd4fadc TTL 3
+string cc:test:qc:7cca14c2-89a5-4809-9fa3-2e64198929be:-:d25fd4fadc TTL 1
+hash cc:test:qcm TTL -1
+hash cc:test:qcs:7cca14c2-89a5-4809-9fa3-2e64198929be:97ad29a30ca TTL -1
+list cc:test:qcs:7cca14c2-89a5-4809-9fa3-2e64198929be:d25fd4fadc8 TTL 3
+string cc:test:qcv:7cca14c2-89a5-4809-9fa3-2e64198929be TTL 2591994
+zset cc:test:rl:t:2a59d59e3809f827ce709d3815e3950e TTL 60
+== F: Redis restart wipes scripts (NOSCRIPT) ==
+hit after SCRIPT FLUSH: None used redis: True

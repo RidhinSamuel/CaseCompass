@@ -1,0 +1,15 @@
+--- a document pending during the search is never cached
+search while the addendum is pending                       200 cache=miss    39.0 ms secret_in_hits=False
+same search again (must not be a hit)                      200 cache=miss    30.9 ms secret_in_hits=False
+after ingestion (miss, secret now found)                   200 cache=miss    53.7 ms secret_in_hits=True
+again (hit)                                                200 cache=hit     7.1 ms secret_in_hits=True
+--- delete bumps the version
+after delete (must be a miss, no secret)                   200 cache=miss    21.4 ms secret_in_hits=False
+re-added: miss                                             200 cache=miss    57.2 ms secret_in_hits=True
+re-added: hit                                              200 cache=hit     7.1 ms secret_in_hits=True
+--- delete while Redis is frozen (SIGSTOP; the queued SET is applied when Redis resumes, so this is NOT a lost bump: see api-lost-bump.txt)
+DELETE while Redis frozen: HTTP 204 in 262 ms
+after Redis is back #1 (stale if secret_in_hits)           200 cache=miss    57.7 ms secret_in_hits=False
+after Redis is back #2 (stale if secret_in_hits)           200 cache=hit    10.5 ms secret_in_hits=False
+after Redis is back #3 (stale if secret_in_hits)           200 cache=hit    10.4 ms secret_in_hits=False
+after Redis is back #4 (stale if secret_in_hits)           200 cache=hit     7.4 ms secret_in_hits=False

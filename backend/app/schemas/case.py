@@ -29,3 +29,22 @@ class SystemInfo(BaseModel):
     embedding_dim: int
     llm_model: str
     rerank_model: str
+
+
+class CacheStats(BaseModel):
+    """The calling user's own query cache counters, see `GET /api/system/cache`."""
+
+    enabled: bool
+    redis: str  # "up", "down" or "disabled"
+    scope: str  # "all processes" (counters from Redis) or "this process" (Redis unavailable)
+    hits: int
+    semantic_hits: int
+    misses: int
+    bypassed: int
+    stored: int
+    not_stored: int
+    bad_values: int
+    hit_ratio: float | None
+    semantic_threshold: float
+    ttl_seconds: int
+    this_process: dict[str, int]

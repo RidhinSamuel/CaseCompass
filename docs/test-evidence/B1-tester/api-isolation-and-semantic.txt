@@ -1,0 +1,22 @@
+A Q case-1 first                                        200 X-Cache=miss cache=miss  1023.1 ms | 'Answer to the question "What rate of compensation did the commission award for the delay i'
+A Q case-1 again                                        200 X-Cache=hit cache=hit     9.1 ms | 'Answer to the question "What rate of compensation did the commission award for the delay i'
+same answer+hits: True
+B same Q same case-id                                   200 X-Cache=miss cache=miss   136.5 ms | 'Answer to the question "What rate of compensation did the commission award for the delay i'
+A same Q no case                                        200 X-Cache=miss cache=miss   136.4 ms | 'Answer to the question "What rate of compensation did the commission award for the delay i'
+A same Q case CASE-2 (no docs)                          200 X-Cache=miss cache=miss    42.1 ms | 'I could not find that in your documents.'
+A same Q top_k=3                                        200 X-Cache=miss cache=miss   132.1 ms | 'Answer to the question "What rate of compensation did the commission award for the delay i'
+A same Q upper-case + extra spaces                      200 X-Cache=hit cache=hit     8.2 ms | 'Answer to the question "What rate of compensation did the commission award for the delay i'
+--- negation / party / number pairs through the real API
+A: Is the builder liable for the delay in possession?   200 X-Cache=miss cache=miss   135.9 ms | 'Answer to the question "Is the builder liable for the delay in possession?" (from 5 passag'
+A: Is the builder not liable for the delay in possess   200 X-Cache=semantic-hit cache=semantic-hit    18.5 ms | 'Answer to the question "Is the builder liable for the delay in possession?" (from 5 passag'
+A: Was the complaint filed within the limitation peri   200 X-Cache=miss cache=miss   147.2 ms | 'Answer to the question "Was the complaint filed within the limitation period?" (from 5 pas'
+A: Was the complaint not filed within the limitation    200 X-Cache=semantic-hit cache=semantic-hit    18.9 ms | 'Answer to the question "Was the complaint filed within the limitation period?" (from 5 pas'
+A: What compensation must Coastline Builders pay Meer   200 X-Cache=miss cache=miss   142.2 ms | 'Answer to the question "What compensation must Coastline Builders pay Meera Raghavan?" (fr'
+A: What compensation must Meera Raghavan pay Coastlin   200 X-Cache=semantic-hit cache=semantic-hit    13.5 ms | 'Answer to the question "What compensation must Coastline Builders pay Meera Raghavan?" (fr'
+A: What must be paid within 30 days?                    200 X-Cache=miss cache=miss   137.3 ms | 'Answer to the question "What must be paid within 30 days?" (from 5 passages) [1].'
+A: What must be paid after 30 days?                     200 X-Cache=semantic-hit cache=semantic-hit    11.3 ms | 'Answer to the question "What must be paid within 30 days?" (from 5 passages) [1].'
+A: What interest applies before the judgment?           200 X-Cache=miss cache=miss   141.1 ms | 'Answer to the question "What interest applies before the judgment?" (from 5 passages) [1].'
+A: What interest applies after the judgment?            200 X-Cache=semantic-hit cache=semantic-hit    15.9 ms | 'Answer to the question "What interest applies before the judgment?" (from 5 passages) [1].'
+A: Was the force majeure defence accepted?              200 X-Cache=miss cache=miss   137.7 ms | 'Answer to the question "Was the force majeure defence accepted?" (from 5 passages) [1].'
+A: Was the force majeure defence rejected?              200 X-Cache=semantic-hit cache=semantic-hit    18.5 ms | 'Answer to the question "Was the force majeure defence accepted?" (from 5 passages) [1].'
+wrong answers served: 6 of 6

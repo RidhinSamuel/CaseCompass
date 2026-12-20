@@ -1,0 +1,7 @@
+{"redis": "no Redis", "port": 18335, "first_ask_median_ms": 116.4, "second_ask_median_ms": 118.4, "first_p95": 128.3, "second_p95": 132.1, "x_cache": {"bypass": 40}}
+{"redis": "+0 ms", "port": 18330, "first_ask_median_ms": 112.7, "second_ask_median_ms": 5.2, "first_p95": 143.0, "second_p95": 7.3, "x_cache": {"miss": 20, "hit": 20}}
+{"redis": "+30 ms", "port": 18331, "first_ask_median_ms": 272.7, "second_ask_median_ms": 100.8, "first_p95": 295.7, "second_p95": 102.7, "x_cache": {"miss": 20, "hit": 20}}
+{"redis": "+60 ms", "port": 18332, "first_ask_median_ms": 423.8, "second_ask_median_ms": 191.9, "first_p95": 446.8, "second_p95": 193.2, "x_cache": {"miss": 20, "hit": 20}}
+{"redis": "+100 ms", "port": 18333, "first_ask_median_ms": 116.4, "second_ask_median_ms": 118.4, "first_p95": 130.1, "second_p95": 130.5, "x_cache": {"bypass": 40}}
+{"redis": "+100 ms", "20s_timeline": {"searches": 145, "non_bypass_(t_s, x-cache, ms)": [[1.43, "miss", 1011], [7.2, "miss", 629], [13.03, "miss", 627], [18.83, "miss", 624]], "bypass_median_ms": 118}}
+{"redis": "+250 ms", "port": 18334, "first_ask_median_ms": 127.1, "second_ask_median_ms": 128.1, "first_p95": 157.8, "second_p95": 132.3, "x_cache": {"bypass": 40}}

@@ -3,7 +3,7 @@ import json
 import math
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -155,3 +155,8 @@ class SearchResponse(BaseModel):
     query: str
     answer: str
     hits: list[SearchHit]
+    # Query cache outcome (also sent as the `X-Cache` header): "hit" = this exact question
+    # (after normalising case and spaces) was answered before for the same documents,
+    # "semantic-hit" = a very similar question was, "miss" = answered now, "bypass" = the cache
+    # was not used (Redis not configured or unreachable).
+    cache: Literal["hit", "semantic-hit", "miss", "bypass"] | None = None

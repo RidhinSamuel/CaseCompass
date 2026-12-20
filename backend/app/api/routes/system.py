@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.models.user import User
-from app.schemas.case import SystemInfo
+from app.schemas.case import CacheStats, SystemInfo
+from app.services.cache import query_cache
 
 router = APIRouter(prefix="/api/system", tags=["system"])
 
@@ -17,3 +18,10 @@ def system_info(_user: User = Depends(get_current_user)) -> SystemInfo:
         llm_model=settings.gemini_model,
         rerank_model=settings.rerank_model,
     )
+
+
+@router.get("/cache", response_model=CacheStats)
+def cache_stats(user: User = Depends(get_current_user)) -> CacheStats:
+    """The calling user's own query cache hit and miss counters (CC-061). Counters of other
+    users are never shown (T-B1-9). No case or question data. Needs a login."""
+    return CacheStats(**query_cache.stats(user.id))

@@ -1,0 +1,347 @@
+{
+  "embedder": "fastembed sentence-transformers/all-MiniLM-L6-v2 (app embed_query)",
+  "summary_by_threshold": {
+    "0.9": {
+      "wrong_answer_pairs": 17,
+      "of": 40,
+      "wrong_rate": 0.425,
+      "paraphrases_reused": 9,
+      "paraphrases_of": 10
+    },
+    "0.93": {
+      "wrong_answer_pairs": 14,
+      "of": 40,
+      "wrong_rate": 0.35,
+      "paraphrases_reused": 8,
+      "paraphrases_of": 10
+    },
+    "0.95": {
+      "wrong_answer_pairs": 9,
+      "of": 40,
+      "wrong_rate": 0.225,
+      "paraphrases_reused": 8,
+      "paraphrases_of": 10
+    },
+    "0.97": {
+      "wrong_answer_pairs": 6,
+      "of": 40,
+      "wrong_rate": 0.15,
+      "paraphrases_reused": 7,
+      "paraphrases_of": 10
+    },
+    "0.98": {
+      "wrong_answer_pairs": 4,
+      "of": 40,
+      "wrong_rate": 0.1,
+      "paraphrases_reused": 7,
+      "paraphrases_of": 10
+    },
+    "0.99": {
+      "wrong_answer_pairs": 2,
+      "of": 40,
+      "wrong_rate": 0.05,
+      "paraphrases_reused": 1,
+      "paraphrases_of": 10
+    }
+  },
+  "max_cosine_by_category": {
+    "negation": 0.9959,
+    "party": 0.9895,
+    "number": 0.9518,
+    "scope": 0.9799
+  },
+  "different_answer_pairs": [
+    {
+      "category": "negation",
+      "q1": "Is the builder liable for the delay in possession?",
+      "q2": "Is the builder not liable for the delay in possession?",
+      "cosine": 0.9959
+    },
+    {
+      "category": "negation",
+      "q1": "Was the complaint filed within the limitation period?",
+      "q2": "Was the complaint not filed within the limitation period?",
+      "cosine": 0.9906
+    },
+    {
+      "category": "party",
+      "q1": "What compensation must Coastline Builders pay Meera Raghavan?",
+      "q2": "What compensation must Meera Raghavan pay Coastline Builders?",
+      "cosine": 0.9895
+    },
+    {
+      "category": "negation",
+      "q1": "Does the arbitration clause apply to this dispute?",
+      "q2": "Does the arbitration clause not apply to this dispute?",
+      "cosine": 0.9894
+    },
+    {
+      "category": "scope",
+      "q1": "What must be paid within 30 days?",
+      "q2": "What must be paid after 30 days?",
+      "cosine": 0.9799
+    },
+    {
+      "category": "negation",
+      "q1": "Can the buyer claim a refund?",
+      "q2": "Can the buyer not claim a refund?",
+      "cosine": 0.9735
+    },
+    {
+      "category": "scope",
+      "q1": "What interest applies before the judgment?",
+      "q2": "What interest applies after the judgment?",
+      "cosine": 0.9698
+    },
+    {
+      "category": "negation",
+      "q1": "Was the force majeure defence accepted?",
+      "q2": "Was the force majeure defence rejected?",
+      "cosine": 0.957
+    },
+    {
+      "category": "number",
+      "q1": "What are the costs awarded in the first appeal?",
+      "q2": "What are the costs awarded in the second appeal?",
+      "cosine": 0.9518
+    },
+    {
+      "category": "negation",
+      "q1": "Is interest payable on the refund?",
+      "q2": "Is no interest payable on the refund?",
+      "cosine": 0.9489
+    },
+    {
+      "category": "number",
+      "q1": "What happens if possession is delayed by 6 months?",
+      "q2": "What happens if possession is delayed by 36 months?",
+      "cosine": 0.9437
+    },
+    {
+      "category": "number",
+      "q1": "What was decided on 12 March 2020?",
+      "q2": "What was decided on 12 March 2021?",
+      "cosine": 0.9429
+    },
+    {
+      "category": "scope",
+      "q1": "What are the grounds for cancelling the booking?",
+      "q2": "What are the grounds for refusing to cancel the booking?",
+      "cosine": 0.9389
+    },
+    {
+      "category": "negation",
+      "q1": "Which claims did the commission accept?",
+      "q2": "Which claims did the commission reject?",
+      "cosine": 0.9352
+    },
+    {
+      "category": "party",
+      "q1": "What did the plaintiff argue about the delay?",
+      "q2": "What did the defendant argue about the delay?",
+      "cosine": 0.9259
+    },
+    {
+      "category": "party",
+      "q1": "What are the obligations of the lessor?",
+      "q2": "What are the obligations of the lessee?",
+      "cosine": 0.9187
+    },
+    {
+      "category": "party",
+      "q1": "What did the tenant have to pay?",
+      "q2": "What did the landlord have to pay?",
+      "cosine": 0.9046
+    },
+    {
+      "category": "party",
+      "q1": "What relief did the buyer ask for?",
+      "q2": "What relief did the seller ask for?",
+      "cosine": 0.8974
+    },
+    {
+      "category": "number",
+      "q1": "What is the limitation period under section 24A?",
+      "q2": "What is the limitation period under section 34A?",
+      "cosine": 0.8971
+    },
+    {
+      "category": "number",
+      "q1": "What is the penalty under clause 12?",
+      "q2": "What is the penalty under clause 21?",
+      "cosine": 0.892
+    },
+    {
+      "category": "negation",
+      "q1": "What did the builder admit?",
+      "q2": "What did the builder deny?",
+      "cosine": 0.89
+    },
+    {
+      "category": "negation",
+      "q1": "Did the court allow the appeal?",
+      "q2": "Did the court dismiss the appeal?",
+      "cosine": 0.8724
+    },
+    {
+      "category": "number",
+      "q1": "What was the interest rate in 2019?",
+      "q2": "What was the interest rate in 2021?",
+      "cosine": 0.8639
+    },
+    {
+      "category": "scope",
+      "q1": "What is the minimum compensation?",
+      "q2": "What is the maximum compensation?",
+      "cosine": 0.8634
+    },
+    {
+      "category": "number",
+      "q1": "What does section 2(1)(d) say?",
+      "q2": "What does section 2(1)(g) say?",
+      "cosine": 0.8553
+    },
+    {
+      "category": "negation",
+      "q1": "Is the agreement enforceable?",
+      "q2": "Is the agreement unenforceable?",
+      "cosine": 0.8365
+    },
+    {
+      "category": "number",
+      "q1": "What is due for flat 402?",
+      "q2": "What is due for flat 204?",
+      "cosine": 0.8045
+    },
+    {
+      "category": "scope",
+      "q1": "When was possession promised?",
+      "q2": "When was possession actually given?",
+      "cosine": 0.7944
+    },
+    {
+      "category": "scope",
+      "q1": "What evidence did the complainant file?",
+      "q2": "What evidence did the complainant omit?",
+      "cosine": 0.7893
+    },
+    {
+      "category": "number",
+      "q1": "Is 9 percent interest payable?",
+      "q2": "Is 18 percent interest payable?",
+      "cosine": 0.7873
+    },
+    {
+      "category": "scope",
+      "q1": "When was the agreement signed?",
+      "q2": "When was the agreement terminated?",
+      "cosine": 0.7721
+    },
+    {
+      "category": "scope",
+      "q1": "What is the refund amount?",
+      "q2": "What is the refund date?",
+      "cosine": 0.7234
+    },
+    {
+      "category": "scope",
+      "q1": "Is the builder liable to the original allottee?",
+      "q2": "Is the builder liable to the subsequent purchaser?",
+      "cosine": 0.7089
+    },
+    {
+      "category": "number",
+      "q1": "What did paragraph 14 hold?",
+      "q2": "What did paragraph 41 hold?",
+      "cosine": 0.6936
+    },
+    {
+      "category": "party",
+      "q1": "Who represented the appellant?",
+      "q2": "Who represented the respondent?",
+      "cosine": 0.5779
+    },
+    {
+      "category": "party",
+      "q1": "What were the complainant's arguments?",
+      "q2": "What were the opposite party's arguments?",
+      "cosine": 0.5559
+    },
+    {
+      "category": "scope",
+      "q1": "What is the deadline for filing an appeal?",
+      "q2": "What is the deadline for paying the compensation?",
+      "cosine": 0.5391
+    },
+    {
+      "category": "scope",
+      "q1": "Who bears the stamp duty?",
+      "q2": "Who bears the maintenance charges?",
+      "cosine": 0.4405
+    },
+    {
+      "category": "scope",
+      "q1": "What is the compensation for delay?",
+      "q2": "What is the compensation for mental agony?",
+      "cosine": 0.3455
+    },
+    {
+      "category": "party",
+      "q1": "What did Meera Raghavan claim?",
+      "q2": "What did Coastline Builders claim?",
+      "cosine": 0.261
+    }
+  ],
+  "paraphrase_pairs": [
+    {
+      "q1": "What interest is payable on the refund?",
+      "q2": "What interest is payable on the refund amount?",
+      "cosine": 0.9909
+    },
+    {
+      "q1": "When was possession promised to the buyer?",
+      "q2": "When was the buyer promised possession?",
+      "cosine": 0.9883
+    },
+    {
+      "q1": "What rate of compensation applies for delay in possession?",
+      "q2": "What compensation rate applies for the delay in possession?",
+      "cosine": 0.9878
+    },
+    {
+      "q1": "Is the force majeure defence valid?",
+      "q2": "Is the defence of force majeure valid?",
+      "cosine": 0.9877
+    },
+    {
+      "q1": "What is the limitation period?",
+      "q2": "what is the limitation period",
+      "cosine": 0.985
+    },
+    {
+      "q1": "What were the main arguments of the builder?",
+      "q2": "What were the builder's main arguments?",
+      "cosine": 0.9847
+    },
+    {
+      "q1": "What did the court order the builder to pay?",
+      "q2": "What was the builder ordered to pay by the court?",
+      "cosine": 0.9829
+    },
+    {
+      "q1": "What is the refund amount?",
+      "q2": "How much is the refund?",
+      "cosine": 0.9583
+    },
+    {
+      "q1": "Summarise the judgment.",
+      "q2": "Give me a summary of the judgment.",
+      "cosine": 0.914
+    },
+    {
+      "q1": "Who are the parties to the case?",
+      "q2": "Who are the parties in this case?",
+      "cosine": 0.8201
+    }
+  ]
+}

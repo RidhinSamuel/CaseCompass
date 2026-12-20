@@ -18,6 +18,12 @@ class FakeDb:
     def __init__(self, docs):
         self.docs = {d.id: d for d in docs}
         self.deleted = []
+        self.statements = []
+
+    def execute(self, stmt, *_a, **_k):
+        """Records the documents-version bump (and the plain-SQL repair statements)."""
+        self.statements.append(str(stmt))
+        return SimpleNamespace(rowcount=1)
 
     def get(self, _model, doc_id):
         return self.docs.get(doc_id)
@@ -72,6 +78,7 @@ def test_delete_own_document(setup):
     resp = client.delete(f"/api/documents/{doc.id}")
     assert resp.status_code == 204
     assert db.deleted == [doc]
+    assert len(db.statements) == 1 and "UPDATE users SET docs_version" in db.statements[0]
 
 
 def test_delete_other_users_document_is_404(setup):
@@ -91,10 +98,11 @@ def test_delete_missing_document_is_404(setup):
 def test_retry_failed_document_requeues(setup):
     client, with_docs, published = setup
     doc = _doc("failed")
-    with_docs(doc)
+    db = with_docs(doc)
     resp = client.post(f"/api/documents/{doc.id}/retry")
     assert resp.status_code == 200
     assert resp.json()["status"] == "pending"
+    assert len(db.statements) == 1 and "UPDATE users SET docs_version" in db.statements[0]
     assert published == [{"document_id": str(doc.id)}]
 
 

@@ -1,0 +1,9 @@
+--- (1) allkeys-lru, maxmemory = current + 3 MB, then 6 MB of other keys written
+first, repeat: miss hit
+after the filler (entry may be evicted): ['miss', 'hit'] evicted_keys: 74
+--- (2) noeviction, memory filled to the limit after the answer was cached
+first, repeat: miss hit
+DELETE: 204 documents left: 0
+after delete #1: HTTP 200 cache=hit deleted_text_in_hits=True
+after delete #2: HTTP 200 cache=hit deleted_text_in_hits=True
+after delete #3: HTTP 200 cache=hit deleted_text_in_hits=True

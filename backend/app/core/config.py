@@ -21,6 +21,9 @@ _INSECURE_SECRETS = {
 
 # Measured resident size of one API process with the embedding model loaded (README section 12).
 API_PROCESS_FOOTPRINT_MB = 580
+# Measured on uvicorn with `--workers 2`: the supervisor process (28 MB) plus the multiprocessing
+# resource tracker (16 MB) that run besides the API workers (T-A3-13).
+UVICORN_SUPERVISOR_MB = 44
 
 
 class Settings(BaseSettings):
@@ -42,8 +45,40 @@ class Settings(BaseSettings):
     # Serverless Postgres (e.g. Neon) can take a few seconds to wake from idle.
     db_connect_timeout: int = Field(default=15, gt=0, alias="DB_CONNECT_TIMEOUT")
 
-    # --- Redis ---
-    redis_url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
+    # --- Redis (optional: query cache + shared rate-limit counters; see README "Redis") ---
+    # Empty = Redis is not used at all. A password goes in the URL: redis://:password@host:6379/0
+    # (rediss:// for TLS). Redis is always optional: if it is unreachable the app keeps working
+    # (no cache, in-process rate limits).
+    redis_url: str = Field(default="", alias="REDIS_URL")
+    # Connect and command timeout, so a dead Redis costs a request at most this long.
+    redis_timeout_seconds: float = Field(default=0.25, gt=0, le=5, alias="REDIS_TIMEOUT_SECONDS")
+    # After a Redis error every Redis call is skipped for this long (circuit breaker), so an
+    # outage does not add the timeout to every request.
+    redis_cooldown_seconds: float = Field(default=5.0, ge=0, alias="REDIS_COOLDOWN_SECONDS")
+
+    # --- Query cache (POST /api/search; needs REDIS_URL) ---
+    query_cache_enabled: bool = Field(default=True, alias="QUERY_CACHE_ENABLED")
+    # Lifetime of one cached answer; Redis also evicts the least recently used keys when full.
+    query_cache_ttl_seconds: int = Field(default=3600, ge=1, alias="QUERY_CACHE_TTL_SECONDS")
+    # Semantic matching: a different question whose embedding has at least this cosine similarity
+    # to a cached one (same user, case, documents version and settings) reuses its answer.
+    # DEFAULT 1.0 = OFF, exact repeats only (T-B1-1): measured with the app's embedder, at 0.95 a
+    # wrong answer was reused for 9 of 40 question pairs that need different answers (negation,
+    # swapped parties, other numbers) and even 0.99 reused 2 of 40; in a legal-answer app a wrong
+    # reused answer is worse than a slow one. Below 1.0 a lexical guard (same numbers, negations,
+    # names and content-word sequence) is also applied, but it is NOT reliable: the retester
+    # still got wrong reuse on 25 of 54 adversarial pairs (T-B1-10). See README "Redis".
+    query_cache_semantic_threshold: float = Field(
+        default=1.0, ge=0, le=1, alias="QUERY_CACHE_SEMANTIC_THRESHOLD"
+    )
+    # Time one search may spend on the cache (all its Redis calls added up, milliseconds). Once
+    # spent, the rest of the cache work is skipped for that request and the circuit breaker opens
+    # for REDIS_COOLDOWN_SECONDS, so a slow Redis cannot make a search slower than no cache (T-B1-6).
+    query_cache_budget_ms: int = Field(default=150, ge=1, alias="QUERY_CACHE_BUDGET_MS")
+    # Recent (embedding, answer) pairs kept per user for semantic matching. 0 = no semantic matching.
+    query_cache_max_entries_per_user: int = Field(
+        default=50, ge=0, le=1000, alias="QUERY_CACHE_MAX_ENTRIES_PER_USER"
+    )
 
     # --- RabbitMQ ---
     rabbitmq_url: str = Field(
@@ -108,8 +143,9 @@ class Settings(BaseSettings):
     # honours the server's Retry-After header.
     llm_timeout_seconds: float = Field(default=30.0, gt=0, alias="LLM_TIMEOUT_SECONDS")
     llm_max_retries: int = Field(default=2, ge=0, alias="LLM_MAX_RETRIES")
-    # Cap on outgoing LLM calls per API process (0 = no cap). Keep it at or
-    # below your Gemini quota divided by the number of API processes.
+    # Cap on outgoing LLM calls per minute (0 = no cap). With REDIS_URL set the count is shared
+    # by all API processes, so this is the global cap: keep it at or below your Gemini quota.
+    # Without Redis it applies per API process: divide the quota by the number of processes.
     llm_requests_per_minute: int = Field(default=10, ge=0, alias="LLM_REQUESTS_PER_MINUTE")
     hf_token: str | None = Field(default=None, alias="HF_TOKEN")
     embedding_dim: int = Field(default=384, alias="EMBEDDING_DIM")
@@ -183,10 +219,11 @@ class Settings(BaseSettings):
     # Each PDF is read in a child process (see app/services/pdf_isolation.py) that is killed at
     # the time box. Its address space is capped at PDF_EXTRACT_MEMORY_MB (0 = no cap) and at most
     # PDF_EXTRACT_MAX_PARALLEL such processes run at once per API process (T-A3-10). Budget:
-    # WEB_CONCURRENCY x (API_PROCESS_FOOTPRINT_MB + MAX_PARALLEL x MEMORY_MB) must stay inside
-    # the container's memory limit; the defaults (2 x (580 + 2 x 220) = 2040 MB) fit the 2 GB
-    # `mem_limit` of the backend in docker-compose.yml (README section 12, checked by a test).
-    pdf_extract_memory_mb: int = Field(default=220, ge=0, alias="PDF_EXTRACT_MEMORY_MB")
+    # WEB_CONCURRENCY x (API_PROCESS_FOOTPRINT_MB + MAX_PARALLEL x MEMORY_MB) + UVICORN_SUPERVISOR_MB
+    # must stay inside the container's memory limit; the defaults
+    # (2 x (580 + 2 x 200) + 44 = 2004 MB) fit the 2 GB `mem_limit` of the backend in
+    # docker-compose.yml with 44 MB to spare (README section 12, checked by a test; T-A3-13).
+    pdf_extract_memory_mb: int = Field(default=200, ge=0, alias="PDF_EXTRACT_MEMORY_MB")
     pdf_extract_max_parallel: int = Field(default=2, ge=1, alias="PDF_EXTRACT_MAX_PARALLEL")
     # Fair sharing of those slots per API process (T-A3-7): one user may hold (run or wait for)
     # at most MAX_PER_USER of them (more: 429), and a request waits at most QUEUE_WAIT seconds
@@ -194,6 +231,17 @@ class Settings(BaseSettings):
     pdf_extract_max_per_user: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_USER")
     pdf_extract_queue_wait_seconds: float = Field(
         default=1.0, ge=0, alias="PDF_EXTRACT_QUEUE_WAIT_SECONDS"
+    )
+    # Fairness between accounts (T-A3-11), per API process. One client IP may run or wait for at
+    # most MAX_PER_IP parses (more: 429), however many accounts it uses. The last RESERVED_SLOTS
+    # of the slots are an express lane: a parse there is stopped after EXPRESS_SECONDS, and only
+    # a user who has used less than EXPRESS_SECONDS of reader time in the last minute may take
+    # it. So accounts that keep slow PDFs in the reader cannot keep the express lane busy, and a
+    # user with no recent reader use can always start a quick parse. 0 reserved = no express lane.
+    pdf_extract_max_per_ip: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_IP")
+    pdf_extract_reserved_slots: int = Field(default=1, ge=0, alias="PDF_EXTRACT_RESERVED_SLOTS")
+    pdf_extract_express_seconds: float = Field(
+        default=8.0, gt=0, alias="PDF_EXTRACT_EXPRESS_SECONDS"
     )
     # Per-user caps, checked before each new document (409 when full). 0 = no cap.
     max_documents_per_user: int = Field(default=0, ge=0, alias="MAX_DOCUMENTS_PER_USER")

@@ -1,0 +1,8 @@
+{"redis_reply_delay_ms": null, "budget_ms": 150, "n_each": 20, "search_stand_in_ms": 120.0, "miss": {"median_ms": 125.0, "p95_ms": 126.0}, "hit": {"median_ms": 124.7, "p95_ms": 126.1}, "x_cache_values": {"bypass": 40}}
+{"redis_reply_delay_ms": 0.0, "budget_ms": 150, "n_each": 20, "search_stand_in_ms": 120.0, "miss": {"median_ms": 127.0, "p95_ms": 127.9}, "hit": {"median_ms": 5.0, "p95_ms": 5.9}, "x_cache_values": {"hit": 20, "miss": 20}}
+{"redis_reply_delay_ms": 30.0, "budget_ms": 150, "n_each": 20, "search_stand_in_ms": 120.0, "miss": {"median_ms": 250.2, "p95_ms": 251.4}, "hit": {"median_ms": 98.2, "p95_ms": 100.0}, "x_cache_values": {"hit": 20, "miss": 20}}
+2026-12-20 19:42:43 WARNING  app.core.redis_client :: Redis at 127.0.0.1:6399 is unavailable (TooSlowError); the query cache is skipped and rate limits are counted in this process until it is back
+{"redis_reply_delay_ms": 100.0, "budget_ms": 150, "n_each": 20, "search_stand_in_ms": 120.0, "miss": {"median_ms": 124.0, "p95_ms": 125.2}, "hit": {"median_ms": 124.0, "p95_ms": 124.7}, "x_cache_values": {"bypass": 39, "miss": 1}}
+2026-12-20 19:42:51 WARNING  app.core.redis_client :: Redis at 127.0.0.1:6399 is unavailable (TimeoutError); the query cache is skipped and rate limits are counted in this process until it is back
+{"redis_reply_delay_ms": 250.0, "budget_ms": 150, "n_each": 20, "search_stand_in_ms": 120.0, "miss": {"median_ms": 124.7, "p95_ms": 126.6}, "hit": {"median_ms": 124.7, "p95_ms": 125.8}, "x_cache_values": {"bypass": 40}}
+{"redis_reply_delay_ms": 100.0, "budget_ms": 1000, "n_each": 20, "search_stand_in_ms": 120.0, "miss": {"median_ms": 530.6, "p95_ms": 534.8}, "hit": {"median_ms": 309.2, "p95_ms": 310.5}, "x_cache_values": {"hit": 20, "miss": 20}}

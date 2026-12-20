@@ -17,6 +17,7 @@ from app.models.document import Document
 from app.models.user import User
 from app.queue.rabbitmq import rabbitmq
 from app.schemas.document import DocumentCreate, DocumentRead, clean_case_id
+from app.services.docs_version import bump_docs_version
 from app.services.pdf_extract import PdfExtractionError
 from app.services.pdf_isolation import (
     PdfClientGoneError,
@@ -80,6 +81,7 @@ def _persist(
         doc_metadata=metadata,
     )
     db.add(doc)
+    bump_docs_version(db, user.id)  # same transaction: cached answers of this user go stale
     db.commit()
     db.refresh(doc)
     return doc
@@ -194,6 +196,7 @@ async def upload_document(
         text, report = await extract_pdf_text_isolated(
             data,
             user_id=str(current_user.id),
+            client_ip=request.client.host if request.client else None,
             is_disconnected=request.is_disconnected,
         )
     except PdfExtractionError as exc:
@@ -322,6 +325,7 @@ def delete_document(
     try:
         doc = _get_owned(db, current_user, document_id)
         db.delete(doc)
+        bump_docs_version(db, current_user.id)  # same transaction: no cached answer may outlive it
         db.commit()
     except (ValueError, TypeError, RecursionError):
         # The row cannot be loaded; delete it by id without decoding it.
@@ -329,9 +333,11 @@ def delete_document(
         result = db.execute(
             delete(Document).where(Document.id == document_id, Document.user_id == current_user.id)
         )
-        db.commit()
         if result.rowcount == 0:
+            db.rollback()
             raise HTTPException(status_code=404, detail="Document not found") from None
+        bump_docs_version(db, current_user.id)
+        db.commit()
 
 
 @router.post("/{document_id}/retry", response_model=DocumentRead)
@@ -365,6 +371,7 @@ def _requeue_failed(db: Session, user: User, document_id: uuid.UUID) -> Document
             detail=f"Only failed documents can be retried (status is '{doc.status}')",
         )
     doc.status = "pending"
+    bump_docs_version(db, user.id)
     db.commit()
     db.refresh(doc)
     return doc
@@ -386,6 +393,7 @@ def _reset_undecodable(db: Session, user: User, document_id: uuid.UUID) -> None:
         .where(Document.id == document_id, Document.user_id == user.id)
         .values(status="pending", doc_metadata={})
     )
+    bump_docs_version(db, user.id)
     db.commit()
 
 

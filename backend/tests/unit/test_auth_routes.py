@@ -69,6 +69,7 @@ def user():
         full_name="Alice",
         hashed_password=hash_password(PASSWORD),
         is_active=True,
+        docs_version=0,
         created_at="2026-01-01T00:00:00Z",
     )
 

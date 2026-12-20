@@ -106,6 +106,17 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra dev
 
+      # The redis service container above serves most tests. One test kills a Redis in the
+      # middle of a run, so it starts its own `redis-server` on a free port; install the binary
+      # but stop apt from starting the system service (port 6379 is taken by the container).
+      - name: Install the redis-server binary (not started)
+        run: |
+          printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d >/dev/null
+          sudo chmod +x /usr/sbin/policy-rc.d
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends redis-server
+          which redis-server
+
       - name: Run Alembic migrations
         run: uv run alembic upgrade head
 

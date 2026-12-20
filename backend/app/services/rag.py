@@ -69,9 +69,10 @@ class LLMUnavailableError(Exception):
         self.retry_after = retry_after
 
 
-# Caps outgoing LLM calls from this process so a burst of users cannot blow
-# through the provider's quota (which would make every request fail).
-llm_limiter = SlidingWindowLimiter(settings.llm_requests_per_minute, 60)
+# Caps outgoing LLM calls so a burst of users cannot blow through the provider's quota (which
+# would make every request fail). Counted in Redis when it is available, so the cap is global
+# across all API processes; without Redis it is per process.
+llm_limiter = SlidingWindowLimiter(settings.llm_requests_per_minute, 60, name="llm")
 
 
 @lru_cache(maxsize=1)
@@ -157,6 +158,7 @@ def answer_question(
     query: str,
     case_id: str | None = None,
     top_k: int = 5,
+    query_vec: list[float] | None = None,
 ) -> SearchResponse:
     """Run the full RAG pipeline for one user query.
 
@@ -169,9 +171,13 @@ def answer_question(
        data in the user message, see `build_messages`).
     4. Generate an answer with Gemini.
 
+    `query_vec` is the query's embedding when the caller already computed it (the query
+    cache's semantic lookup does); otherwise it is computed here.
+
     Raises LLMUnavailableError when the answer cannot be generated.
     """
-    query_vec = embed_query(query)
+    if query_vec is None:
+        query_vec = embed_query(query)
     chunks = hybrid_search(
         db,
         user_id=user_id,

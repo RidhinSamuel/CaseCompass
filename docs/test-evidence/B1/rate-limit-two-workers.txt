@@ -1,0 +1,10 @@
+## Redis shared counters: 2 uvicorn worker processes, SEARCH_RATE_LIMIT_PER_MINUTE=3
+### REDIS_URL set
+8 searches by one user, limit 3 per minute: 200 200 200 429 429 429 429 429
+allowed: 3  refused (429): 5
+### REDIS_URL empty (counters per process)
+8 searches by one user, limit 3 per minute: 200 200 200 200 200 200 429 429
+allowed: 6  refused (429): 2
+### REDIS_URL set but nothing listens on that Redis port (falls back to per-process counters, still limits)
+8 searches by one user, limit 3 per minute: 200 200 200 429 200 200 200 429
+allowed: 6  refused (429): 2

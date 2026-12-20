@@ -72,9 +72,23 @@ CODE=$(curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "$BASE/api/docu
 [ "$CODE" = "422" ] || { echo "broken PDF: expected 422, got $CODE"; exit 1; }
 rm -f "$PDF"
 
+echo "wait until every document of this user is ingested (a pending document keeps answers out of the cache)"
+for _ in $(seq 1 90); do
+  UNFINISHED=$(curl -fsS -b "$JAR" "$BASE/api/documents" | python3 -c "
+import sys, json
+print(sum(1 for d in json.load(sys.stdin) if d['status'] in ('pending', 'processing')))")
+  [ "$UNFINISHED" = "0" ] && break
+  sleep 2
+done
+[ "$UNFINISHED" = "0" ] || { echo "documents still unfinished: $UNFINISHED"; exit 1; }
+
+echo "Redis is part of the stack and /ready reports it"
+curl -fsS "${READY_URL:-http://localhost:8000/ready}" | jget "['redis']" | grep -qx up
+
 echo "search"
+SEARCH_BODY='{"query":"What rate of compensation for delay in possession?","top_k":3}'
 RESP=$(curl -fsS -b "$JAR" -X POST "$BASE/api/search" -H "Origin: $ORIGIN" -H "Content-Type: application/json" \
-  -d '{"query":"What rate of compensation for delay in possession?","top_k":3}')
+  -d "$SEARCH_BODY")
 echo "$RESP" | python3 -c "
 import sys, json
 r = json.load(sys.stdin)
@@ -83,6 +97,29 @@ assert r['hits'], 'no retrieval hits'
 h = r['hits'][0]
 assert h['document_id'] == '$DOC_ID' and 'compensation' in h['content'], h
 print('hits:', len(r['hits']), 'top score:', round(h['score'], 3))
+assert r['cache'] == 'miss', r['cache']
+"
+
+echo "search again: the second identical search is a cache hit with the same answer"
+HDRS=$(mktemp)
+RESP2=$(curl -fsS -D "$HDRS" -b "$JAR" -X POST "$BASE/api/search" -H "Origin: $ORIGIN" \
+  -H "Content-Type: application/json" -d "$SEARCH_BODY")
+grep -qi '^x-cache: hit' "$HDRS" || { echo "no X-Cache: hit header"; cat "$HDRS"; exit 1; }
+printf '%s\n%s\n' "$RESP" "$RESP2" | python3 -c "
+import sys, json
+first, second = (json.loads(line) for line in sys.stdin)
+assert second['cache'] == 'hit', second['cache']
+assert second['answer'] == first['answer'] and second['hits'] == first['hits'], 'cached answer differs'
+print('cache hit: same answer and sources')
+"
+rm -f "$HDRS"
+
+echo "cache counters (login required)"
+curl -fsS -b "$JAR" "$BASE/api/system/cache" | python3 -c "
+import sys, json
+c = json.load(sys.stdin)
+assert c['redis'] == 'up' and c['hits'] >= 1 and c['misses'] >= 1, c
+print('cache counters:', {k: c[k] for k in ('hits', 'semantic_hits', 'misses', 'stored')})
 "
 
 echo "logout"

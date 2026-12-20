@@ -1,0 +1,9 @@
+register + login + /me with Redis killed: ok in 551 ms
+upload + ingestion with Redis killed: ready
+search #1: HTTP 200 X-Cache=bypass 26 ms
+search #2: HTTP 200 X-Cache=bypass 36 ms
+search #3: HTTP 200 X-Cache=bypass 33 ms
+DELETE: 204
+/ready: {"status":"ready","redis":"down"}
+/api/system/cache: {'enabled': True, 'redis': 'down', 'scope': 'this process'}
+/ready after restart: {"status":"ready","redis":"up"}

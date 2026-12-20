@@ -1,0 +1,2 @@
+anonymous: 401
+200 {"enabled": true, "redis": "up", "scope": "all processes", "hits": 6, "semantic_hits": 0, "misses": 3, "bypassed": 0, "stored": 3, "not_stored": 0, "bad_values": 0, "hit_ratio": 0.6667, "semantic_threshold": 0.95, "ttl_seconds": 3600, "this_process": {"miss": 29, "store": 21, "hit": 13, "not-stored": 6, "semantic-hit": 14}}

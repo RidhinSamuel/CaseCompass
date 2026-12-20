@@ -1,0 +1,6 @@
+LLM down #1: HTTP 503 X-Cache=None detail='The AI service did not respond in time. Please try again.'
+LLM down #2: HTTP 503 X-Cache=None detail='The AI service did not respond in time. Please try again.'
+LLM back #1: HTTP 200 cache=miss
+LLM back #2: HTTP 200 cache=hit
+empty case #1: HTTP 200 cache=miss answer='I could not find that in your documents.'
+empty case #2: HTTP 200 cache=miss answer='I could not find that in your documents.'

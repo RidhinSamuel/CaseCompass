@@ -121,7 +121,9 @@ def test_quota_check_locks_the_user_row_first(api):
     assert api.client.post("/api/documents", json={"title": "t", "raw_text": "x"}).status_code == 201
     first = str(api.db.statements[0])
     assert "FROM users" in first and "FOR UPDATE" in first
-    assert len(api.db.statements) == 2  # the lock, then the count
+    # the lock, the count, then the documents-version bump in the same transaction (T-B1-2)
+    assert len(api.db.statements) == 3
+    assert "UPDATE users SET docs_version" in str(api.db.statements[2])
 
 
 # --- T-A3-5: email normalisation --------------------------------------------------
