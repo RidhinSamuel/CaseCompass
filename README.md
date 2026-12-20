@@ -335,7 +335,7 @@ Requirements: Docker with Compose v2.
 ```bash
 git clone https://github.com/RidhinSamuel/CaseCompass.git
 cd CaseCompass
-cp .env.example backend/.env      # then set GEMINI_API_KEY (https://aistudio.google.com/apikey)
+cp .env.example backend/.env      # then set GEMINI_API_KEY (https://aistudio.google.com/apikey) and JWT_SECRET_KEY (the example has APP_ENV=production, which refuses to start without a strong secret)
 docker compose up --build
 docker compose exec backend alembic upgrade head   # first run: create tables
 ```

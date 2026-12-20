@@ -5,8 +5,13 @@ User model relies on the real DB. We mark it functional so the base test
 suite (smoke + unit) still runs everywhere.
 """
 import os
+import uuid
 
 import pytest
+from sqlalchemy import delete
+
+from app.db.session import SessionLocal
+from app.models.user import User
 
 needs_db = pytest.mark.skipif(
     os.getenv("RUN_FUNCTIONAL_TESTS") != "1",
@@ -17,7 +22,17 @@ needs_db = pytest.mark.skipif(
 @pytest.mark.functional
 @needs_db
 def test_register_login_me(client):
-    email = "alice@example.com"
+    # Unique per run, and deleted afterwards, so the test is repeatable on one DB.
+    email = f"alice-{uuid.uuid4().hex}@example.com"
+    try:
+        _register_login_me(client, email)
+    finally:
+        with SessionLocal() as db:
+            db.execute(delete(User).where(User.email == email))
+            db.commit()
+
+
+def _register_login_me(client, email):
     r = client.post(
         "/api/auth/register",
         json={"email": email, "password": "supersecret", "full_name": "Alice"},
