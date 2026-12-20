@@ -1,8 +1,10 @@
 name: CI
 
 on:
+  # Every push to any branch runs the full regression suite, so testers only
+  # need to look at what is new or changed.
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
     branches: [main]
 
@@ -35,13 +37,20 @@ jobs:
         run: uv sync --extra dev
 
       - name: Lint (ruff)
-        run: uv run ruff check app tests
+        run: uv run ruff check app tests eval
 
       - name: Smoke tests
         run: uv run pytest -m smoke --maxfail=1
 
       - name: Unit tests
         run: uv run pytest -m unit --cov=app --cov-report=term-missing
+
+      - name: Security tests (mock LLM, no network)
+        run: uv run pytest -m security
+
+      - name: Dependency audit (informational, does not fail the build yet)
+        continue-on-error: true
+        run: uv run --with pip-audit pip-audit
 
   # ------------------------------------------------------------------
   # Backend: functional tests against real Postgres (+ pgvector)
@@ -124,6 +133,9 @@ jobs:
 
       - name: Lint
         run: npm run lint --if-present
+
+      - name: Dependency audit (production deps, high severity fails)
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Unit tests
         run: npm test -- --run
