@@ -16,9 +16,9 @@
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.2.0",
-    "lucide-react": "^0.344.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-redux": "^9.1.0",
     "react-router-dom": "^7.18.8"
   },
@@ -26,8 +26,8 @@
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.0.0",
     "@types/node": "^20.11.0",
-    "@types/react": "^18.2.55",
-    "@types/react-dom": "^18.2.19",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.2.1",
     "happy-dom": "^15.11.0",
     "typescript": "^5.2.2",

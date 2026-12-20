@@ -260,7 +260,7 @@ curl -X POST localhost:8000/api/search -H "Authorization: Bearer $TOKEN" \
 
 ## 9. Frontend
 
-React 18 + TypeScript + Vite, state with **Redux Toolkit**, API calls with **RTK Query** (`frontend/src/api/apiSlice.ts`), icons from `lucide-react`, routing with `react-router-dom`.
+React 19 + TypeScript + Vite, state with **Redux Toolkit**, API calls with **RTK Query** (`frontend/src/api/apiSlice.ts`), icons from `lucide-react`, routing with `react-router-dom`.
 
 | Page | What it does |
 |---|---|
