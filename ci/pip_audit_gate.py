@@ -16,6 +16,9 @@ import sys
 from pathlib import Path
 
 WAIVERS = Path(__file__).with_name("pip_audit_waivers.json")
+# Direct dependencies that must appear (audited, not skipped) in the report. Guards against a
+# vacuous pass when pip-audit audits the wrong environment (e.g. only its own tool env).
+REQUIRED = ("fastapi", "fastembed")
 
 
 def load_waivers(path: Path = WAIVERS) -> list[dict]:
@@ -56,6 +59,14 @@ def evaluate(
     return failures, expired_hit, stale
 
 
+def missing_required(audit: dict, required: tuple[str, ...] = REQUIRED) -> list[str]:
+    """Names in `required` that the report did not audit (absent, or skipped by pip-audit)."""
+    audited = {
+        d["name"].lower() for d in audit.get("dependencies", []) if "skip_reason" not in d
+    }
+    return [r for r in required if r not in audited]
+
+
 def main() -> int:
     proc = subprocess.run(
         ["pip-audit", "--format", "json", "--progress-spinner", "off"],
@@ -66,6 +77,10 @@ def main() -> int:
         audit = json.loads(proc.stdout)
     except json.JSONDecodeError:
         print("pip-audit produced no JSON:", proc.stderr, file=sys.stderr)
+        return 2
+    missing = missing_required(audit)
+    if missing:
+        print(f"pip-audit did not audit {missing}: wrong environment?", file=sys.stderr)
         return 2
     failures, expired, stale = evaluate(audit, load_waivers(), dt.date.today())
     if stale:

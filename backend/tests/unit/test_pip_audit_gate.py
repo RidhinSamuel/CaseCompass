@@ -51,3 +51,11 @@ def test_committed_waiver_file_is_complete_and_dated():
     assert waivers
     for w in waivers:
         dt.date.fromisoformat(w["expires"])
+
+
+def test_report_missing_the_app_dependencies_is_flagged():
+    """T-A8-2: an empty report, or one of the wrong env, must not pass as 'no findings'."""
+    assert gate.missing_required({"dependencies": []}) == ["fastapi", "fastembed"]
+    skipped = {"dependencies": [{"name": "FastAPI", "skip_reason": "x"}, {"name": "fastembed"}]}
+    assert gate.missing_required(skipped) == ["fastapi"]
+    assert gate.missing_required({"dependencies": [{"name": "FastAPI"}, {"name": "fastembed"}]}) == []
