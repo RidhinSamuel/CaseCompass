@@ -1050,3 +1050,22 @@ Recommended order if the owner approves any: P1, then P3, then P4 (all measurabl
 12. **Human review of the evaluation questions** (about 30 of 150). Until then every number carries the README's caveat, and a question changed after the final test run would invalidate it. Can you do this before Batch D? (CC-112)
 13. **Root files from the original plan:** `planCaseCompass.prompt.md` and `medical-research-idea.txt` stay in the repo root, and the plan still lists things you decided not to build (LangChain pipeline, a `documents/` folder). Keep them as history, move them under `docs/`, or delete them? I have not touched them.
 14. **Dependency upgrades with breaking changes:** `react-router-dom` 6 to 7 is the only fix for the high npm advisory. Approve the upgrade (with the frontend tests as the safety net), or accept and document the risk? (CC-127)
+
+## Owner answers and decisions (recorded)
+
+| Q | Decision | Status |
+|---|---|---|
+| Q1 Redis use | Two uses: (1) login sessions (logout / revocation), (2) a **query cache**: embed the query, and on a hit return the stored answer and skip retrieval and the LLM. Cache entries are scoped per user (and per `case_id`) so one user never sees another's cached answer, and they are invalidated when that user uploads or deletes a document. | Decided; match threshold and exact design to be confirmed |
+| Q2 Cache policy | Evict least recently used (LRU) when full, plus a TTL. Track hits and misses and expose them. | Decided |
+| Q3 Redis optional? | Not answered. Recommendation: Redis is optional; if it is down, the cache is skipped (cache miss) and the app keeps working. | Awaiting owner OK |
+| Q4 What is a case | A "case" is a legal matter that groups documents (`case_id`). Recommendation: derive cases from `case_id`, no `cases` table. | Awaiting owner OK |
+| Q5 Chunk permissions, tags, source | Not answered. Recommendation: private-only scope. `permissions` defaults to `private`; `tags` are free labels filterable in search; `source` records upload or paste. | Awaiting owner answer |
+| Q6 Production compose / Caddy | Read as "no": remove the references to `docker-compose.prod.yml`, Caddy and `WORKER_REPLICAS` from `.env.example` and docs. | Decided (confirm) |
+| Q7 Chunk size | Keep 800 characters / 120 overlap for now. Hybrid chunking is a later step, after everything else is built, and needs the owner's approval first. Chunk size is not a tuning knob until then. | Decided |
+| Q8 Missed target | Record the result and continue. Never stop. Discuss next steps afterwards. | Decided |
+| Q9 Gemini model | Change the default to a smaller, cheaper model to avoid rate limits. Pick it from the model list once the key works. | Decided |
+| Q10 Auth | Duplicate email: keep `409` with a clear message. Token storage: owner unsure. Recommendation: `httpOnly` cookie (JavaScript cannot read it, which limits XSS theft) with `SameSite`, still accepting a Bearer header for API clients; the server validates the token on every request. `python-jose` to PyJWT: not answered, recommended. | Awaiting owner OK on cookie and PyJWT |
+| Q11 Quota | Build the per-user quota mechanism now, with the default value unlimited. Set real numbers later if API costs need it. | Decided |
+| Q12 Eval review | Owner is reviewing about 30 questions in parallel. Work continues meanwhile. | In progress (owner) |
+| Q13 Other files | `medical-research-idea.txt` is a separate project. It stays where it is and no agent may read it or take context from it. `planCaseCompass.prompt.md` stays as is. | Decided |
+| Q14 react-router upgrade | Not answered. Explanation: `npm audit` flags `react-router-dom` 6.x (open redirect, ReDoS). The fix is the 7.x release, a major upgrade needing small code changes and tests. Recommendation: yes. | Awaiting owner OK |
