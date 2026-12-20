@@ -136,19 +136,19 @@ export const Documents: React.FC = () => {
             </div>
 
             {errorMsg && (
-              <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: '#fca5a5', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+              <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: 'var(--danger-text)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
                 {errorMsg}
               </div>
             )}
 
             {successMsg && (
-              <div style={{ background: 'rgba(34, 197, 94, 0.15)', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: '#4ade80', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+              <div style={{ background: 'rgba(34, 197, 94, 0.15)', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: 'var(--success-text)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
                 {successMsg}
               </div>
             )}
 
             {warningMsg && (
-              <div role="alert" style={{ display: 'flex', gap: '0.6rem', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', borderRadius: '8px', padding: '0.75rem 1rem', color: '#fbbf24', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+              <div role="alert" style={{ display: 'flex', gap: '0.6rem', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', borderRadius: '8px', padding: '0.75rem 1rem', color: 'var(--warn-text)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
                 <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
                 <span>{warningMsg}</span>
               </div>
@@ -224,7 +224,7 @@ export const Documents: React.FC = () => {
                     </p>
                   )}
                   {fileError && (
-                    <p style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: '#f87171' }}>{fileError}</p>
+                    <p style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: 'var(--danger-text)' }}>{fileError}</p>
                   )}
                 </div>
               ) : (
@@ -266,7 +266,7 @@ export const Documents: React.FC = () => {
             {isLoading ? (
               <p style={{ color: 'var(--text-muted)' }}>Loading documents...</p>
             ) : isError && data === undefined ? (
-              <div role="alert" data-testid="documents-error" style={{ textAlign: 'center', padding: '3rem 1rem', color: '#fca5a5' }}>
+              <div role="alert" data-testid="documents-error" style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--danger-text)' }}>
                 <p>Could not load your documents. Please try again.</p>
                 <button type="button" className="btn-secondary" onClick={() => refetch()}>Retry</button>
               </div>
@@ -286,7 +286,7 @@ export const Documents: React.FC = () => {
                           <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.4rem' }}>{doc.source_filename}</p>
                         )}
                         {doc.case_id && (
-                          <span style={{ fontSize: '0.8rem', color: '#93c5fd', background: 'rgba(59, 130, 246, 0.15)', padding: '0.1rem 0.5rem', borderRadius: '4px', display: 'inline-block', marginBottom: '0.5rem' }}>
+                          <span style={{ fontSize: '0.8rem', color: 'var(--link)', background: 'rgba(59, 130, 246, 0.15)', padding: '0.1rem 0.5rem', borderRadius: '4px', display: 'inline-block', marginBottom: '0.5rem' }}>
                             Case: {doc.case_id}
                           </span>
                         )}
@@ -297,13 +297,13 @@ export const Documents: React.FC = () => {
                     </div>
 
                     {doc.status === 'failed' && doc.failure_reason && (
-                      <p data-testid="failure-reason" style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: '#fca5a5' }}>
+                      <p data-testid="failure-reason" style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: 'var(--danger-text)' }}>
                         <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
                         <span>{doc.failure_reason}</span>
                       </p>
                     )}
                     {doc.extraction && describeSkippedPages(doc.extraction) && (
-                      <p style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: '#fbbf24' }}>
+                      <p style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: 'var(--warn-text)' }}>
                         <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
                         <span>{describeSkippedPages(doc.extraction)} Not searchable.</span>
                       </p>
@@ -315,11 +315,11 @@ export const Documents: React.FC = () => {
                     )}
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1.5rem', marginTop: '0.75rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      <span>Chunks: <strong style={{ color: '#fff' }}>{doc.chunk_count}</strong></span>
+                      <span>Chunks: <strong style={{ color: 'var(--text-strong)' }}>{doc.chunk_count}</strong></span>
                       {doc.extraction && (
                         <span>
                           Pages read:{' '}
-                          <strong style={{ color: doc.extraction.text_page_count < doc.extraction.page_count ? '#fbbf24' : '#fff' }}>
+                          <strong style={{ color: doc.extraction.text_page_count < doc.extraction.page_count ? 'var(--warn-text)' : 'var(--text-strong)' }}>
                             {doc.extraction.text_page_count} / {doc.extraction.page_count}
                           </strong>
                         </span>
@@ -342,7 +342,7 @@ export const Documents: React.FC = () => {
                           onClick={() => handleDelete(doc.id, doc.title)}
                           disabled={actionId === doc.id}
                           className="btn-secondary"
-                          style={{ padding: '0.3rem 0.6rem', fontSize: '0.75rem', color: '#fca5a5' }}
+                          style={{ padding: '0.3rem 0.6rem', fontSize: '0.75rem', color: 'var(--danger-text)' }}
                           aria-label={`Delete ${doc.title}`}
                         >
                           <Trash2 size={13} /> Delete

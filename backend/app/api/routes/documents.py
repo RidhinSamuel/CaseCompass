@@ -5,17 +5,24 @@ import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy import Text, case, cast, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core.config import settings
+from app.core.text_safety import has_nul
 from app.db.session import get_db
 from app.models.document import Document
 from app.models.user import User
 from app.queue.rabbitmq import rabbitmq
-from app.schemas.document import DocumentCreate, DocumentRead
-from app.services.pdf_extract import PdfExtractionError, extract_pdf_text
+from app.schemas.document import DocumentCreate, DocumentRead, clean_case_id
+from app.services.pdf_extract import PdfExtractionError
+from app.services.pdf_isolation import (
+    PdfClientGoneError,
+    PdfReaderBusyError,
+    extract_pdf_text_isolated,
+)
 from app.workers.ingest_meta import public_failure_reason, valid_extraction
 
 log = logging.getLogger(__name__)
@@ -24,6 +31,58 @@ router = APIRouter(prefix="/api/documents", tags=["documents"])
 
 # Matches `client_max_body_size 10m` in frontend/nginx.conf.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+def _check_quota(db: Session, user: User, new_chars: int) -> None:
+    """409 if this document would exceed the per-user document or character cap (0 = off).
+
+    Atomic with the insert that follows (T-A3-4): the user's row is locked (`FOR UPDATE`)
+    before the count is read, and the lock is held until the caller commits, so a second
+    request of the same user waits here and then sees the first one's document. Other users
+    are not blocked.
+    """
+    max_docs = settings.max_documents_per_user
+    max_chars = settings.max_total_chars_per_user
+    if not max_docs and not max_chars:
+        return
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    count, chars = db.execute(
+        select(func.count(Document.id), func.coalesce(func.sum(func.length(Document.raw_text)), 0))
+        .where(Document.user_id == user.id)
+    ).one()
+    if max_docs and count >= max_docs:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Document limit reached ({max_docs} documents). Delete one to add another.",
+        )
+    if max_chars and chars + new_chars > max_chars:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Storage limit reached ({max_chars} characters in total). Delete a document first.",
+        )
+
+
+def _persist(
+    db: Session, user: User, *, title: str, case_id: str | None, raw_text: str,
+    metadata: dict, source_filename: str | None, mime_type: str | None,
+) -> Document:
+    """Blocking part of a save (quota query, insert, commit); run it in a worker thread."""
+    _check_quota(db, user, len(raw_text))
+    metadata = {k: v for k, v in metadata.items() if k != "ingest"}
+    doc = Document(
+        user_id=user.id,
+        case_id=case_id,
+        title=title,
+        source_filename=source_filename,
+        mime_type=mime_type,
+        raw_text=raw_text,
+        status="pending",
+        doc_metadata=metadata,
+    )
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+    return doc
 
 
 async def _save_and_queue(
@@ -40,22 +99,13 @@ async def _save_and_queue(
     """Persist a pending document and publish its ingestion job.
 
     The `ingest` metadata key belongs to the worker (attempt counter, failure reason),
-    so a client-supplied one is dropped.
+    so a client-supplied one is dropped. All database work runs in a worker thread
+    (`asyncio.to_thread`) so a slow query never stalls the event loop (CC-015).
     """
-    metadata = {k: v for k, v in metadata.items() if k != "ingest"}
-    doc = Document(
-        user_id=user.id,
-        case_id=case_id,
-        title=title,
-        source_filename=source_filename,
-        mime_type=mime_type,
-        raw_text=raw_text,
-        status="pending",
-        doc_metadata=metadata,
+    doc = await asyncio.to_thread(
+        _persist, db, user, title=title, case_id=case_id, raw_text=raw_text,
+        metadata=metadata, source_filename=source_filename, mime_type=mime_type,
     )
-    db.add(doc)
-    db.commit()
-    db.refresh(doc)
     await _queue(doc.id)
     return doc
 
@@ -102,6 +152,7 @@ async def create_document(
 
 @router.post("/upload", response_model=DocumentRead, status_code=status.HTTP_201_CREATED)
 async def upload_document(
+    request: Request,
     title: str = Form(..., min_length=1, max_length=512),
     case_id: str | None = Form(None, max_length=128),
     file: UploadFile = File(...),
@@ -113,7 +164,16 @@ async def upload_document(
     The response's `extraction` field reports pages that could not be read
     (scanned or blank), so a partly scanned PDF is not mistaken for complete.
     """
-    filename = file.filename or ""
+    if title is not None and has_nul(title):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "title must not contain the NUL character (\\u0000)",
+        )
+    try:
+        case_id = clean_case_id(case_id)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    filename = (file.filename or "").replace("\x00", "")  # Postgres text cannot hold NUL
     if not filename.lower().endswith(".pdf"):
         raise HTTPException(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Only .pdf files are supported"
@@ -130,9 +190,20 @@ async def upload_document(
         )
 
     try:
-        text, report = await asyncio.to_thread(extract_pdf_text, data)
+        # A child process, not a thread: it is killed at the time box and cannot freeze the API.
+        text, report = await extract_pdf_text_isolated(
+            data,
+            user_id=str(current_user.id),
+            is_disconnected=request.is_disconnected,
+        )
     except PdfExtractionError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    except PdfReaderBusyError as exc:  # no free reader slot (T-A3-7): retry later
+        raise HTTPException(
+            exc.status_code, exc.message, headers={"Retry-After": str(exc.retry_after)}
+        ) from exc
+    except PdfClientGoneError:  # nobody is listening any more; stop without storing anything
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Client closed the request") from None
     if report.skipped_pages:
         log.info(
             "PDF %r: text read from %d of %d pages; skipped pages %s (scanned or blank)",
@@ -146,7 +217,7 @@ async def upload_document(
         db,
         current_user,
         title=title,
-        case_id=case_id or None,
+        case_id=case_id,
         raw_text=text,
         # The extraction report is returned to the client so the user can see
         # which pages were not read, instead of assuming the whole file was.
@@ -277,10 +348,17 @@ async def retry_document(
     queued again (T-A1b-08).
     """
     try:
-        doc = _get_owned(db, current_user, document_id)
+        doc = await asyncio.to_thread(_requeue_failed, db, current_user, document_id)
     except (ValueError, TypeError, RecursionError):
-        db.rollback()
+        await asyncio.to_thread(db.rollback)
         return await _retry_undecodable(db, current_user, document_id)
+    await _queue(doc.id)
+    return doc
+
+
+def _requeue_failed(db: Session, user: User, document_id: uuid.UUID) -> Document:
+    """Blocking part of a retry: load the owner's failed row and set it back to pending."""
+    doc = _get_owned(db, user, document_id)
     if doc.status != "failed":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -289,11 +367,10 @@ async def retry_document(
     doc.status = "pending"
     db.commit()
     db.refresh(doc)
-    await _queue(doc.id)
     return doc
 
 
-async def _retry_undecodable(db: Session, user: User, document_id: uuid.UUID) -> Any:
+def _reset_undecodable(db: Session, user: User, document_id: uuid.UUID) -> None:
     current = db.execute(
         select(Document.status).where(Document.id == document_id, Document.user_id == user.id)
     ).scalar_one_or_none()
@@ -310,6 +387,12 @@ async def _retry_undecodable(db: Session, user: User, document_id: uuid.UUID) ->
         .values(status="pending", doc_metadata={})
     )
     db.commit()
+
+
+async def _retry_undecodable(db: Session, user: User, document_id: uuid.UUID) -> Any:
+    await asyncio.to_thread(_reset_undecodable, db, user, document_id)
     await _queue(document_id)
-    rows = _safe_read_rows(db, Document.id == document_id, Document.user_id == user.id)
+    rows = await asyncio.to_thread(
+        _safe_read_rows, db, Document.id == document_id, Document.user_id == user.id
+    )
     return rows[0]

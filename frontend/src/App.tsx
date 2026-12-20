@@ -10,6 +10,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Documents } from './pages/Documents';
 import { Search } from './pages/Search';
 import { Settings } from './pages/Settings';
+import { CaseDetail } from './pages/CaseDetail';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, checked } = useAppSelector((state) => state.auth);
@@ -25,6 +26,12 @@ export const App: React.FC = () => {
   // Asks the server who we are: succeeds when the session cookies are valid
   // (refreshing them if needed, see baseQueryWithAuth), fails with 401 otherwise.
   const { data: user, isError } = useGetMeQuery();
+
+  // Apply the chosen theme to <html>; the CSS variables do the rest.
+  const themeMode = useAppSelector((state) => state.theme.mode);
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', themeMode);
+  }, [themeMode]);
 
   useEffect(() => {
     if (user) {
@@ -59,6 +66,14 @@ export const App: React.FC = () => {
               element={
                 <ProtectedRoute>
                   <Documents />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/cases/:caseId"
+              element={
+                <ProtectedRoute>
+                  <CaseDetail />
                 </ProtectedRoute>
               }
             />

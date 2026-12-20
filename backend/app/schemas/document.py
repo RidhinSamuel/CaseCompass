@@ -1,10 +1,17 @@
 """Pydantic schemas for documents and search results."""
+import json
 import math
 import uuid
 from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.config import settings
+from app.core.text_safety import limit_error, reject_nul, reject_nul_deep
+
+# Metadata keys the server writes itself; a client-supplied value is dropped.
+RESERVED_METADATA_KEYS = frozenset({"ingest", "extraction", "page_count"})
 
 
 def _all_finite(value: Any) -> bool:
@@ -21,19 +28,68 @@ def _all_finite(value: Any) -> bool:
     return True
 
 
+def _depth(value: Any) -> int:
+    """Nesting depth of a JSON value (iterative, so a deep payload cannot recurse)."""
+    deepest = 0
+    stack = [(value, 1)]
+    while stack:
+        item, level = stack.pop()
+        if isinstance(item, dict):
+            children = list(item.values())
+        elif isinstance(item, list):
+            children = item
+        else:
+            continue
+        deepest = max(deepest, level)
+        stack.extend((c, level + 1) for c in children)
+    return deepest
+
+
+def clean_case_id(value: str | None) -> str | None:
+    """Blank (empty or whitespace-only) case id means "no case" (None) on every create
+    path; a NUL byte is rejected because Postgres cannot store it in text (T-B2-1, T-B2-3).
+    Any other id is kept exactly as given."""
+    if value is None:
+        return None
+    reject_nul(value, "case_id")
+    return value if value.strip() else None
+
+
 class DocumentCreate(BaseModel):
     title: str = Field(min_length=1, max_length=512)
     case_id: str | None = Field(default=None, max_length=128)
     raw_text: str = Field(min_length=1)
     metadata: dict = Field(default_factory=dict)
 
+    @field_validator("title")
+    @classmethod
+    def _title_no_nul(cls, value: str) -> str:
+        return reject_nul(value, "title")
+
+    @field_validator("case_id")
+    @classmethod
+    def _clean_case_id(cls, value: str | None) -> str | None:
+        return clean_case_id(value)
+
+    @field_validator("raw_text")
+    @classmethod
+    def _raw_text_cap(cls, value: str) -> str:
+        if len(value) > settings.max_raw_text_chars:
+            raise limit_error(f"raw_text is longer than {settings.max_raw_text_chars} characters")
+        return reject_nul(value, "raw_text")
+
     @field_validator("metadata")
     @classmethod
     def _finite_numbers_only(cls, value: dict) -> dict:
         """Reject NaN / Infinity / 1e400: Postgres JSONB cannot store them (T-A1b-04)."""
         if not _all_finite(value):
-            raise ValueError("metadata must not contain NaN or Infinity")
-        return value
+            raise limit_error("metadata must not contain NaN or Infinity")
+        if _depth(value) > settings.max_metadata_depth:
+            raise limit_error(f"metadata is nested deeper than {settings.max_metadata_depth} levels")
+        reject_nul_deep(value, "metadata")
+        if len(json.dumps(value, separators=(",", ":"))) > settings.max_metadata_bytes:
+            raise limit_error(f"metadata is larger than {settings.max_metadata_bytes} bytes")
+        return {k: v for k, v in value.items() if k not in RESERVED_METADATA_KEYS}
 
 
 class ExtractionReport(BaseModel):
@@ -64,8 +120,18 @@ class DocumentRead(BaseModel):
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=1024)
-    case_id: str | None = None
+    case_id: str | None = Field(default=None, max_length=128)
     top_k: int = Field(default=5, ge=1, le=20)
+
+    @field_validator("query")
+    @classmethod
+    def _query_no_nul(cls, value: str) -> str:
+        return reject_nul(value, "query")
+
+    @field_validator("case_id")
+    @classmethod
+    def _clean_case_id(cls, value: str | None) -> str | None:
+        return clean_case_id(value)
 
 
 class SearchHit(BaseModel):

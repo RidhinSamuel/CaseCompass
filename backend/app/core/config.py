@@ -19,6 +19,10 @@ _INSECURE_SECRETS = {
 }
 
 
+# Measured resident size of one API process with the embedding model loaded (README section 12).
+API_PROCESS_FOOTPRINT_MB = 580
+
+
 class Settings(BaseSettings):
     """Central settings object. Values are read from env vars and `.env`."""
 
@@ -164,6 +168,36 @@ class Settings(BaseSettings):
     register_rate_limit_per_minute: int = Field(
         default=5, ge=0, alias="REGISTER_RATE_LIMIT_PER_MINUTE"
     )
+
+    # --- Upload and storage limits (CC-014) ---
+    # Longest `raw_text` accepted by POST /api/documents and the longest text read from a PDF.
+    max_raw_text_chars: int = Field(default=2_000_000, ge=1, alias="MAX_RAW_TEXT_CHARS")
+    # Size (bytes of compact JSON) and nesting depth allowed for client `metadata`.
+    max_metadata_bytes: int = Field(default=16_384, ge=2, alias="MAX_METADATA_BYTES")
+    max_metadata_depth: int = Field(default=6, ge=1, alias="MAX_METADATA_DEPTH")
+    # A PDF with more pages is refused with 422; reading one PDF may take this long at most.
+    max_pdf_pages: int = Field(default=500, ge=1, alias="MAX_PDF_PAGES")
+    pdf_extract_timeout_seconds: float = Field(
+        default=30.0, gt=0, alias="PDF_EXTRACT_TIMEOUT_SECONDS"
+    )
+    # Each PDF is read in a child process (see app/services/pdf_isolation.py) that is killed at
+    # the time box. Its address space is capped at PDF_EXTRACT_MEMORY_MB (0 = no cap) and at most
+    # PDF_EXTRACT_MAX_PARALLEL such processes run at once per API process (T-A3-10). Budget:
+    # WEB_CONCURRENCY x (API_PROCESS_FOOTPRINT_MB + MAX_PARALLEL x MEMORY_MB) must stay inside
+    # the container's memory limit; the defaults (2 x (580 + 2 x 220) = 2040 MB) fit the 2 GB
+    # `mem_limit` of the backend in docker-compose.yml (README section 12, checked by a test).
+    pdf_extract_memory_mb: int = Field(default=220, ge=0, alias="PDF_EXTRACT_MEMORY_MB")
+    pdf_extract_max_parallel: int = Field(default=2, ge=1, alias="PDF_EXTRACT_MAX_PARALLEL")
+    # Fair sharing of those slots per API process (T-A3-7): one user may hold (run or wait for)
+    # at most MAX_PER_USER of them (more: 429), and a request waits at most QUEUE_WAIT seconds
+    # for a free slot (then 503 with Retry-After). 0 = do not wait at all.
+    pdf_extract_max_per_user: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_USER")
+    pdf_extract_queue_wait_seconds: float = Field(
+        default=1.0, ge=0, alias="PDF_EXTRACT_QUEUE_WAIT_SECONDS"
+    )
+    # Per-user caps, checked before each new document (409 when full). 0 = no cap.
+    max_documents_per_user: int = Field(default=0, ge=0, alias="MAX_DOCUMENTS_PER_USER")
+    max_total_chars_per_user: int = Field(default=0, ge=0, alias="MAX_TOTAL_CHARS_PER_USER")
 
     # --- CORS ---
     # Accepts a JSON list or a comma-separated string, e.g.

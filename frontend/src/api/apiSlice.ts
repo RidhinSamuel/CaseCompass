@@ -31,6 +31,28 @@ export interface Document {
   failure_reason?: string | null;
 }
 
+// A case is derived from `case_id`: the caller's documents that share it.
+export interface CaseSummary {
+  case_id: string;
+  document_count: number;
+  chunk_count: number;
+  // Documents per status; only statuses that occur are present.
+  status_counts: Record<string, number>;
+  last_activity: string;
+}
+
+export interface CaseDetail extends CaseSummary {
+  documents: Document[];
+}
+
+// Non-secret configuration shown on the Settings page.
+export interface SystemInfo {
+  embedding_model: string;
+  embedding_dim: number;
+  llm_model: string;
+  rerank_model: string;
+}
+
 export interface SearchHit {
   chunk_id: string;
   document_id: string;
@@ -147,7 +169,7 @@ const baseQueryWithAuth: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQuery
 export const apiSlice = createApi({
   reducerPath: 'api',
   baseQuery: baseQueryWithAuth,
-  tagTypes: ['Document', 'User'],
+  tagTypes: ['Document', 'User', 'Case'],
   endpoints: (builder) => ({
     registerUser: builder.mutation<User, RegisterRequest>({
       query: (userData) => ({
@@ -185,13 +207,25 @@ export const apiSlice = createApi({
       query: () => '/documents',
       providesTags: ['Document'],
     }),
+    getCases: builder.query<CaseSummary[], void>({
+      query: () => '/cases',
+      providesTags: ['Case'],
+    }),
+    getCase: builder.query<CaseDetail, string>({
+      // The id is free text: encode it so `/`, `?`, `#` and `%` stay inside one path segment.
+      query: (caseId) => `/cases/${encodeURIComponent(caseId)}`,
+      providesTags: ['Case'],
+    }),
+    getSystemInfo: builder.query<SystemInfo, void>({
+      query: () => '/system/info',
+    }),
     createDocument: builder.mutation<Document, CreateDocumentRequest>({
       query: (docData) => ({
         url: '/documents',
         method: 'POST',
         body: docData,
       }),
-      invalidatesTags: ['Document'],
+      invalidatesTags: ['Document', 'Case'],
     }),
     uploadDocument: builder.mutation<Document, FormData>({
       // No Content-Type header: the browser adds the multipart boundary.
@@ -200,15 +234,15 @@ export const apiSlice = createApi({
         method: 'POST',
         body: formData,
       }),
-      invalidatesTags: ['Document'],
+      invalidatesTags: ['Document', 'Case'],
     }),
     deleteDocument: builder.mutation<void, string>({
       query: (id) => ({ url: `/documents/${id}`, method: 'DELETE' }),
-      invalidatesTags: ['Document'],
+      invalidatesTags: ['Document', 'Case'],
     }),
     retryDocument: builder.mutation<Document, string>({
       query: (id) => ({ url: `/documents/${id}/retry`, method: 'POST' }),
-      invalidatesTags: ['Document'],
+      invalidatesTags: ['Document', 'Case'],
     }),
     searchCases: builder.mutation<SearchResponse, SearchRequest>({
       query: (searchParams) => ({
@@ -226,6 +260,9 @@ export const {
   useLogoutUserMutation,
   useGetMeQuery,
   useGetDocumentsQuery,
+  useGetCasesQuery,
+  useGetCaseQuery,
+  useGetSystemInfoQuery,
   useCreateDocumentMutation,
   useUploadDocumentMutation,
   useDeleteDocumentMutation,

@@ -39,6 +39,39 @@ for _ in $(seq 1 90); do
 done
 [ "$STATUS" = "ready" ] || { echo "document status: $STATUS"; exit 1; }
 
+echo "upload PDF (read by the pdf_worker child process inside the backend image)"
+PDF="$(mktemp --suffix=.pdf)"
+python3 - "$PDF" <<'PY'
+import sys
+content = b"BT /F1 12 Tf 72 712 Td (Smoke PDF: the appeal is dismissed with costs.) Tj ET"
+objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+out, offs = bytearray(b"%PDF-1.4\n"), []
+for i, body in enumerate(objs, 1):
+    offs.append(len(out))
+    out += b"%d 0 obj\n" % i + body + b"\nendobj\n"
+xref = len(out)
+out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+out += b"".join(b"%010d 00000 n \n" % o for o in offs)
+out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+open(sys.argv[1], "wb").write(out)
+PY
+curl -fsS -b "$JAR" -X POST "$BASE/api/documents/upload" -H "Origin: $ORIGIN" \
+  -F "title=Smoke PDF" -F "file=@$PDF;type=application/pdf" | python3 -c "
+import sys, json
+d = json.load(sys.stdin)
+assert d['extraction']['page_count'] == 1 and d['extraction']['text_page_count'] == 1, d
+print('PDF stored:', d['id'])
+"
+printf '%%PDF-1.4 not really a pdf' > "$PDF"
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "$BASE/api/documents/upload" \
+  -H "Origin: $ORIGIN" -F "title=Broken PDF" -F "file=@$PDF;type=application/pdf")
+[ "$CODE" = "422" ] || { echo "broken PDF: expected 422, got $CODE"; exit 1; }
+rm -f "$PDF"
+
 echo "search"
 RESP=$(curl -fsS -b "$JAR" -X POST "$BASE/api/search" -H "Origin: $ORIGIN" -H "Content-Type: application/json" \
   -d '{"query":"What rate of compensation for delay in possession?","top_k":3}')

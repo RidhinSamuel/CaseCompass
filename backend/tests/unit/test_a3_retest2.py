@@ -1,0 +1,139 @@
+"""Retest A3 (second round): regression tests for new defects T-A3-11, T-A3-12, T-A3-13.
+
+Each test is a strict expected failure until its defect is fixed; then only the marker is
+removed. No real PDF, database or server is needed.
+"""
+import asyncio
+import contextvars
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from app.core.config import API_PROCESS_FOOTPRINT_MB, Settings, settings
+from app.services import pdf_isolation
+
+pytestmark = pytest.mark.unit
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+# --- T-A3-11 ---------------------------------------------------------------------------
+
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="T-A3-11: two accounts that keep re-submitting slow PDFs hold every "
+                   "reader slot of a process, so every other user's PDF upload gets 503")
+def test_two_accounts_cannot_lock_everyone_else_out_of_the_pdf_reader(monkeypatch):
+    """Two users each keep one slow parse running back to back (as a script re-submitting a
+    PDF that takes the whole time box would). A third user uploading every 0.3 s must get
+    through most of the time. If the fix adds a setting (for example a per-user budget of
+    reader seconds), set it here to a value that scales with these short times; do not weaken
+    the assertion."""
+    monkeypatch.setattr(settings, "pdf_extract_max_parallel", 2)
+    monkeypatch.setattr(settings, "pdf_extract_max_per_user", 1)
+    monkeypatch.setattr(settings, "pdf_extract_queue_wait_seconds", 0.1)
+    monkeypatch.setattr(settings, "pdf_extract_timeout_seconds", 10)
+    answer = json.dumps({"text": "ok", "report": {"page_count": 1, "text_page_count": 1}})
+    slow = [sys.executable, "-c", f"import time; time.sleep(3); print({answer!r})"]
+    fast = [sys.executable, "-c", f"print({answer!r})"]
+    is_victim = contextvars.ContextVar("is_victim", default=False)
+    monkeypatch.setattr(pdf_isolation, "worker_command", lambda: fast if is_victim.get() else slow)
+
+    async def scenario():
+        end = time.monotonic() + 4.0
+
+        async def hog(user):
+            while time.monotonic() < end:
+                try:
+                    await pdf_isolation.extract_pdf_text_isolated(b"%PDF-", user_id=user)
+                except Exception:  # noqa: BLE001 - a refusal just means "try again"
+                    await asyncio.sleep(0.05)
+
+        async def victim():
+            results = []
+            is_victim.set(True)  # this task's context only: its own parse is quick
+            await asyncio.sleep(0.3)
+            while time.monotonic() < end - 0.3:
+                try:
+                    await pdf_isolation.extract_pdf_text_isolated(b"%PDF-", user_id="victim")
+                    results.append("ok")
+                except pdf_isolation.PdfReaderBusyError as exc:
+                    results.append(exc.status_code)
+                await asyncio.sleep(0.3)
+            return results
+
+        *_, got = await asyncio.gather(hog("hog-a"), hog("hog-b"), victim())
+        return got
+
+    got = asyncio.run(scenario())
+    served = got.count("ok")
+    assert served * 2 >= len(got), f"victim served {served} of {len(got)} times: {got}"
+
+
+# --- T-A3-12 ---------------------------------------------------------------------------
+
+def _nginx_x_forwarded_for(conf: str, forged: str, peer: str) -> str:
+    """The X-Forwarded-For value the shipped nginx config sends upstream."""
+    m = re.search(r"proxy_set_header\s+X-Forwarded-For\s+(\S+);", conf)
+    assert m, "nginx.conf no longer sets X-Forwarded-For; update this test"
+    value = m.group(1)
+    if value == "$proxy_add_x_forwarded_for":  # appends: client header + ", " + peer
+        return f"{forged}, {peer}"
+    if value == "$remote_addr":
+        return peer
+    raise AssertionError(f"unknown X-Forwarded-For value {value!r}; update this test")
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="T-A3-12: behind the shipped nginx, uvicorn takes the client IP from "
+                   "the left of X-Forwarded-For, which the client writes, so per-IP rate limits "
+                   "(register, login) can be bypassed")
+def test_client_ip_behind_the_shipped_nginx_cannot_be_forged():
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    dockerfile = (REPO / "backend" / "Dockerfile").read_text()
+    m = re.search(r"--forwarded-allow-ips[= ]'?([^'\s\"]+)", dockerfile)
+    trusted = m.group(1) if m else "127.0.0.1"
+    conf = (REPO / "frontend" / "nginx.conf").read_text()
+    real_client, nginx_peer = "198.51.100.7", "172.18.0.5"  # nginx container on the compose net
+    # nginx sees the real client as $remote_addr; uvicorn sees nginx as the TCP peer.
+    xff = _nginx_x_forwarded_for(conf, forged="203.0.113.99", peer=real_client)
+    seen = {}
+
+    async def app(scope, receive, send):
+        seen["client"] = scope["client"][0]
+
+    async def call():
+        scope = {"type": "http", "scheme": "http", "client": (nginx_peer, 40000),
+                 "headers": [(b"x-forwarded-for", xff.encode())]}
+        await ProxyHeadersMiddleware(app, trusted_hosts=trusted)(scope, None, None)
+
+    asyncio.run(call())
+    assert seen["client"] == real_client, f"rate limits would key on {seen['client']!r}"
+
+
+# --- T-A3-13 ---------------------------------------------------------------------------
+
+# Measured on uvicorn 0.52 with `--workers 2` (retest A3, second round): the supervisor process
+# 28 MB and the multiprocessing resource tracker 16 MB resident, besides the two workers.
+UVICORN_SUPERVISOR_MB = 44
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError,
+                   reason="T-A3-13: the documented memory budget leaves out uvicorn's supervisor "
+                   "and resource tracker, so the defaults exceed the 2 GB mem_limit")
+def test_memory_budget_counts_every_process_in_the_backend_container():
+    compose = (REPO / "docker-compose.yml").read_text()
+    block = re.search(r"^  backend:\n(.*?)(?=^  \w[\w-]*:\n)", compose, re.S | re.M).group(1)
+    size, unit = re.search(r"^\s+mem_limit:\s*(\d+)([gm])", block, re.M).groups()
+    limit = int(size) * (1024 if unit == "g" else 1)
+    dockerfile = (REPO / "backend" / "Dockerfile").read_text()
+    workers = int(re.search(r"WEB_CONCURRENCY:-(\d+)", dockerfile).group(1))
+    fields = Settings.model_fields
+    budget = (workers * (API_PROCESS_FOOTPRINT_MB + fields["pdf_extract_max_parallel"].default
+                         * fields["pdf_extract_memory_mb"].default)
+              + UVICORN_SUPERVISOR_MB)
+    assert budget <= limit, f"{budget} MB > {limit} MB"

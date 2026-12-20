@@ -1,157 +1,150 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useGetDocumentsQuery, useGetMeQuery } from '../api/apiSlice';
-import { FileText, Search, ShieldCheck, Database, ArrowRight, Clock, PlusCircle } from 'lucide-react';
+import { useGetCasesQuery, useGetDocumentsQuery, useGetMeQuery } from '../api/apiSlice';
+import { StatusBadge } from '../components/StatusBadge';
+import { FileText, Search, ArrowRight, Clock, PlusCircle, Briefcase, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { POLL_INTERVAL_MS } from './Documents';
+
+const ACTIVE = ['pending', 'processing'];
+const STATUS_ORDER = ['ready', 'processing', 'pending', 'failed'];
 
 export const Dashboard: React.FC = () => {
   const { data: user } = useGetMeQuery();
-  const { data: documents = [], isLoading } = useGetDocumentsQuery();
+  // Poll only while some document is still being processed (same rule as Documents).
+  const [pollingInterval, setPollingInterval] = useState(0);
+  const docsQ = useGetDocumentsQuery(undefined, { pollingInterval });
+  const casesQ = useGetCasesQuery(undefined, { pollingInterval });
+  const documents = docsQ.data ?? [];
+  const cases = casesQ.data ?? [];
 
-  const readyDocs = documents.filter((d) => d.status === 'ready');
-  const pendingDocs = documents.filter((d) => d.status === 'pending' || d.status === 'processing');
-  const totalChunks = documents.reduce((sum, d) => sum + (d.chunk_count || 0), 0);
+  const hasActive = documents.some((d) => ACTIVE.includes(d.status));
+  useEffect(() => {
+    setPollingInterval(hasActive ? POLL_INTERVAL_MS : 0);
+  }, [hasActive]);
+
+  const count = (pred: (s: string) => boolean) => documents.filter((d) => pred(d.status)).length;
+  const ready = count((s) => s === 'ready');
+  const inProgress = count((s) => ACTIVE.includes(s));
+  const failed = count((s) => s === 'failed');
+  const chunks = documents.reduce((sum, d) => sum + (d.chunk_count || 0), 0);
+  const loading = docsQ.isLoading || casesQ.isLoading;
+  const listError = docsQ.isError || casesQ.isError;
+  // While loading, or when the lists failed, no number is shown (a count of 0 would be
+  // made up, not read from data).
+  const val = (n: number) => (docsQ.isLoading ? '…' : docsQ.isError ? '–' : n);
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 1rem 3rem' }}>
-      {/* Header Banner */}
-      <div className="glass-panel" style={{ padding: '2rem 2.5rem', marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div className="page-wrap" style={{ maxWidth: '1200px' }}>
+      <div className="glass-panel page-header">
         <div>
-          <span className="badge badge-blue" style={{ marginBottom: '0.5rem', display: 'inline-block' }}>User-Isolated RAG Active</span>
-          <h1 style={{ fontSize: '2rem', fontWeight: 700, marginTop: '0.25rem' }}>
-            Welcome back, {user?.full_name || 'Counsel'}!
-          </h1>
-          <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem', fontSize: '0.95rem' }}>
-            Manage your legal documents, track asynchronous vector chunking, and run user-scoped hybrid search queries.
+          <h1 style={{ fontSize: '1.8rem', fontWeight: 700 }}>Welcome back, {user?.full_name || 'Counsel'}</h1>
+          <p className="muted" style={{ marginTop: '0.4rem', fontSize: '0.95rem' }}>
+            Your cases and documents. Everything shown here belongs to your account only.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '1rem' }}>
-          <Link to="/documents" className="btn-primary">
-            <PlusCircle size={18} /> Upload Case File
-          </Link>
-          <Link to="/search" className="btn-secondary">
-            <Search size={18} /> AI Research
-          </Link>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <Link to="/documents" className="btn-primary"><PlusCircle size={18} aria-hidden="true" /> Upload Case File</Link>
+          <Link to="/search" className="btn-secondary"><Search size={18} aria-hidden="true" /> AI Research</Link>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.5rem', marginBottom: '2.5rem' }}>
-        <div className="glass-panel glass-panel-interactive" style={{ padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 500 }}>Total Documents</p>
-              <h3 style={{ fontSize: '2.2rem', fontWeight: 700, marginTop: '0.25rem' }}>{isLoading ? '...' : documents.length}</h3>
-            </div>
-            <div style={{ padding: '0.75rem', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.15)' }}>
-              <FileText size={24} color="#60a5fa" />
-            </div>
-          </div>
-          <span style={{ fontSize: '0.8rem', color: '#4ade80', display: 'inline-flex', alignItems: 'center', gap: '0.25rem', marginTop: '0.75rem' }}>
-            {readyDocs.length} ready for search
-          </span>
+      {listError && (
+        <div role="alert" data-testid="dashboard-error" className="alert-error" style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>Could not load your dashboard data.</span>
+          <button type="button" className="btn-secondary" onClick={() => { docsQ.refetch(); casesQ.refetch(); }}>Retry</button>
         </div>
+      )}
 
-        <div className="glass-panel glass-panel-interactive" style={{ padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 500 }}>Embedded Chunks</p>
-              <h3 style={{ fontSize: '2.2rem', fontWeight: 700, marginTop: '0.25rem' }}>{isLoading ? '...' : totalChunks}</h3>
-            </div>
-            <div style={{ padding: '0.75rem', borderRadius: '10px', background: 'rgba(139, 92, 246, 0.15)' }}>
-              <Database size={24} color="#c084fc" />
-            </div>
-          </div>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.75rem', display: 'block' }}>
-            384-dim HuggingFace vectors
-          </span>
+      <section aria-label="Document counts" className="stat-grid">
+        <div className="glass-panel stat-card">
+          <p className="stat-label"><FileText size={14} aria-hidden="true" /> Documents</p>
+          <p className="stat-value" data-testid="count-total">{val(documents.length)}</p>
+          <p className="muted" style={{ fontSize: '0.8rem' }}>{val(chunks)} searchable {chunks === 1 ? 'chunk' : 'chunks'}</p>
         </div>
-
-        <div className="glass-panel glass-panel-interactive" style={{ padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 500 }}>Ingestion Queue</p>
-              <h3 style={{ fontSize: '2.2rem', fontWeight: 700, marginTop: '0.25rem' }}>{isLoading ? '...' : pendingDocs.length}</h3>
-            </div>
-            <div style={{ padding: '0.75rem', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.15)' }}>
-              <Clock size={24} color="#fbbf24" />
-            </div>
-          </div>
-          <span style={{ fontSize: '0.8rem', color: pendingDocs.length > 0 ? '#fbbf24' : '#4ade80', marginTop: '0.75rem', display: 'block' }}>
-            {pendingDocs.length > 0 ? 'RabbitMQ workers processing' : 'Queue idle'}
-          </span>
+        <div className="glass-panel stat-card">
+          <p className="stat-label"><CheckCircle2 size={14} aria-hidden="true" /> Ready</p>
+          <p className="stat-value" data-testid="count-ready">{val(ready)}</p>
         </div>
-
-        <div className="glass-panel glass-panel-interactive" style={{ padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 500 }}>Privacy Protection</p>
-              <h3 style={{ fontSize: '1.4rem', fontWeight: 700, marginTop: '0.5rem', color: '#4ade80' }}>100% Enforced</h3>
-            </div>
-            <div style={{ padding: '0.75rem', borderRadius: '10px', background: 'rgba(34, 197, 94, 0.15)' }}>
-              <ShieldCheck size={24} color="#4ade80" />
-            </div>
-          </div>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.75rem', display: 'block' }}>
-            Strict SQL metadata scoping
-          </span>
+        <div className="glass-panel stat-card">
+          <p className="stat-label"><Clock size={14} aria-hidden="true" /> In progress</p>
+          <p className="stat-value" data-testid="count-progress">{val(inProgress)}</p>
         </div>
-      </div>
+        <div className="glass-panel stat-card">
+          <p className="stat-label"><AlertTriangle size={14} aria-hidden="true" /> Failed</p>
+          <p className="stat-value" data-testid="count-failed">{val(failed)}</p>
+          {failed > 0 && (
+            <Link to="/documents" className="link" style={{ fontSize: '0.85rem' }}>Review and retry</Link>
+          )}
+        </div>
+      </section>
 
-      {/* Recent Documents Table */}
-      <div className="glass-panel" style={{ padding: '2rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Recent Case Documents</h2>
-          <Link to="/documents" style={{ color: '#60a5fa', textDecoration: 'none', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-            View all ({documents.length}) <ArrowRight size={16} />
+      <section className="glass-panel" style={{ padding: '1.5rem', marginBottom: '2rem' }} aria-labelledby="cases-heading">
+        <h2 id="cases-heading" style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '1rem' }}>
+          <Briefcase size={18} aria-hidden="true" /> Cases
+        </h2>
+        {casesQ.isLoading ? (
+          <p role="status" className="muted">Loading cases...</p>
+        ) : casesQ.isError ? null : cases.length === 0 ? (
+          <p data-testid="cases-empty" className="muted">
+            No cases yet. Give a document a Case ID when you upload it and the case appears here.
+          </p>
+        ) : (
+          <div className="case-grid">
+            {cases.map((c) => (
+              <Link key={c.case_id} to={`/cases/${encodeURIComponent(c.case_id)}`} className="glass-panel glass-panel-interactive case-card">
+                <strong style={{ fontSize: '1.05rem' }}>{c.case_id}</strong>
+                <p className="muted" style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}>
+                  {c.document_count} {c.document_count === 1 ? 'document' : 'documents'} · {c.chunk_count} {c.chunk_count === 1 ? 'chunk' : 'chunks'}
+                </p>
+                <div className="status-chips">
+                  {STATUS_ORDER.filter((s) => c.status_counts[s]).map((s) => (
+                    <StatusBadge key={s} status={s} count={c.status_counts[s]} />
+                  ))}
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="glass-panel" style={{ padding: '1.5rem' }} aria-labelledby="recent-heading">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '1rem', flexWrap: 'wrap' }}>
+          <h2 id="recent-heading" style={{ fontSize: '1.25rem', fontWeight: 600 }}>Recent documents</h2>
+          <Link to="/documents" className="link" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+            View all ({val(documents.length)}) <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
-
-        {isLoading ? (
-          <p style={{ color: 'var(--text-muted)' }}>Loading documents...</p>
-        ) : documents.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-            <FileText size={48} color="#475569" style={{ marginBottom: '1rem' }} />
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '0.5rem' }}>No case documents uploaded yet</h3>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '1.5rem' }}>
-              Upload your first legal file or judgement to begin RAG indexing.
-            </p>
-            <Link to="/documents" className="btn-primary">
-              <PlusCircle size={18} /> Upload Document
-            </Link>
+        {loading && documents.length === 0 ? (
+          <p role="status" className="muted">Loading documents...</p>
+        ) : docsQ.isError ? null : documents.length === 0 ? (
+          <div data-testid="documents-empty" style={{ textAlign: 'center', padding: '2rem 1rem' }}>
+            <p className="muted" style={{ marginBottom: '1rem' }}>No documents uploaded yet.</p>
+            <Link to="/documents" className="btn-primary"><PlusCircle size={18} aria-hidden="true" /> Upload Document</Link>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.9rem' }}>
+          <div className="table-scroll">
+            <table className="doc-table">
+              <caption className="sr-only">Five most recent documents</caption>
               <thead>
-                <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)' }}>
-                  <th style={{ padding: '0.75rem 1rem' }}>Title</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Case ID</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Chunks</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Status</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Uploaded</th>
-                </tr>
+                <tr><th scope="col">Title</th><th scope="col">Case</th><th scope="col">Chunks</th><th scope="col">Status</th><th scope="col">Uploaded</th></tr>
               </thead>
               <tbody>
-                {documents.slice(0, 5).map((doc) => (
-                  <tr key={doc.id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                    <td style={{ padding: '1rem', fontWeight: 500 }}>{doc.title}</td>
-                    <td style={{ padding: '1rem', color: 'var(--text-muted)' }}>{doc.case_id || 'N/A'}</td>
-                    <td style={{ padding: '1rem' }}>{doc.chunk_count}</td>
-                    <td style={{ padding: '1rem' }}>
-                      <span className={`badge ${doc.status === 'ready' ? 'badge-green' : doc.status === 'failed' ? 'badge-amber' : 'badge-blue'}`}>
-                        {doc.status}
-                      </span>
+                {documents.slice(0, 5).map((d) => (
+                  <tr key={d.id}>
+                    <td style={{ fontWeight: 500, overflowWrap: 'anywhere' }}>{d.title}</td>
+                    <td className="muted">
+                      {d.case_id ? <Link className="link" to={`/cases/${encodeURIComponent(d.case_id)}`}>{d.case_id}</Link> : 'No case'}
                     </td>
-                    <td style={{ padding: '1rem', color: 'var(--text-muted)' }}>
-                      {new Date(doc.created_at).toLocaleDateString()}
-                    </td>
+                    <td>{d.chunk_count}</td>
+                    <td><StatusBadge status={d.status} /></td>
+                    <td className="muted">{new Date(d.created_at).toLocaleDateString()}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };
