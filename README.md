@@ -129,7 +129,7 @@ Verified with fake aio-pika objects and a real Postgres. Redelivery after `kill 
 
 ### 6.1 Text extraction — `backend/app/services/pdf_extract.py`
 - PyMuPDF reads each page with `sort=True` (natural reading order).
-- Rejects: non-PDF content (checked by the `%PDF-` magic bytes, not just the extension), password-protected files, files where **no** page has text (fully scanned or blank), files over 10 MB.
+- Rejects: non-PDF content (checked by the `%PDF-` magic bytes, not just the extension), password-protected files, files where **no** page has text (fully scanned or blank), files over 10 MB, PDFs with more than `MAX_PDF_PAGES` (500) pages (checked before any page is read), and PDFs that take longer than `PDF_EXTRACT_TIMEOUT_SECONDS` (30 s) to read or yield more than `MAX_RAW_TEXT_CHARS` characters (all `422`). On a timeout the request ends at once but the extraction thread cannot be killed and runs to completion in the background.
 - **Per-page extraction report.** A PDF can mix digital pages with scanned ones (e.g. a judgment followed by scanned annexures). Without OCR the scanned pages add nothing to search, so instead of silently dropping them every page is classified:
 
   | Page kind | Rule | Searchable? |
@@ -239,8 +239,8 @@ Base path `/api`. All routes except register, login, refresh, logout and health/
 | `POST` | `/api/auth/refresh` | Uses the `cc_refresh` cookie: rotates it (the old one is revoked) and issues a new access token and cookies; `401` and cleared cookies if it is missing, unknown, revoked or expired |
 | `POST` | `/api/auth/logout` | Revokes the refresh token and clears both cookies → `204` (also without a session) |
 | `GET` | `/api/auth/me` | Current user |
-| `POST` | `/api/documents` | Create from text `{title, raw_text, case_id?, metadata?}` → `201`, queued; `422` if `metadata` holds NaN, Infinity or an out-of-range number (the 422 body lists field, type and message only, never the submitted value) |
-| `POST` | `/api/documents/upload` | Multipart `title`, `case_id?`, `file` (PDF ≤10 MB) → `201`, queued; the response's `extraction` field lists pages that were not read (scanned / blank). Errors: `413` too big, `415` not a PDF, `422` no page with extractable text / encrypted |
+| `POST` | `/api/documents` | Create from text `{title, raw_text, case_id?, metadata?}` → `201`, queued; `422` if `raw_text` is longer than `MAX_RAW_TEXT_CHARS` (2,000,000), if `metadata` holds NaN, Infinity or an out-of-range number, or if `metadata` is over `MAX_METADATA_BYTES` (16 KB of compact JSON) or `MAX_METADATA_DEPTH` (6) levels deep (the 422 body lists field, type and message only, never the submitted value); the server-owned `metadata` keys `ingest`, `extraction` and `page_count` are dropped; `409` when `MAX_DOCUMENTS_PER_USER` or `MAX_TOTAL_CHARS_PER_USER` is reached (both `0` = off by default, pending owner numbers) |
+| `POST` | `/api/documents/upload` | Multipart `title`, `case_id?`, `file` (PDF ≤10 MB) → `201`, queued; the response's `extraction` field lists pages that were not read (scanned / blank). Errors: `413` too big, `415` not a PDF, `422` no page with extractable text / encrypted / too many pages / read timeout / text too long, `409` quota reached |
 | `GET` | `/api/documents` | Your documents, newest first; each has `failure_reason` (a short fixed sentence, only when `status` is `failed`) |
 | `GET` | `/api/documents/{id}` | One of your documents (`404` if it isn't yours) |
 | `DELETE` | `/api/documents/{id}` | Delete document and its chunks → `204` |
@@ -289,8 +289,10 @@ Protected routes redirect to `/login`. The layout is responsive (CSS `@media` ru
 - **CSRF:** cookies are sent automatically, so besides `SameSite=Lax` a state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) authenticated by cookie must carry an `Origin` (or `Referer`) header that matches an entry of `CORS_ORIGINS`, otherwise `403`; a missing header is refused. Requests using the Bearer header skip the check (a browser never adds that header on its own). Consequence: `CORS_ORIGINS` must list the exact origin the browser loads the app from, also when nginx serves app and API from one origin. Unit tests are in `backend/tests/unit/test_csrf.py` and `test_auth_routes.py`. Login and register themselves are not CSRF-checked (no session exists yet).
 - **Brute-force and enumeration:** failed logins are counted per email (case-insensitive) and per client IP; at `LOGIN_RATE_LIMIT_PER_MINUTE` (5) the next attempt gets `429` with `Retry-After` (even with the right password) and successful logins do not count. Registration is limited per IP (`REGISTER_RATE_LIMIT_PER_MINUTE`). An unknown email still runs one bcrypt verify against a dummy hash, so timing does not reveal whether the account exists. Registering an existing email returns `409` with a clear message, which does reveal that the address is registered (owner decision; the rate limit bounds probing). The limiters are in process memory, so with several API processes the effective limit is multiplied; the client IP comes from uvicorn's `--proxy-headers`, which the Dockerfile enables with `--forwarded-allow-ips='*'`: only run it behind a proxy you control, otherwise `X-Forwarded-For` can be forged.
 - **Production guard:** with `APP_ENV=production` the app refuses to start if `JWT_SECRET_KEY` is a known placeholder or shorter than 32 characters, if `DEBUG` is on, or if CORS allows `*`; API docs are disabled.
-- **Errors:** unhandled exceptions are logged server-side and returned as a generic `500` (no stack traces to clients); credentials in broker URLs are redacted from logs.
-- **Uploads:** extension + magic-byte check, 10 MB cap (matches nginx), parsing off the event loop.
+- **Errors:** unhandled exceptions are logged server-side and returned as `{"detail": "Internal server error"}` (no stack traces or exception text to clients); credentials in broker URLs are redacted from logs.
+- **API security headers** (`SecurityHeadersMiddleware` in `backend/app/main.py`, on every response including the `500`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (not sent on `/docs`, `/redoc`, `/openapi.json`, which load a CDN), `Cache-Control: no-store` on `/api/auth/*`, and `Strict-Transport-Security` (1 year, `includeSubDomains`) when `APP_ENV=production`, when the request is HTTPS, or when the proxy sends `X-Forwarded-Proto: https`. The frontend's nginx CSP and HSTS are not done yet (ticket CC-102). CORS preflights from origins outside `CORS_ORIGINS` get no `Access-Control-Allow-Origin`. Tests: `backend/tests/unit/test_hardening.py`.
+- **Input limits:** `case_id` is at most 128 characters on every route that takes it (documents, upload, search) and `full_name` at most 255, otherwise `422`. Emails are trimmed and lower-cased on register; login and the duplicate check compare `lower(users.email)`, so accounts created earlier with capitals keep working without a migration (the lookup cannot use the plain unique index on `email`; a `lower(email)` index is not added yet).
+- **Uploads:** extension + magic-byte check, 10 MB cap (matches nginx), page, text-length, metadata and per-user caps (section 6.1 and the API table), all database work and PDF parsing off the event loop (`asyncio.to_thread`; a test shows `/health` answering in under 200 ms while a document save blocks for 1 s).
 - **Prompt injection:** retrieved passages are fenced and escaped as untrusted data in the user message and the system prompt is constant (see 6.5); covered by mock-LLM security tests, live-model behaviour unverified.
 - **Containers:** backend image runs as a non-root user.
 - Secrets live in `.env` (git-ignored); `.env.example` documents every variable.
@@ -509,6 +511,10 @@ All settings are environment variables (or `backend/.env`), defined in `backend/
 | `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Lifetime of the refresh token / `cc_refresh` cookie |
 | `LOGIN_RATE_LIMIT_PER_MINUTE` | `5` | Failed logins per minute per email and per client IP, then `429` (`0` = off) |
 | `REGISTER_RATE_LIMIT_PER_MINUTE` | `5` | Registrations per minute per client IP (`0` = off) |
+| `MAX_RAW_TEXT_CHARS` | `2000000` | Longest `raw_text` / PDF text accepted (`422`) |
+| `MAX_METADATA_BYTES`, `MAX_METADATA_DEPTH` | `16384`, `6` | Size (compact JSON) and nesting limit for client `metadata` |
+| `MAX_PDF_PAGES`, `PDF_EXTRACT_TIMEOUT_SECONDS` | `500`, `30` | PDF page cap and time box (`422`) |
+| `MAX_DOCUMENTS_PER_USER`, `MAX_TOTAL_CHARS_PER_USER` | `0`, `0` | Per-user caps, `409` when reached (`0` = off) |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | JSON list or comma-separated; also the allowed `Origin`/`Referer` for cookie-authenticated writes (CSRF check) |
 | `VITE_API_BASE_URL` (frontend build) | `/api` | Set if the API is on another domain |
 
@@ -518,7 +524,7 @@ All settings are environment variables (or `backend/.env`), defined in `backend/
 CaseCompass/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                # FastAPI app: CORS, error handler, routers, RabbitMQ lifespan
+│   │   ├── main.py                # FastAPI app: CORS, security headers, error handler, routers, RabbitMQ lifespan
 │   │   ├── api/
 │   │   │   ├── deps.py            # get_current_user (Bearer header or cookie → User, CSRF check)
 │   │   │   └── routes/            # auth.py, documents.py, search.py, health.py

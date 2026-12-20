@@ -10,6 +10,7 @@ from sqlalchemy import Text, case, cast, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.document import Document
 from app.models.user import User
@@ -26,22 +27,34 @@ router = APIRouter(prefix="/api/documents", tags=["documents"])
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
-async def _save_and_queue(
-    db: Session,
-    user: User,
-    *,
-    title: str,
-    case_id: str | None,
-    raw_text: str,
-    metadata: dict,
-    source_filename: str | None = None,
-    mime_type: str | None = None,
-) -> Document:
-    """Persist a pending document and publish its ingestion job.
+def _check_quota(db: Session, user: User, new_chars: int) -> None:
+    """409 if this document would exceed the per-user document or character cap (0 = off)."""
+    max_docs = settings.max_documents_per_user
+    max_chars = settings.max_total_chars_per_user
+    if not max_docs and not max_chars:
+        return
+    count, chars = db.execute(
+        select(func.count(Document.id), func.coalesce(func.sum(func.length(Document.raw_text)), 0))
+        .where(Document.user_id == user.id)
+    ).one()
+    if max_docs and count >= max_docs:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Document limit reached ({max_docs} documents). Delete one to add another.",
+        )
+    if max_chars and chars + new_chars > max_chars:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Storage limit reached ({max_chars} characters in total). Delete a document first.",
+        )
 
-    The `ingest` metadata key belongs to the worker (attempt counter, failure reason),
-    so a client-supplied one is dropped.
-    """
+
+def _persist(
+    db: Session, user: User, *, title: str, case_id: str | None, raw_text: str,
+    metadata: dict, source_filename: str | None, mime_type: str | None,
+) -> Document:
+    """Blocking part of a save (quota query, insert, commit); run it in a worker thread."""
+    _check_quota(db, user, len(raw_text))
     metadata = {k: v for k, v in metadata.items() if k != "ingest"}
     doc = Document(
         user_id=user.id,
@@ -56,6 +69,30 @@ async def _save_and_queue(
     db.add(doc)
     db.commit()
     db.refresh(doc)
+    return doc
+
+
+async def _save_and_queue(
+    db: Session,
+    user: User,
+    *,
+    title: str,
+    case_id: str | None,
+    raw_text: str,
+    metadata: dict,
+    source_filename: str | None = None,
+    mime_type: str | None = None,
+) -> Document:
+    """Persist a pending document and publish its ingestion job.
+
+    The `ingest` metadata key belongs to the worker (attempt counter, failure reason),
+    so a client-supplied one is dropped. All database work runs in a worker thread
+    (`asyncio.to_thread`) so a slow query never stalls the event loop (CC-015).
+    """
+    doc = await asyncio.to_thread(
+        _persist, db, user, title=title, case_id=case_id, raw_text=raw_text,
+        metadata=metadata, source_filename=source_filename, mime_type=mime_type,
+    )
     await _queue(doc.id)
     return doc
 
@@ -130,9 +167,22 @@ async def upload_document(
         )
 
     try:
-        text, report = await asyncio.to_thread(extract_pdf_text, data)
+        text, report = await asyncio.wait_for(
+            asyncio.to_thread(extract_pdf_text, data), settings.pdf_extract_timeout_seconds
+        )
     except PdfExtractionError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    except TimeoutError:
+        # The request ends here; the worker thread cannot be killed and finishes on its own.
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"Reading this PDF took too long (over {settings.pdf_extract_timeout_seconds:g} s)",
+        ) from None
+    if len(text) > settings.max_raw_text_chars:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"The PDF text is longer than {settings.max_raw_text_chars} characters",
+        )
     if report.skipped_pages:
         log.info(
             "PDF %r: text read from %d of %d pages; skipped pages %s (scanned or blank)",
@@ -277,10 +327,17 @@ async def retry_document(
     queued again (T-A1b-08).
     """
     try:
-        doc = _get_owned(db, current_user, document_id)
+        doc = await asyncio.to_thread(_requeue_failed, db, current_user, document_id)
     except (ValueError, TypeError, RecursionError):
-        db.rollback()
+        await asyncio.to_thread(db.rollback)
         return await _retry_undecodable(db, current_user, document_id)
+    await _queue(doc.id)
+    return doc
+
+
+def _requeue_failed(db: Session, user: User, document_id: uuid.UUID) -> Document:
+    """Blocking part of a retry: load the owner's failed row and set it back to pending."""
+    doc = _get_owned(db, user, document_id)
     if doc.status != "failed":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -289,11 +346,10 @@ async def retry_document(
     doc.status = "pending"
     db.commit()
     db.refresh(doc)
-    await _queue(doc.id)
     return doc
 
 
-async def _retry_undecodable(db: Session, user: User, document_id: uuid.UUID) -> Any:
+def _reset_undecodable(db: Session, user: User, document_id: uuid.UUID) -> None:
     current = db.execute(
         select(Document.status).where(Document.id == document_id, Document.user_id == user.id)
     ).scalar_one_or_none()
@@ -310,6 +366,12 @@ async def _retry_undecodable(db: Session, user: User, document_id: uuid.UUID) ->
         .values(status="pending", doc_metadata={})
     )
     db.commit()
+
+
+async def _retry_undecodable(db: Session, user: User, document_id: uuid.UUID) -> Any:
+    await asyncio.to_thread(_reset_undecodable, db, user, document_id)
     await _queue(document_id)
-    rows = _safe_read_rows(db, Document.id == document_id, Document.user_id == user.id)
+    rows = await asyncio.to_thread(
+        _safe_read_rows, db, Document.id == document_id, Document.user_id == user.id
+    )
     return rows[0]

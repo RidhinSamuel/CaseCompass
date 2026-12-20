@@ -165,6 +165,21 @@ class Settings(BaseSettings):
         default=5, ge=0, alias="REGISTER_RATE_LIMIT_PER_MINUTE"
     )
 
+    # --- Upload and storage limits (CC-014) ---
+    # Longest `raw_text` accepted by POST /api/documents and the longest text read from a PDF.
+    max_raw_text_chars: int = Field(default=2_000_000, ge=1, alias="MAX_RAW_TEXT_CHARS")
+    # Size (bytes of compact JSON) and nesting depth allowed for client `metadata`.
+    max_metadata_bytes: int = Field(default=16_384, ge=2, alias="MAX_METADATA_BYTES")
+    max_metadata_depth: int = Field(default=6, ge=1, alias="MAX_METADATA_DEPTH")
+    # A PDF with more pages is refused with 422; reading one PDF may take this long at most.
+    max_pdf_pages: int = Field(default=500, ge=1, alias="MAX_PDF_PAGES")
+    pdf_extract_timeout_seconds: float = Field(
+        default=30.0, gt=0, alias="PDF_EXTRACT_TIMEOUT_SECONDS"
+    )
+    # Per-user caps, checked before each new document (409 when full). 0 = no cap.
+    max_documents_per_user: int = Field(default=0, ge=0, alias="MAX_DOCUMENTS_PER_USER")
+    max_total_chars_per_user: int = Field(default=0, ge=0, alias="MAX_TOTAL_CHARS_PER_USER")
+
     # --- CORS ---
     # Accepts a JSON list or a comma-separated string, e.g.
     # CORS_ORIGINS=https://app.example.com,https://www.example.com

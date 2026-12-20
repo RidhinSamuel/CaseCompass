@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass, field
 
 import fitz  # PyMuPDF
 
+from app.core.config import settings
+
 # A page mostly covered by an image with only this little text (a header,
 # footer, page number or stamp) is a scanned page.
 SCANNED_IMAGE_COVERAGE = 0.5
@@ -67,6 +69,11 @@ def extract_pdf_text(data: bytes) -> tuple[str, ExtractionReport]:
     try:
         if doc.needs_pass:
             raise PdfExtractionError("Password-protected PDFs are not supported")
+        # Checked before any page is read: a small file can declare thousands of pages.
+        if doc.page_count > settings.max_pdf_pages:
+            raise PdfExtractionError(
+                f"PDF has {doc.page_count} pages; the limit is {settings.max_pdf_pages} pages"
+            )
         report = ExtractionReport(page_count=doc.page_count)
         texts: list[str] = []
         try:

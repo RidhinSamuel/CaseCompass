@@ -211,8 +211,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR. **Role:** Developer, Tester.
 - **Source:** README section 8 (`POST /api/documents`).
-- **Status:** Done-Untested
-- **Evidence:** `backend/app/api/routes/documents.py::create_document` and `_save_and_queue`. `grep` of `tests/` finds no test posting to `/api/documents` for creation (delete/retry tests insert rows directly; upload tests cover only `/upload`).
+- **Status:** Done-Tested
+- **Evidence:** `documents.py::create_document`, `_save_and_queue`, `_persist`. `tests/unit/test_documents_create.py` (valid payload: row `pending`, caller's `user_id`, one message with the id; broker outage still `201` and row kept; empty title or text `422`, nothing stored) and `tests/functional/test_documents_api_db.py::test_create_document_row_and_message` (real Postgres). Criterion 4 is covered by CC-014 below. All four criteria met.
 - **Acceptance criteria:**
   1. Valid payload returns `201`, row has `status = "pending"`, `user_id` of the caller, and one message is published with the document id.
   2. Broker outage still returns `201` and leaves the row `pending` (current behaviour, `_queue` swallows the error).
@@ -260,8 +260,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Security. **Role:** Developer, Security tester.
 - **Source:** README section 10 ("10 MB cap"); own finding.
-- **Status:** Partial
-- **Evidence:** Done: 10 MB file cap, magic bytes, NUL stripping. Gaps in `schemas/document.py::DocumentCreate`: `raw_text` has no `max_length` and `metadata` is an unbounded dict, so a JSON `POST /api/documents` can store a multi-MB body (nginx caps at 10 MB, uvicorn alone does not). No page-count cap in `pdf_extract.py` (a 10 MB PDF can declare thousands of pages). No per-user quota on documents or total bytes. `SearchRequest.case_id` has no `max_length`.
+- **Status:** Done-Tested
+- **Evidence:** `config.py` (`MAX_RAW_TEXT_CHARS`, `MAX_METADATA_BYTES`, `MAX_METADATA_DEPTH`, `MAX_PDF_PAGES`, `PDF_EXTRACT_TIMEOUT_SECONDS`, `MAX_DOCUMENTS_PER_USER`, `MAX_TOTAL_CHARS_PER_USER`), `schemas/document.py` (`DocumentCreate` validators, `RESERVED_METADATA_KEYS`, `SearchRequest.case_id`), `pdf_extract.py` (page cap checked before any page is read), `documents.py` (`_check_quota`, `asyncio.wait_for` time box, PDF text cap). Tests in `test_documents_create.py` and `test_documents_api_db.py::test_quota_counts_real_rows`. All five criteria met. Caveats: the time box ends the request with `422` but the extraction thread cannot be killed and finishes in the background; the quota defaults are `0` (off) because the owner has not given numbers (Q11), the check is not atomic (two parallel uploads can both pass the last slot); `MAX_PDF_PAGES` is applied to the declared page count (PyMuPDF), not measured against a hostile PDF (CC-123).
 - **Acceptance criteria:**
   1. `raw_text` max length enforced (default 2,000,000 chars; configurable) with `413`/`422`.
   2. `metadata` limited in size and depth; keys that collide with server-set fields are ignored.
@@ -275,8 +275,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** NFR (reliability). **Role:** Developer, Tester.
 - **Source:** README section 15 ("move blocking DB calls out of async routes").
-- **Status:** Not built
-- **Evidence:** `documents.py`: `create_document`, `upload_document`, `retry_document` are `async def` and call the synchronous SQLAlchemy `db.add/commit/refresh` inside `_save_and_queue`, blocking the loop for each upload. Other routes are plain `def` (run in the thread pool), which is fine.
+- **Status:** Done-Tested
+- **Evidence:** `documents.py`: `_persist`, `_requeue_failed`, `_reset_undecodable` run via `asyncio.to_thread`; PDF parsing already did. Tests `test_create_does_not_block_event_loop`, `test_upload_does_not_block_event_loop`, `test_retry_does_not_block_event_loop` hold the DB commit for 1 s and assert `/health` answers in under 200 ms; CC-010, CC-011, CC-013 tests unchanged and green.
 - **Acceptance criteria:**
   1. No synchronous DB call runs on the event loop: either the routes become `def` and publish via `anyio.from_thread`/`asyncio.run_coroutine_threadsafe`, or DB work runs in `asyncio.to_thread`.
   2. A test that blocks the DB call for 1 s while a `/health` request is served shows `/health` answering in < 200 ms.
@@ -545,7 +545,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Type:** Security. **Role:** Developer, Security tester.
 - **Source:** README section 10.
 - **Status:** Partial
-- **Evidence:** `main.py` returns a generic `500` and sets CORS from config; no test asserts either (no test hits the unhandled-exception path or an `OPTIONS` preflight). The API sends no `X-Content-Type-Options`, `Cache-Control: no-store` on auth responses or `Strict-Transport-Security`; `frontend/nginx.conf` sends three headers but no `Content-Security-Policy` or HSTS.
+- **Evidence:** `main.py`: `SecurityHeadersMiddleware` / `security_headers` and the unhandled-exception handler. `tests/unit/test_hardening.py`: forced exception returns exactly `{"detail": "Internal server error"}` with no exception text (criterion 1); preflight from a disallowed origin gets no `Access-Control-Allow-Origin`, allowed origin does (2); `nosniff` on every response, `no-store` on `/api/auth/*`, plus `X-Frame-Options`, `Referrer-Policy`, API CSP and HSTS (production, HTTPS or `X-Forwarded-Proto: https`) (3). NOT DONE: criterion 4, the nginx CSP and HSTS in `frontend/nginx.conf`, which batch A8 (CC-102) owns; this ticket stays Partial until that lands.
 - **Acceptance criteria:**
   1. A forced exception returns `{"detail": "Internal server error"}` with no traceback or exception text (test).
   2. Preflight from a disallowed origin gets no `Access-Control-Allow-Origin`; allowed origin does.
@@ -558,8 +558,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Security. **Role:** Developer.
 - **Source:** own finding.
-- **Status:** Partial
-- **Evidence:** `SearchRequest.case_id` has no length bound; `UserCreate.full_name` has no length bound (column is 255, so a long name gives a `500`); emails are not lower-cased (`Alice@x.com` and `alice@x.com` are different accounts); `DocumentCreate.title` bounded (512).
+- **Status:** Done-Tested
+- **Evidence:** `SearchRequest.case_id` max 128, `UserCreate.full_name` max 255 (`422`, not `500`), `UserCreate` trims and lower-cases the email, `auth.py` compares `lower(users.email)` on register and login. `test_hardening.py` and `tests/functional/test_documents_api_db.py::test_login_works_for_account_stored_with_capitals` (a mixed-case row still logs in, a re-registration in other case is `409`). Existing mixed-case accounts are handled by the case-insensitive lookup, documented in the README; no migration and no `lower(email)` index (the lookup cannot use the plain unique index, fine for small user tables).
 - **Acceptance criteria:**
   1. `case_id` <= 128, `full_name` <= 255 on every schema; violations return `422`, never `500`.
   2. Email is normalised (lower-case, trimmed) on register and login; existing mixed-case accounts handled by a migration or documented.

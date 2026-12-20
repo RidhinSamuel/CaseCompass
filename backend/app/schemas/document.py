@@ -1,10 +1,16 @@
 """Pydantic schemas for documents and search results."""
+import json
 import math
 import uuid
 from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.config import settings
+
+# Metadata keys the server writes itself; a client-supplied value is dropped.
+RESERVED_METADATA_KEYS = frozenset({"ingest", "extraction", "page_count"})
 
 
 def _all_finite(value: Any) -> bool:
@@ -21,11 +27,35 @@ def _all_finite(value: Any) -> bool:
     return True
 
 
+def _depth(value: Any) -> int:
+    """Nesting depth of a JSON value (iterative, so a deep payload cannot recurse)."""
+    deepest = 0
+    stack = [(value, 1)]
+    while stack:
+        item, level = stack.pop()
+        if isinstance(item, dict):
+            children = list(item.values())
+        elif isinstance(item, list):
+            children = item
+        else:
+            continue
+        deepest = max(deepest, level)
+        stack.extend((c, level + 1) for c in children)
+    return deepest
+
+
 class DocumentCreate(BaseModel):
     title: str = Field(min_length=1, max_length=512)
     case_id: str | None = Field(default=None, max_length=128)
     raw_text: str = Field(min_length=1)
     metadata: dict = Field(default_factory=dict)
+
+    @field_validator("raw_text")
+    @classmethod
+    def _raw_text_cap(cls, value: str) -> str:
+        if len(value) > settings.max_raw_text_chars:
+            raise ValueError(f"raw_text is longer than {settings.max_raw_text_chars} characters")
+        return value
 
     @field_validator("metadata")
     @classmethod
@@ -33,7 +63,11 @@ class DocumentCreate(BaseModel):
         """Reject NaN / Infinity / 1e400: Postgres JSONB cannot store them (T-A1b-04)."""
         if not _all_finite(value):
             raise ValueError("metadata must not contain NaN or Infinity")
-        return value
+        if _depth(value) > settings.max_metadata_depth:
+            raise ValueError(f"metadata is nested deeper than {settings.max_metadata_depth} levels")
+        if len(json.dumps(value, separators=(",", ":"))) > settings.max_metadata_bytes:
+            raise ValueError(f"metadata is larger than {settings.max_metadata_bytes} bytes")
+        return {k: v for k, v in value.items() if k not in RESERVED_METADATA_KEYS}
 
 
 class ExtractionReport(BaseModel):
@@ -64,7 +98,7 @@ class DocumentRead(BaseModel):
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=1024)
-    case_id: str | None = None
+    case_id: str | None = Field(default=None, max_length=128)
     top_k: int = Field(default=5, ge=1, le=20)
 
 

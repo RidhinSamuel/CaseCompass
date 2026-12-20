@@ -12,7 +12,7 @@ import math
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -93,7 +93,7 @@ def register(
     wait = register_limiter.hit(_client_ip(request))
     if wait is not None:
         raise _too_many(wait, "registration attempts")
-    existing = db.execute(select(User).where(User.email == payload.email)).scalars().first()
+    existing = db.execute(select(User).where(func.lower(User.email) == payload.email)).scalars().first()
     if existing is not None:
         # Owner decision (Q10): keep 409 with a clear message, even though it
         # reveals that the address is registered.
@@ -130,7 +130,11 @@ def login(
         if wait is not None:
             raise _too_many(wait, "failed login attempts")
 
-    user = db.execute(select(User).where(User.email == form.username)).scalars().first()
+    # Compared lower-cased on both sides: accounts created before email normalisation may
+    # still be stored with capitals, and they must keep working without a migration.
+    user = db.execute(
+        select(User).where(func.lower(User.email) == email_key)
+    ).scalars().first()
     # Always run one bcrypt verify, so unknown emails take as long as wrong passwords.
     password_ok = verify_password(
         form.password, user.hashed_password if user is not None else _DUMMY_HASH

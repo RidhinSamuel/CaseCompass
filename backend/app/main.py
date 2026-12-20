@@ -1,6 +1,7 @@
 """FastAPI application entrypoint.
 
-Wires up: CORS, logging, health checks, auth, documents, and search routes.
+Wires up: CORS, security headers, error handlers, logging, health checks, auth,
+documents, and search routes.
 """
 import logging
 from contextlib import asynccontextmanager
@@ -9,6 +10,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.routes import auth, documents, health, search
 from app.core.config import settings
@@ -16,6 +19,57 @@ from app.core.logging import setup_logging
 from app.queue.rabbitmq import rabbitmq
 
 log = logging.getLogger(__name__)
+
+
+# Interactive docs load scripts and styles from a CDN, so the strict CSP is not sent there.
+_DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
+_API_CSP = "default-src 'none'; frame-ancestors 'none'"
+_HSTS = "max-age=31536000; includeSubDomains"
+
+
+def security_headers(scope: Scope) -> dict[str, str]:
+    """Headers added to every API response (CC-053).
+
+    The API returns JSON only, so its CSP forbids everything. HSTS is sent in production
+    and whenever the request arrived over TLS (directly, or `X-Forwarded-Proto: https` from
+    the proxy that terminates TLS); browsers ignore it on plain HTTP. `/api/auth/*`
+    responses carry tokens and user data, so they are never cached.
+    """
+    path = scope.get("path", "")
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+    }
+    if not path.startswith(_DOCS_PATHS):
+        headers["Content-Security-Policy"] = _API_CSP
+    if path.startswith("/api/auth"):
+        headers["Cache-Control"] = "no-store"
+    forwarded = dict(scope.get("headers") or []).get(b"x-forwarded-proto", b"").decode("latin-1")
+    if settings.is_production or scope.get("scheme") == "https" or forwarded.lower() == "https":
+        headers["Strict-Transport-Security"] = _HSTS
+    return headers
+
+
+class SecurityHeadersMiddleware:
+    """Pure ASGI middleware: sets `security_headers` on every HTTP response."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for name, value in security_headers(scope).items():
+                    headers[name] = value
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
 
 
 @asynccontextmanager
@@ -54,6 +108,8 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
 
+    app.add_middleware(SecurityHeadersMiddleware)  # outermost of the user middleware
+
     @app.exception_handler(RequestValidationError)
     async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
         # Same 422 shape as FastAPI's default, minus `input` and `ctx`: they echo the
@@ -65,7 +121,12 @@ def create_app() -> FastAPI:
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         # Log the full traceback server-side; never leak internals to clients.
         log.exception("Unhandled error on %s %s", request.method, request.url.path)
-        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+        # Starlette runs this handler outside the middleware stack, so add the headers here.
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error"},
+            headers=security_headers(request.scope),
+        )
 
     app.include_router(health.router)
     app.include_router(auth.router)
