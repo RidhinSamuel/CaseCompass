@@ -266,11 +266,11 @@ React 19 + TypeScript + Vite, state with **Redux Toolkit**, API calls with **RTK
 |---|---|
 | **Login / Register** | Create an account and sign in; the JWT is kept in Redux and `localStorage` |
 | **Dashboard** | Totals (documents, embedded chunks, documents still in the queue) and recent documents |
-| **Documents** | Upload a PDF or paste text, with title and optional case ID; list with live status, chunk count, **Retry** for failed and **Delete** |
+| **Documents** | Upload a PDF or paste text, with title and optional case ID; list with live status (re-fetched every 3 s while any document is `pending` or `processing`, and not at all once all have settled), chunk count and pages read, **Retry** for failed and **Delete**; upload errors (`413`, `415`, `422`) show the server message inline |
 | **AI Search** | Ask a question, optionally filter by case ID and choose top-k; shows the generated answer and the cited passages with scores |
 | **Settings** | Account and system settings |
 
-Protected routes redirect to `/login`. If any request returns `401` (expired token), the user is logged out automatically. In development Vite proxies `/api` to `localhost:8000`; in Docker, nginx serves the build and proxies `/api` to the backend.
+Protected routes redirect to `/login`. The layout is responsive (CSS `@media` rules at 900 px and 640 px: the Documents grid stacks, the navbar collapses to a menu button, the search row stacks); no horizontal scroll was seen at 360, 390, 768 and 1280 px (Playwright check, screenshots in `docs/test-evidence/A7/`). If any request returns `401` (expired token), the user is logged out automatically. In development Vite proxies `/api` to `localhost:8000`; in Docker, nginx serves the build and proxies `/api` to the backend.
 
 ## 10. Security and privacy
 
@@ -293,11 +293,11 @@ Protected routes redirect to `/login`. If any request returns `401` (expired tok
 | Unit | Chunker; config validation (incl. production safety rules and URL normalisation); JWT + bcrypt; password redaction in logged URLs; embeddings backend selection (with a fake embedder); PDF extraction and per-page report (text / scanned / blank / mixed pages, random bytes); upload route; delete/retry ownership rules (incl. "other user's document is 404"); rate limiter; LLM error handling and retries; search-route limits; **RRF fusion, re-rank ordering and re-ranker failure fallback**; **ingest worker (idempotency, retries, failure reasons, deleted-during-processing), RabbitMQ client (durable publish, retry/dead-letter, graceful shutdown) and the stuck-document sweeper**, all with fakes | 140 | ✅ all pass |
 | Functional | Against a real Postgres + pgvector after Alembic migrations: register → login → `/me`; **BM25 ranking matches an independent Python BM25 over the same lexemes, and another user's chunks change neither results nor statistics; long questions match on any term; keyword-only hits survive fusion; `case_id` scoping; ingest worker on real Postgres (one chunk set after redelivery, concurrent duplicate delivery costs no attempt, heartbeat keeps the sweeper away, garbage `ingest` metadata, unique `(document_id, chunk_index)`, delete during processing, sweeper query); migration 0004 removing duplicates and downgrade/upgrade** | 21 | ✅ all pass |
 | Security | Prompt-injection suite with a recording mock LLM: six hostile documents (ignore-instructions, forged `[1]` markers, fake closing fence, forged passage tags, role markers, NUL) cannot alter the system message or escape the `<retrieved_passages>` block (`pytest -m security`) | 9 | ✅ all pass (mock LLM only; live re-test of the fenced prompt pending) |
-| Frontend | App renders; auth slice reducers; page-range formatting for the extraction report | 5 | ✅ pass |
+| Frontend | App renders; auth slice reducers; page-range formatting; error-message extraction; Login and Register (endpoint, token stored, redirect, server error); protected-route redirect and `401` logout; Documents (polling start/stop with fake timers, Retry only on failed, chunk count and page report, `413`/`415`/`422` upload messages); Search (loading, answer and citations as plain text, case filter, empty hits, `429`/`503` messages); mobile navbar menu | 29 | ✅ pass |
 
-Backend unit-test line coverage: **88 %** (`pytest -m unit --cov=app`; ingest worker 81 %, RabbitMQ client 92 %, requeue sweeper 85 %). What the unit tests cannot cover is behaviour against a real RabbitMQ broker.
+Frontend line coverage (`npm run test:coverage`): **79 %** overall (Login, Register, Search 100 %, Documents 84 %; Dashboard and Settings have no tests yet). Backend unit-test line coverage: **88 %** (`pytest -m unit --cov=app`; ingest worker 81 %, RabbitMQ client 92 %, requeue sweeper 85 %). What the unit tests cannot cover is behaviour against a real RabbitMQ broker.
 
-**CI pipeline** (`.github/workflows/ci.yml`): `ruff` lint → smoke → unit with coverage; then functional tests against a `pgvector/pgvector:pg16` service container with migrations applied; in parallel the frontend type-checks (`tsc --noEmit`), runs Vitest, and does a production build.
+**CI pipeline** (`.github/workflows/ci.yml`): `ruff` lint → smoke → unit with coverage; then functional tests against a `pgvector/pgvector:pg16` service container with migrations applied; in parallel the frontend runs ESLint (`@typescript-eslint` and `react-hooks` rules) plus `tsc --noEmit`, runs Vitest, and does a production build.
 
 **End-to-end checks** with the included fictional judgment (*Meera Raghavan v. Coastline Builders*): upload → status reaches `ready` → ask questions whose answers are in specific paragraphs (force majeure, rate of compensation, the car-parking charge) → check the answer matches the judgment and the cited passages are the right ones; ask something not in the document and check it answers "I could not find that in your documents"; log in as a second user and check the first user's document is never returned.
 
@@ -512,7 +512,8 @@ CaseCompass/
 │   │   ├── features/authSlice.ts
 │   │   ├── components/Navbar.tsx
 │   │   └── pages/                 # Login, Register, Dashboard, Documents, Search, Settings
-│   ├── tests/                     # Vitest
+│   ├── eslint.config.js           # ESLint flat config (typescript-eslint, react-hooks)
+│   ├── tests/                     # Vitest + Testing Library
 │   ├── nginx.conf, Dockerfile
 │   └── vite.config.ts
 ├── docs/

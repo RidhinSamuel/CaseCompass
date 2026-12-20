@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useSearchCasesMutation, useGetDocumentsQuery } from '../api/apiSlice';
+import { errorDetail } from '../utils/errors';
 import { Search as SearchIcon, Bot, BookOpen, Filter, Sparkles } from 'lucide-react';
 
 export const Search: React.FC = () => {
@@ -23,13 +24,13 @@ export const Search: React.FC = () => {
   };
 
   return (
-    <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '0 1rem 3rem' }}>
+    <div className="page-wrap" style={{ maxWidth: '1100px' }}>
       {/* Header */}
       <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
         <div style={{ display: 'inline-flex', padding: '0.75rem', borderRadius: '14px', background: 'linear-gradient(135deg, rgba(59,130,246,0.2), rgba(139,92,246,0.2))', marginBottom: '1rem' }}>
           <Sparkles size={32} color="#93c5fd" />
         </div>
-        <h1 style={{ fontSize: '2.2rem', fontWeight: 700 }}>AI Judicial Research Assistant</h1>
+        <h1 className="search-title" style={{ fontWeight: 700 }}>AI Judicial Research Assistant</h1>
         <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem', maxWidth: '600px', margin: '0.5rem auto 0', fontSize: '0.95rem' }}>
           Perform hybrid vector + keyword search over your user-isolated legal documents and synthesize cited answers.
         </p>
@@ -38,7 +39,7 @@ export const Search: React.FC = () => {
       {/* Search Input Box */}
       <div className="glass-panel" style={{ padding: '2rem', marginBottom: '2.5rem' }}>
         <form onSubmit={handleSearch}>
-          <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.25rem' }}>
+          <div className="search-row">
             <div style={{ flex: 1, position: 'relative' }}>
               <input
                 type="text"
@@ -56,11 +57,12 @@ export const Search: React.FC = () => {
             </button>
           </div>
 
-          <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+          <div className="search-options">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Filter size={14} color="#60a5fa" />
-              <span>Filter Case ID:</span>
+              <label htmlFor="case-filter">Filter Case ID:</label>
               <select
+                id="case-filter"
                 className="input-field"
                 value={selectedCaseId}
                 onChange={(e) => setSelectedCaseId(e.target.value)}
@@ -74,8 +76,9 @@ export const Search: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span>Top K Chunks:</span>
+              <label htmlFor="top-k">Top K Chunks:</label>
               <select
+                id="top-k"
                 className="input-field"
                 value={topK}
                 onChange={(e) => setTopK(Number(e.target.value))}
@@ -92,8 +95,8 @@ export const Search: React.FC = () => {
 
       {/* Error state */}
       {error && (
-        <div className="glass-panel" style={{ padding: '1.5rem', borderColor: 'rgba(239, 68, 68, 0.4)', color: '#fca5a5', marginBottom: '2rem' }}>
-          Error performing search: {(error as any).data?.detail || 'Failed to connect to backend RAG pipeline'}
+        <div role="alert" className="glass-panel" style={{ padding: '1.5rem', borderColor: 'rgba(239, 68, 68, 0.4)', color: '#fca5a5', marginBottom: '2rem' }}>
+          {errorDetail(error, 'Failed to connect to backend RAG pipeline')}
         </div>
       )}
 
@@ -123,7 +126,7 @@ export const Search: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               {searchResult.hits.map((hit, idx) => (
                 <div key={hit.chunk_id} className="glass-panel" style={{ padding: '1.25rem', background: 'rgba(15, 23, 42, 0.5)', borderRadius: '8px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem', fontSize: '0.85rem' }}>
+                  <div className="hit-header">
                     <span style={{ fontWeight: 600, color: '#60a5fa' }}>
                       [{idx + 1}] {hit.document_title}
                     </span>

@@ -627,8 +627,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR. **Role:** Developer (done), Tester.
 - **Source:** README section 9.
-- **Status:** Done-Untested
-- **Evidence:** `frontend/src/pages/Login.tsx`, `Register.tsx`, `features/authSlice.ts`; tests cover only the App render, auth slice reducers and extraction formatting (5 tests). Typecheck passes.
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** `tests/Login.test.tsx`, `Register.test.tsx`, `App.routing.test.tsx` (mocked `fetch`): correct endpoint and form encoding, token stored and redirect to `/dashboard`, server error shown, protected route redirects to `/login`, `401` logs out. Labels are now associated with inputs. Screenshots in `docs/test-evidence/A7/`. Independent tester (real backend, browser) pending.
 - **Acceptance criteria:** submit calls the right endpoint; failure shows the error; success stores the token and redirects; protected routes redirect to `/login`; a `401` response logs the user out.
 - **Test plan:** Vitest + Testing Library with a mocked `fetch`, written first.
 - **Dependencies:** none.
@@ -637,8 +637,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR. **Role:** Developer, Tester.
 - **Source:** README section 9 ("list with live status").
-- **Status:** Partial
-- **Evidence:** `Documents.tsx` lists, uploads (PDF or text), deletes, retries. **There is no polling or auto-refresh** (no `pollingInterval`, only a manual Refresh button), so the README's "live status" is overstated: a document stays `pending` on screen until the user clicks Refresh.
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** `Documents.tsx` polls every 3 s (`POLL_INTERVAL_MS`) while any document is `pending` or `processing` and stops when none are (`tests/Documents.test.tsx`, fake timers); Retry only on failed; chunk count and page report on ready; `413`/`415`/`422` upload messages and Delete/Retry failures shown inline (no `alert()`). Verified only against mocked API, not a live backend.
 - **Acceptance criteria:**
   1. While any document is `pending` or `processing`, the list polls (e.g. every 3 s) and stops when none are.
   2. Failed documents show Retry; ready documents show chunk count and page report.
@@ -650,8 +650,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR. **Role:** Developer (done), Tester.
 - **Source:** README section 9.
-- **Status:** Done-Untested
-- **Evidence:** `Search.tsx` (query, case filter from documents, top-k, answer and cited passages with scores). No test. Shows `429` and `503` text from the server only if the error body is handled (not verified).
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** `tests/Search.test.tsx`: loading state, answer and citations rendered as plain text (an HTML-looking answer is not parsed), case filter sent, empty hits, `429` and `503` server messages shown in an alert region. Mocked API only.
 - **Acceptance criteria:** loading state; answer and citations render as text; `429` shows retry time; empty hits show the "not found" answer.
 - **Test plan:** component tests first.
 - **Dependencies:** none.
@@ -702,8 +702,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** NFR. **Role:** Developer, Tester.
 - **Source:** plan step 3 ("responsive").
-- **Status:** Not built
-- **Evidence:** `frontend/src/index.css` has 0 `@media` rules; `Navbar.tsx` and pages use fixed inline flex layouts (nav overflows on narrow screens).
+- **Status:** Done-Tested (developer + merged; independent tester pending)
+- **Evidence:** `index.css` has `@media` rules at 900 px and 640 px; navbar collapses to a menu button (`tests/Navbar.test.tsx`); Documents grid and search row stack. Playwright check: `scrollWidth == innerWidth` on Login, Register, Documents, Search at 360, 390, 768 and 1280 px; screenshots in `docs/test-evidence/A7/`. The pages use cards, not tables, so there are no tables to scroll. Dashboard and Settings not checked (B2 owns them).
 - **Acceptance criteria:** no horizontal scroll at 360 px width on every page; nav collapses to a menu; tables scroll inside their container.
 - **Test plan:** Playwright (or visual) check at 360, 768, 1280 px.
 - **Dependencies:** none.
@@ -713,7 +713,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 - **Type:** NFR. **Role:** Tester.
 - **Source:** README sections 11, 12.
 - **Status:** Partial
-- **Evidence:** 5 Vitest tests in 3 files; `npm run lint` is `tsc --noEmit` only (no ESLint, no React hooks rules); CI runs lint, tests and build.
+- **Evidence:** ESLint 9 flat config (`typescript-eslint` recommended, `react-hooks` rules as errors) added; `npm run lint` is `eslint . && tsc --noEmit` and was red (6 `no-explicit-any`) before the fix, now clean. 29 Vitest tests in 10 files; `npm run test:coverage` gives 79 % lines overall. Remaining: Dashboard and Settings have no test (B2), and CI does not yet publish the coverage report (A8).
 - **Acceptance criteria:** ESLint with `react-hooks` and `@typescript-eslint` added and clean; at least one test per page; CI fails on lint errors; coverage report published.
 - **Test plan:** the new lint step is the first red.
 - **Dependencies:** CC-070, CC-071, CC-072.
