@@ -295,7 +295,7 @@ Protected routes redirect to `/login`. The layout is responsive (CSS `@media` ru
 
 ## 11. How I measured whether it works
 
-**Automated tests** (pytest + Vitest), run in GitHub Actions on every push and pull request to `main`:
+**Automated tests** (pytest + Vitest), run in GitHub Actions on every push to any branch and on pull requests to `main`:
 
 | Tier | What it checks | Count | Result (local run, Dec 2026) |
 |---|---|---|---|
@@ -307,7 +307,19 @@ Protected routes redirect to `/login`. The layout is responsive (CSS `@media` ru
 
 Frontend line coverage (`npm run test:coverage`): **81 %** overall (Login, Register, Search 100 %, Documents 84 %; Dashboard and Settings have no tests yet). Backend unit-test line coverage: **90 %** (`pytest -m unit --cov=app`; ingest worker 81 %, RabbitMQ client 92 %, requeue sweeper 85 %). What the unit tests cannot cover is behaviour against a real RabbitMQ broker.
 
-**CI pipeline** (`.github/workflows/ci.yml`, runs on every push to any branch and on pull requests to `main`): `ruff` lint (app, tests, eval) → smoke → unit with coverage → security tests → `pip-audit` (informational, does not fail the build yet); then functional tests against a `pgvector/pgvector:pg16` service container with migrations applied; in parallel the frontend runs ESLint (`@typescript-eslint` and `react-hooks` rules) plus `tsc --noEmit`, runs Vitest, runs `npm audit --omit=dev --audit-level=high` (high severity fails), and does a production build.
+**CI pipeline** (`.github/workflows/ci.yml`, runs on every push to any branch and on pull requests to `main`; a newer push to the same ref cancels the older run). Jobs:
+
+| Job (name in GitHub) | What it does |
+|---|---|
+| Backend • lint + smoke + unit | `ruff` (app, tests, eval) → smoke → unit with `--cov-fail-under=89` (measured coverage is 90 %) → security tests → `pip-audit` through `ci/pip_audit_gate.py`: **fails** on any finding not waived in `ci/pip_audit_waivers.json` (each waiver has a reason and an expiry date; an expired waiver fails again) |
+| Backend • functional (Postgres + pgvector) | Alembic migrations, then `pytest -m functional` against a `pgvector/pgvector:pg16` service |
+| Frontend • lint + test + build | ESLint + `tsc --noEmit`, Vitest, `npm audit --omit=dev --audit-level=high` (high severity fails), production build |
+| Docker • build images + nginx test | Builds the backend and frontend images, checks the backend runs non-root with the models baked in, and runs `ci/nginx_test.sh` against the frontend container: security headers (also on the SPA and `/assets/` blocks), unknown path returns `index.html`, an 11 MB body gets `413` |
+| Docker • Trivy image scan | Trivy (pinned `aquasec/trivy` container) on both images; **fails on CRITICAL** vulnerabilities that have a fix (`--ignore-unfixed`) |
+| Docker • compose stack + API smoke | `docker compose -f docker-compose.yml -f docker-compose.ci.yml up --build`, waits for `/ready` and the worker's healthcheck, then `ci/api_smoke.sh`: register, log in (cookie), upload pasted text, wait until `ready`, search (asserts the retrieval hits and the answer), log out |
+| Browser • Playwright end-to-end | Playwright (Chromium, `e2e/`) against the same stack: register, upload, status polling until `ready`, search, logout, log in again. Screenshots are uploaded as the `e2e-screenshots` workflow artifact |
+
+No secrets are used. The stack jobs add `docker-compose.ci.yml`, which starts `ci/fake_llm.py` (a stand-in OpenAI-compatible endpoint) and points `GEMINI_BASE_URL` at it, so the answer text in those tests is a fixed fake string; retrieval, embeddings, ingestion and the database are real. Answer quality against a real model is not tested in CI. The CI overlay also turns off the login, register and search rate limits so the tests can repeat actions from one IP.
 
 **End-to-end checks** with the included fictional judgment (*Meera Raghavan v. Coastline Builders*): upload → status reaches `ready` → ask questions whose answers are in specific paragraphs (force majeure, rate of compensation, the car-parking charge) → check the answer matches the judgment and the cited passages are the right ones; ask something not in the document and check it answers "I could not find that in your documents"; log in as a second user and check the first user's document is never returned.
 
@@ -362,8 +374,7 @@ Requirements: Docker with Compose v2.
 git clone https://github.com/RidhinSamuel/CaseCompass.git
 cd CaseCompass
 cp .env.example backend/.env      # then set GEMINI_API_KEY (https://aistudio.google.com/apikey) and JWT_SECRET_KEY (the example has APP_ENV=production, which refuses to start without a strong secret)
-docker compose up --build
-docker compose exec backend alembic upgrade head   # first run: create tables
+docker compose up --build         # no manual migration step: the one-shot `migrate` service runs `alembic upgrade head` first
 ```
 
 | Service | URL |
@@ -372,7 +383,7 @@ docker compose exec backend alembic upgrade head   # first run: create tables
 | API + Swagger docs | http://localhost:8000/docs |
 | RabbitMQ management | http://localhost:15672 (guest / guest) |
 
-Compose runs Postgres (pgvector), Redis, RabbitMQ, the API, one ingest worker and the nginx-served frontend. Values in `docker-compose.yml`'s `environment:` override `backend/.env` (so local Docker runs in development mode). Scale workers with `docker compose up --scale worker=3` (remove the worker's `container_name` first).
+Compose runs Postgres (pgvector), a one-shot `migrate` service (applies the Alembic migrations, then exits; the API and the worker start only after it succeeds), RabbitMQ, the API, one ingest worker and the nginx-served frontend. Redis also starts, but no code uses it yet and nothing depends on it (planned caching work). **This compose file is for local development and CI only.** The published ports (5432, 6379, 5672, 15672, 8000), the `postgres`/`guest` credentials and the JWT secret in it are marked `DEV ONLY` and must not be exposed publicly; there is no production compose file or reverse proxy in this repo (see the Neon section below for the supported deployment path). Memory limits are set per the guidance below: API 2 GB, worker 1 GB, frontend 128 MB (these are limits chosen from the ~580 MB-per-process figure, not measured under load). The worker's healthcheck only checks that its process is PID 1; it does not detect a hung consumer. Values in `docker-compose.yml`'s `environment:` override `backend/.env` (so local Docker runs in development mode). Scale workers with `docker compose up --scale worker=3` (remove the worker's `container_name` first).
 
 ### Option B — local development
 
@@ -409,7 +420,7 @@ Neon is managed Postgres with the **pgvector** extension, so it holds everything
 4. **Worker service:** same image, start command `python -m app.workers.ingest_worker`, same variables.
 5. **Frontend:** e.g. Vercel, building `frontend/` with `VITE_API_BASE_URL=https://<your-api-host>/api`.
 
-Memory: each API or worker process uses about **580 MB** with the embedding model loaded. Give the worker 1 GB, and the API 1 GB with `WEB_CONCURRENCY=1` or 2 GB with the default two processes.
+Memory (`docker-compose.yml` uses the same numbers): each API or worker process uses about **580 MB** with the embedding model loaded. Give the worker 1 GB, and the API 1 GB with `WEB_CONCURRENCY=1` or 2 GB with the default two processes.
 
 ### Run fully offline with an open-source LLM
 
@@ -529,7 +540,7 @@ CaseCompass/
 │   │   └── pages/                 # Login, Register, Dashboard, Documents, Search, Settings
 │   ├── eslint.config.js           # ESLint flat config (typescript-eslint, react-hooks)
 │   ├── tests/                     # Vitest + Testing Library
-│   ├── nginx.conf, Dockerfile
+│   ├── nginx.conf, security-headers.conf, Dockerfile
 │   └── vite.config.ts
 ├── docs/
 │   ├── CaseCompass_Walkthrough.mp4        # narrated video walkthrough
@@ -538,7 +549,10 @@ CaseCompass/
 ├── samples/                       # fictional judgment for testing
 ├── graphify-out/                  # generated code knowledge graph (navigation aid)
 ├── .github/workflows/ci.yml
-├── docker-compose.yml
+├── ci/                            # CI helpers: api_smoke.sh, nginx_test.sh, fake_llm.py, pip_audit_gate.py + pip_audit_waivers.json
+├── e2e/                           # Playwright browser tests (run in CI against the compose stack)
+├── docker-compose.yml             # local dev stack (DEV ONLY ports and credentials)
+├── docker-compose.ci.yml          # CI overlay: fake LLM, rate limits off
 └── .env.example
 ```
 
