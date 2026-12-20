@@ -32,7 +32,7 @@ class SystemInfo(BaseModel):
 
 
 class CacheStats(BaseModel):
-    """Query cache counters, see `GET /api/system/cache`."""
+    """The calling user's own query cache counters, see `GET /api/system/cache`."""
 
     enabled: bool
     redis: str  # "up", "down" or "disabled"

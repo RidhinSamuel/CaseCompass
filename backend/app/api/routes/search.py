@@ -1,14 +1,16 @@
 """Search endpoint: hybrid retrieval + LLM answer, scoped to the current user.
 
 With Redis configured, answers are cached per user (see `app/services/cache.py`): an exact
-repeat of a question, or a very similar one, is served without retrieval or the LLM. The cache
-is optional and fails open: any Redis problem is a miss and the search runs as it always did.
+repeat of a question (and, only if the owner lowers `QUERY_CACHE_SEMANTIC_THRESHOLD` below its
+default 1.0, a very similar one) is served without retrieval or the LLM. The cache is optional and
+fails open: any Redis problem is a miss and the search runs as it always did. Its time is
+budgeted (`QUERY_CACHE_BUDGET_MS`) and its counters are written after the response is sent.
 """
 import logging
 import math
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
@@ -74,10 +76,12 @@ def _has_unfinished_documents(db: Session, user_id: uuid.UUID, case_id: str | No
 
 
 def _served(
-    response: Response, payload: SearchRequest, cached: cache_service.CachedAnswer, how: str
+    response: Response, payload: SearchRequest, cached: cache_service.CachedAnswer, how: str,
+    ctx: cache_service.CacheContext, background: BackgroundTasks,
 ) -> SearchResponse:
     """A cached answer for this user, shown under the question they asked."""
-    query_cache.record(how)
+    ctx.events.append(how)
+    background.add_task(query_cache.flush, ctx)
     response.headers["X-Cache"] = how
     return SearchResponse(
         query=payload.query, answer=cached.answer, hits=cached.hits, cache=how
@@ -88,6 +92,7 @@ def _served(
 def search(
     payload: SearchRequest,
     response: Response,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> SearchResponse:
@@ -97,20 +102,28 @@ def search(
     an embedding. A hit never reaches the LLM, so it does not use the LLM call cap.
     """
     _enforce_search_limits(str(current_user.id))
-    ctx = query_cache.begin(current_user.id, payload.case_id, payload.query, payload.top_k)
+    # The documents version comes from the user row loaded for authentication (T-B1-2); it is
+    # read before anything is retrieved, so an answer is never filed under a newer version than
+    # the documents it was computed from.
+    ctx = query_cache.begin(
+        current_user.id, payload.case_id, payload.query, payload.top_k, current_user.docs_version
+    )
     query_vec: list[float] | None = None
     if ctx is not None:
-        cached = query_cache.get_exact(ctx)
-        if cached is not None:
-            return _served(response, payload, cached, HIT)
-        if query_cache.semantic_enabled:
+        found = query_cache.fetch(ctx)  # one Redis round trip
+        if found.unavailable:  # Redis did not answer: serve as if there were no cache
+            ctx = None
+        elif found.exact is not None:
+            return _served(response, payload, found.exact, HIT, ctx, background)
+        elif query_cache.semantic_enabled and not ctx.over_budget:
             query_vec = embed_query(payload.query)  # reused by the search below on a miss
-            cached = query_cache.get_semantic(ctx, query_vec)
+            cached = query_cache.match_semantic(ctx, found, query_vec)
             if cached is not None:
-                return _served(response, payload, cached, SEMANTIC_HIT)
-        query_cache.record(MISS)
+                return _served(response, payload, cached, SEMANTIC_HIT, ctx, background)
+    if ctx is not None:
+        ctx.events.append(MISS)
     else:
-        query_cache.record(BYPASS)
+        background.add_task(query_cache.record_events, current_user.id, [BYPASS])
 
     try:
         result = answer_question(
@@ -122,6 +135,8 @@ def search(
             query_vec=query_vec,
         )
     except LLMUnavailableError as exc:
+        if ctx is not None:
+            query_cache.flush(ctx)  # the response will carry no background task
         raise HTTPException(
             status_code=exc.status_code,
             detail=str(exc),
@@ -131,11 +146,13 @@ def search(
     result.cache = MISS if ctx is not None else BYPASS
     response.headers["X-Cache"] = result.cache
     if ctx is not None:
-        if cacheable(result) and not _has_unfinished_documents(
-            db, current_user.id, payload.case_id
+        if (
+            cacheable(result)
+            and not _has_unfinished_documents(db, current_user.id, payload.case_id)
+            and query_cache.store(ctx, result, query_vec)
         ):
-            if query_cache.store(ctx, result, query_vec):
-                query_cache.record("store")
+            ctx.events.append("store")
         else:
-            query_cache.record("not-stored")
+            ctx.events.append("not-stored")
+        background.add_task(query_cache.flush, ctx)
     return result

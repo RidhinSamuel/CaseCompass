@@ -1,20 +1,25 @@
 """Optional Redis connection that never breaks the app (CC-060).
 
 Redis serves two optional features: the search query cache (`services/cache.py`) and shared
-rate-limit counters (`core/rate_limit.py`). Neither may become a point of failure, so:
+rate-limit counters (`core/rate_limit.py`). Nothing that decides whether an answer is still valid
+is kept here (the documents version is in Postgres), and the ingest worker does not use Redis. Neither may become a point of failure, so:
 
 - `REDIS_URL` empty means "no Redis": every call raises `RedisUnavailableError` at once.
 - Connect and command timeouts are short (`REDIS_TIMEOUT_SECONDS`) and redis-py's own retries are
   off, so a dead Redis costs a request at most that long.
-- After any error a circuit breaker skips Redis for `REDIS_COOLDOWN_SECONDS`, so an outage does
-  not add the timeout to every request. The first call after the cooldown probes Redis again.
+- After a connection error, a timeout or a "still loading" reply a circuit breaker skips Redis
+  for `REDIS_COOLDOWN_SECONDS`, so an outage does not add the timeout to every request. The first
+  call after the cooldown probes Redis again. A *data* problem (a key of the wrong type, a value
+  that cannot be parsed, a refused write because memory is full) fails that one call only and
+  does not open the breaker: one poisoned key must not switch shared rate limits off (T-B1-4).
+  The cache can also open it itself when Redis is too slow (`QUERY_CACHE_BUDGET_MS`, `trip`).
 - The outage is logged as a warning at most once a minute, and a recovery once. Logs carry the
   host and port and the error class only, never the URL (it can hold the password), the error
   text or key or value contents.
 
 Callers catch `RedisUnavailableError` and degrade: skip the cache, count in process.
-The client is synchronous (`redis.Redis`): every caller is either a threadpool route, the
-in-process rate limiter or the ingest worker's thread, and none runs on the event loop.
+The client is synchronous (`redis.Redis`): every caller is either a threadpool route, a
+background task of one, or the in-process rate limiter, and none runs on the event loop.
 """
 import logging
 import threading
@@ -38,6 +43,25 @@ _WARN_EVERY_SECONDS = 60.0
 
 class RedisUnavailableError(Exception):
     """Redis is not configured, is in its cooldown, or the call failed."""
+
+
+class RedisDataError(RedisUnavailableError):
+    """The call failed because of what is stored (wrong key type, unparseable value, memory
+    full), not because Redis is unreachable. The breaker stays closed."""
+
+
+class TooSlowError(Exception):
+    """Named in the outage warning when a caller opens the breaker because replies are slow."""
+
+
+# Errors that mean "Redis cannot be reached or is not ready": they open the circuit breaker.
+# redis-py raises its own `ConnectionError` / `TimeoutError` (not the builtin ones), and
+# `BusyLoadingError` is a `ConnectionError`; the OS errors are socket-level failures.
+_OUTAGE_ERRORS: tuple[type[BaseException], ...] = (
+    redis.ConnectionError,
+    redis.TimeoutError,
+    OSError,
+)
 
 
 def key_prefix() -> str:
@@ -70,6 +94,11 @@ class RedisGate:
     def configured(self) -> bool:
         """True if REDIS_URL is set (or a client was injected, as tests do)."""
         return self._client is not None or bool(settings.redis_url.strip())
+
+    @property
+    def cooling_down(self) -> bool:
+        """True while the circuit breaker is open: calls would be refused without trying."""
+        return self._clock() < self._down_until
 
     def use_client(self, client: Any) -> None:
         """Use `client` instead of building one from REDIS_URL (tests; None = rebuild)."""
@@ -107,11 +136,17 @@ class RedisGate:
                     self._client = self._build()
                 client = self._client
             result = fn(client)
-        except Exception as exc:  # noqa: BLE001 - a Redis problem must never reach a user
+        except _OUTAGE_ERRORS as exc:
             self._record_failure(exc)
             raise RedisUnavailableError(type(exc).__name__) from None
+        except Exception as exc:  # noqa: BLE001 - a Redis problem must never reach a user
+            raise RedisDataError(type(exc).__name__) from None
         self._record_success()
         return result
+
+    def trip(self) -> None:
+        """Open the breaker without an error: the caller found Redis too slow to use."""
+        self._record_failure(TooSlowError())
 
     def _record_failure(self, exc: Exception) -> None:
         now = self._clock()

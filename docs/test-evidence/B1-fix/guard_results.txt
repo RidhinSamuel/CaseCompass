@@ -1,0 +1,8 @@
+threshold |  wrong reuse, cosine only |  wrong reuse, cosine + guard | paraphrase hits, cosine only | paraphrase hits, cosine + guard
+     0.95 |                    9 / 40 |                       0 / 40 |                       8 / 10 |                          1 / 10
+     0.97 |                    6 / 40 |                       0 / 40 |                       7 / 10 |                          1 / 10
+     0.98 |                    4 / 40 |                       0 / 40 |                       7 / 10 |                          1 / 10
+     0.99 |                    2 / 40 |                       0 / 40 |                       1 / 10 |                          0 / 10
+guard alone (any cosine): different-answer pairs let through: 0 / 40; paraphrases let through: 2 / 10
+developer-written adversarial pairs let through: 0 / 20
+default QUERY_CACHE_SEMANTIC_THRESHOLD=1.0: semantic matching off, 0 of 40 reused by construction

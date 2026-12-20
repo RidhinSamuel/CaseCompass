@@ -16,7 +16,7 @@ BODY = {"query": "Was force majeure accepted?"}
 
 @pytest.fixture()
 def setup(app, client, monkeypatch):
-    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id="user-1")
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id="user-1", docs_version=0)
     app.dependency_overrides[get_db] = lambda: None
     search_route.per_minute_limiter.reset()
     search_route.per_day_limiter.reset()

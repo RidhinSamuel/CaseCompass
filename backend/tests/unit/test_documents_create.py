@@ -221,8 +221,10 @@ def test_quota_total_chars(api):
 
 def test_quota_off_by_default_and_no_query(api):
     assert settings.max_documents_per_user == 0 and settings.max_total_chars_per_user == 0
-    api.db.execute = None  # a query would raise
+    seen = []
+    api.db.execute = lambda stmt, *_a, **_k: seen.append(str(stmt))  # a quota query would show
     assert api.client.post("/api/documents", json=_body()).status_code == 201
+    assert len(seen) == 1 and "UPDATE users SET docs_version" in seen[0]  # only the bump
 
 
 def test_quota_applies_to_upload_too(api):

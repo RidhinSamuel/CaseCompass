@@ -32,9 +32,10 @@ services:
       retries: 10
 
   # Optional cache and shared rate-limit counters (CC-060 to CC-063). Nothing depends on it
-  # being up: backend and worker work without it. A cache, not a database: no persistence,
-  # and when `maxmemory` is reached the least recently used keys are evicted. Not published
-  # to the host (only the backend and worker reach it on the compose network); if you publish
+  # being up: the backend works without it, and the worker does not use it at all (the documents
+  # version the cache is keyed on lives in Postgres, T-B1-2). A cache, not a database: no
+  # persistence, and when `maxmemory` is reached the least recently used keys are evicted. Not
+  # published to the host (only the backend reaches it on the compose network); if you publish
   # it for debugging, set a password (`--requirepass`) and put it in REDIS_URL.
   redis:
     image: redis:7-alpine
@@ -133,7 +134,6 @@ services:
     environment:
       APP_ENV: development
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/case_compass
-      REDIS_URL: redis://redis:6379/0
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       JWT_SECRET_KEY: docker-dev-secret-key-change-me   # DEV ONLY
       EMBEDDING_CACHE_DIR: /app/models   # model baked into the image; overrides backend/.env

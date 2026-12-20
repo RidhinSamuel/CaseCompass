@@ -3,6 +3,8 @@ import pytest
 from sqlalchemy.exc import OperationalError
 
 from app.api.routes import health
+from app.core.config import settings
+from app.core.redis_client import redis_gate
 
 
 class _FakeConn:
@@ -33,8 +35,18 @@ def test_health_endpoint(client):
     assert r.json() == {"status": "ok"}
 
 
+@pytest.fixture()
+def no_redis(monkeypatch):
+    """The smoke tier must not depend on the shell: with REDIS_URL set (a shell prepared for the
+    functional tests) `/ready` would report `up` or `down` (T-B1-7)."""
+    monkeypatch.setattr(settings, "redis_url", "")
+    redis_gate.reset()
+    yield
+    redis_gate.reset()
+
+
 @pytest.mark.smoke
-def test_ready_endpoint(client, monkeypatch):
+def test_ready_endpoint(client, monkeypatch, no_redis):
     monkeypatch.setattr(health, "engine", _HealthyEngine())
     r = client.get("/ready")
     assert r.status_code == 200

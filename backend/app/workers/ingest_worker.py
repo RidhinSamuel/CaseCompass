@@ -42,8 +42,8 @@ from app.db.session import SessionLocal
 from app.models.chunk import DocumentChunk
 from app.models.document import Document
 from app.queue.rabbitmq import TransientError, rabbitmq
-from app.services.cache import query_cache
 from app.services.chunker import chunk_text
+from app.services.docs_version import bump_docs_version
 from app.services.embeddings import embed_texts
 from app.workers.ingest_meta import (
     failure_state,
@@ -265,6 +265,7 @@ def _write_chunks(db: Any, document_id: uuid.UUID, claim: _Claim, chunks: list[s
     )
     doc.chunk_count = len(chunks)
     doc.status = "ready"
+    bump_docs_version(db, doc.user_id)  # same transaction: the new text is searchable only now
     db.commit()
     log.info("Ingested document %s: %d chunks (attempt %d)", document_id, len(chunks), claim.attempts)
     return "ingested"
@@ -314,9 +315,6 @@ def process_document(
             except Exception:
                 db.rollback()
                 raise
-        if outcome == "ingested":
-            # The document is searchable now (committed): drop the user's cached answers.
-            query_cache.bump_docs_version(claim.user_id)
         return outcome
     except Exception as exc:  # noqa: BLE001
         if isinstance(exc, _TRANSIENT) and claim.attempts < settings.max_ingest_attempts:

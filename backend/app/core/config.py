@@ -60,11 +60,20 @@ class Settings(BaseSettings):
     query_cache_enabled: bool = Field(default=True, alias="QUERY_CACHE_ENABLED")
     # Lifetime of one cached answer; Redis also evicts the least recently used keys when full.
     query_cache_ttl_seconds: int = Field(default=3600, ge=1, alias="QUERY_CACHE_TTL_SECONDS")
-    # A different question whose embedding has at least this cosine similarity to a cached one
-    # (same user, case, documents version and settings) reuses its answer. 1.0 = exact matches only.
+    # Semantic matching: a different question whose embedding has at least this cosine similarity
+    # to a cached one (same user, case, documents version and settings) reuses its answer.
+    # DEFAULT 1.0 = OFF, exact repeats only (T-B1-1): measured with the app's embedder, at 0.95 a
+    # wrong answer was reused for 9 of 40 question pairs that need different answers (negation,
+    # swapped parties, other numbers) and even 0.99 reused 2 of 40; in a legal-answer app a wrong
+    # reused answer is worse than a slow one. Below 1.0 a lexical guard (same numbers, negations,
+    # names, at most one extra word) is also applied; see README "Redis".
     query_cache_semantic_threshold: float = Field(
-        default=0.95, ge=0, le=1, alias="QUERY_CACHE_SEMANTIC_THRESHOLD"
+        default=1.0, ge=0, le=1, alias="QUERY_CACHE_SEMANTIC_THRESHOLD"
     )
+    # Time one search may spend on the cache (all its Redis calls added up, milliseconds). Once
+    # spent, the rest of the cache work is skipped for that request and the circuit breaker opens
+    # for REDIS_COOLDOWN_SECONDS, so a slow Redis cannot make a search slower than no cache (T-B1-6).
+    query_cache_budget_ms: int = Field(default=150, ge=1, alias="QUERY_CACHE_BUDGET_MS")
     # Recent (embedding, answer) pairs kept per user for semantic matching. 0 = no semantic matching.
     query_cache_max_entries_per_user: int = Field(
         default=50, ge=0, le=1000, alias="QUERY_CACHE_MAX_ENTRIES_PER_USER"

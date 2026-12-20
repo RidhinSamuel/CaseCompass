@@ -26,11 +26,13 @@ class Store:
         self.hide_after_first_get = False  # simulate delete between claim and write
         self.gets = 0
         self.commit_error: Exception | None = None
+        self.bumps: list = []  # committed documents-version bumps (T-B1-2)
 
 
 class FakeSession:
     def __init__(self, store):
         self.store = store
+        self._pending_bumps: list = []  # become `store.bumps` only if the transaction commits
 
     def __enter__(self):
         return self
@@ -44,8 +46,12 @@ class FakeSession:
             return None
         return self.store.docs.get(doc_id)
 
-    def execute(self, _stmt):  # the only statement the worker executes: delete this doc's chunks
-        self.store.chunks.clear()
+    def execute(self, stmt):
+        """Two statements: delete this doc's chunks, and bump the owner's documents version."""
+        if str(stmt).startswith("UPDATE users SET docs_version"):
+            self._pending_bumps.append(stmt)
+        else:
+            self.store.chunks.clear()
 
     def add_all(self, rows):
         self.store.chunks.extend(rows)
@@ -53,9 +59,11 @@ class FakeSession:
     def commit(self):
         if self.store.commit_error and self.store.chunks:
             raise self.store.commit_error
+        self.store.bumps.extend(self._pending_bumps)
+        self._pending_bumps = []
 
     def rollback(self):
-        pass
+        self._pending_bumps = []
 
 
 def _doc(text="alpha beta", status="pending", meta=None):
@@ -96,6 +104,7 @@ def test_happy_path_sets_ready_and_propagates_ownership(env):
     assert all(c.user_id == USER and c.case_id == CASE for c in store.chunks)
     assert all(len(c.embedding) == 384 for c in store.chunks)
     assert doc.doc_metadata["ingest"]["attempts"] == 1
+    assert len(store.bumps) == 1  # the owner's documents version, in the same transaction
 
 
 def test_empty_text_becomes_ready_with_zero_chunks(env):

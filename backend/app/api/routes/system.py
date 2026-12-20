@@ -21,7 +21,7 @@ def system_info(_user: User = Depends(get_current_user)) -> SystemInfo:
 
 
 @router.get("/cache", response_model=CacheStats)
-def cache_stats(_user: User = Depends(get_current_user)) -> CacheStats:
-    """Query cache hit and miss counters (CC-061). Aggregate numbers only: no user, case or
-    question data. Needs a login like every other API route."""
-    return CacheStats(**query_cache.stats())
+def cache_stats(user: User = Depends(get_current_user)) -> CacheStats:
+    """The calling user's own query cache hit and miss counters (CC-061). Counters of other
+    users are never shown (T-B1-9). No case or question data. Needs a login."""
+    return CacheStats(**query_cache.stats(user.id))

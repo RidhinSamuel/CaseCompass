@@ -13,14 +13,15 @@ from app.api.routes import search as search_route
 from app.core.config import settings
 from app.core.redis_client import redis_gate
 from app.db.session import get_db
-from app.services.cache import query_cache
 from app.services.rag import LLMUnavailableError
 from tests.redis_support import DeadRedis, axis, fake_client, make_hit, unit_vec
 
 pytestmark = pytest.mark.unit
 
-USER_A = SimpleNamespace(id=uuid.uuid4())
-USER_B = SimpleNamespace(id=uuid.uuid4())
+# `docs_version` is the user's `users.docs_version` (Postgres); a test that "uploads or deletes a
+# document" increments it, as the real routes and the ingest worker do in their transaction.
+USER_A = SimpleNamespace(id=uuid.uuid4(), docs_version=0)
+USER_B = SimpleNamespace(id=uuid.uuid4(), docs_version=0)
 BODY = {"query": "What rate of compensation applies?", "case_id": "CASE-1", "top_k": 5}
 
 
@@ -54,6 +55,7 @@ class Pipeline:
 def api(app, client, monkeypatch):
     pipe = Pipeline()
     state = SimpleNamespace(user=USER_A)
+    USER_A.docs_version = USER_B.docs_version = 0
     monkeypatch.setattr(search_route, "answer_question", pipe.answer_question)
     monkeypatch.setattr(search_route, "embed_query", pipe.embed_query)
     monkeypatch.setattr(
@@ -75,7 +77,21 @@ def _post(api, body=None):
     return api.client.post("/api/search", json=body or BODY)
 
 
+def _semantic_on(api, threshold=0.95):
+    """The shipped default is 1.0 (off, T-B1-1); tests of the semantic path switch it on."""
+    api.mp.setattr(settings, "query_cache_semantic_threshold", threshold)
+
+
+def test_by_default_semantic_matching_is_off_and_nothing_is_embedded(api):
+    assert settings.query_cache_semantic_threshold == 1.0
+    _post(api)
+    r = _post(api, {**BODY, "query": "What is the rate of compensation that applies?"})
+    assert r.headers["X-Cache"] == "miss"  # a reworded question is never reused by default
+    assert api.pipe.embeds == 0 and api.pipe.llm_calls == 2
+
+
 def test_second_identical_search_is_a_hit_and_skips_the_pipeline(api):
+    _semantic_on(api)
     first = _post(api)
     second = _post(api)
     assert first.status_code == second.status_code == 200
@@ -119,17 +135,17 @@ def test_other_settings_other_case_or_other_user_do_not_hit(api):
 def test_upload_delete_or_ingest_invalidates(api):
     _post(api)
     assert _post(api).headers["X-Cache"] == "hit"
-    query_cache.bump_docs_version(USER_A.id)
+    USER_A.docs_version += 1  # a document was uploaded, deleted or ingested (Postgres)
     assert _post(api).headers["X-Cache"] == "miss"
     assert _post(api).headers["X-Cache"] == "hit"
 
 
-def test_one_users_bump_leaves_another_users_entries(api):
+def test_one_users_new_version_leaves_another_users_entries(api):
     api.state.user = USER_B
     _post(api)
     api.state.user = USER_A
     _post(api)
-    query_cache.bump_docs_version(USER_A.id)
+    USER_A.docs_version += 1
     api.state.user = USER_B
     assert _post(api).headers["X-Cache"] == "hit"
 
@@ -138,17 +154,31 @@ def test_one_users_bump_leaves_another_users_entries(api):
 
 
 def test_rephrased_question_is_a_semantic_hit_and_embeds_once(api):
+    _semantic_on(api)
     api.pipe.vec = axis()
     _post(api)
     api.pipe.vec = unit_vec(0.97)
-    r = _post(api, {**BODY, "query": "Which compensation rate is due?"})
+    asked = "What is the rate of compensation that applies?"  # only stop words differ
+    r = _post(api, {**BODY, "query": asked})
     assert r.headers["X-Cache"] == "semantic-hit"
     assert r.json()["answer"] == "Nine percent [1]."
-    assert r.json()["query"] == "Which compensation rate is due?"
+    assert r.json()["query"] == asked
     assert api.pipe.llm_calls == 1
 
 
+def test_a_similar_embedding_is_not_enough_the_wording_guard_must_agree(api):
+    """T-B1-1: a different word in the same place is a different question, whatever the cosine."""
+    _semantic_on(api)
+    api.pipe.vec = axis()
+    _post(api, {**BODY, "query": "Was the force majeure defence accepted?"})
+    api.pipe.vec = unit_vec(0.957)  # the cosine the tester measured for accepted / rejected
+    r = _post(api, {**BODY, "query": "Was the force majeure defence rejected?"})
+    assert r.headers["X-Cache"] == "miss"
+    assert api.pipe.llm_calls == 2
+
+
 def test_a_question_below_the_threshold_is_a_miss_and_reuses_its_embedding(api):
+    _semantic_on(api)
     _post(api)
     api.pipe.vec = unit_vec(0.949)
     r = _post(api, {**BODY, "query": "Something else entirely"})
@@ -165,6 +195,7 @@ def test_semantic_matching_off_means_no_embedding_in_the_route(api):
 
 
 def test_semantic_hit_never_crosses_users(api):
+    _semantic_on(api)
     _post(api)
     api.state.user = USER_B
     api.pipe.vec = axis()
@@ -307,6 +338,21 @@ def test_counts_and_the_cache_endpoint(api):
     assert body["hit_ratio"] == pytest.approx(2 / 3, abs=1e-3)
     assert body["redis"] == "up" and body["scope"] == "all processes"
     assert "user" not in str(body).lower() and BODY["query"] not in str(body)
+
+
+def test_the_cache_endpoint_shows_only_the_callers_own_counters(api):
+    """T-B1-9: another user's traffic is never visible."""
+    _post(api)
+    _post(api)  # user A: 1 miss, 1 hit
+    api.state.user = USER_B
+    assert api.client.get("/api/system/cache").json()["hits"] == 0
+    assert api.client.get("/api/system/cache").json()["misses"] == 0
+    _post(api)  # user B: 1 miss (own entry, not A's)
+    body = api.client.get("/api/system/cache").json()
+    assert (body["hits"], body["misses"]) == (0, 1)
+    api.state.user = USER_A
+    body = api.client.get("/api/system/cache").json()
+    assert (body["hits"], body["misses"]) == (1, 1)
 
 
 def test_cache_endpoint_needs_a_login(app, client):

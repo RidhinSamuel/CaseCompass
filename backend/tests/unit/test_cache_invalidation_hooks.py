@@ -1,4 +1,5 @@
-"""CC-061: every change to a user's documents tells the query cache, after the commit."""
+"""CC-061 / T-B1-2: every change to a user's documents bumps `users.docs_version` in the SAME
+database transaction as the change (before the commit), and nothing here touches Redis."""
 import uuid
 from types import SimpleNamespace
 
@@ -21,7 +22,7 @@ pytestmark = pytest.mark.unit
 def events(monkeypatch):
     log: list = []
     monkeypatch.setattr(
-        documents_route.query_cache, "bump_docs_version", lambda uid: log.append(("bump", uid))
+        documents_route, "bump_docs_version", lambda _db, uid: log.append(("bump", uid))
     )
 
     async def fake_publish(msg):
@@ -39,24 +40,28 @@ def me(app):
     app.dependency_overrides.clear()
 
 
-def test_creating_a_document_bumps_after_the_commit_and_before_queueing(client, app, me, events):
+def test_creating_a_document_bumps_in_the_same_transaction_before_the_commit(
+    client, app, me, events
+):
     db = CreateDb()
     original = db.commit
     db.commit = lambda: (events.append(("commit", None)), original())[1]
     app.dependency_overrides[get_db] = lambda: db
     r = client.post("/api/documents", json={"title": "T", "raw_text": "hello", "case_id": "C"})
     assert r.status_code == 201
-    assert [e[0] for e in events] == ["commit", "bump", "publish"]
-    assert events[1] == ("bump", me.id)
+    assert [e[0] for e in events] == ["bump", "commit", "publish"]
+    assert events[0] == ("bump", me.id)
 
 
-def test_deleting_a_document_bumps_after_the_commit(client, app, me, events):
+def test_deleting_a_document_bumps_in_the_same_transaction_before_the_commit(
+    client, app, me, events
+):
     doc = action_doc("ready", user_id=me.id)
     db = ActionsDb([doc])
     db.commit = lambda: events.append(("commit", None))
     app.dependency_overrides[get_db] = lambda: db
     assert client.delete(f"/api/documents/{doc.id}").status_code == 204
-    assert events == [("commit", None), ("bump", me.id)]
+    assert events == [("bump", me.id), ("commit", None)]
 
 
 def test_deleting_someone_elses_or_a_missing_document_does_not_bump(client, app, me, events):
@@ -67,11 +72,13 @@ def test_deleting_someone_elses_or_a_missing_document_does_not_bump(client, app,
     assert events == []
 
 
-def test_retrying_a_failed_document_bumps(client, app, me, events):
+def test_retrying_a_failed_document_bumps_before_the_commit(client, app, me, events):
     doc = action_doc("failed", user_id=me.id)
-    app.dependency_overrides[get_db] = lambda: ActionsDb([doc])
+    db = ActionsDb([doc])
+    db.commit = lambda: events.append(("commit", None))
+    app.dependency_overrides[get_db] = lambda: db
     assert client.post(f"/api/documents/{doc.id}/retry").status_code == 200
-    assert [e[0] for e in events] == ["bump", "publish"]
+    assert [e[0] for e in events] == ["bump", "commit", "publish"]
 
 
 def test_a_refused_retry_does_not_bump(client, app, me, events):
@@ -81,60 +88,73 @@ def test_a_refused_retry_does_not_bump(client, app, me, events):
     assert events == []
 
 
+def test_the_bump_is_an_increment_in_sql_not_a_read_modify_write():
+    """Two concurrent uploads must both count: the statement is `docs_version = docs_version + 1`."""
+    from sqlalchemy.dialects import postgresql
+
+    from app.services.docs_version import bump_docs_version
+
+    seen = []
+    bump_docs_version(SimpleNamespace(execute=lambda stmt: seen.append(stmt)), uuid.uuid4())
+    sql = str(seen[0].compile(dialect=postgresql.dialect()))
+    assert "UPDATE users SET docs_version=(users.docs_version + %(docs_version_1)s)" in sql
+    assert "WHERE users.id = %(id_1)s" in sql
+
+
 # ---- the ingest worker --------------------------------------------------------------------
 
 
 @pytest.fixture()
 def worker(monkeypatch):
-    bumps: list = []
     monkeypatch.setattr(w, "chunk_text", lambda t: [p for p in t.split("|") if p.strip()])
     monkeypatch.setattr(w, "embed_texts", lambda texts: [[0.1] * 384 for _ in texts])
-    monkeypatch.setattr(w.query_cache, "bump_docs_version", lambda uid: bumps.append(uid))
 
     def run(doc, **store_flags):
         store = Store(doc)
         for k, v in store_flags.items():
             setattr(store, k, v)
-        return w.process_document(doc.id, session_factory=lambda: FakeSession(store))
+        result = w.process_document(doc.id, session_factory=lambda: FakeSession(store))
+        return SimpleNamespace(result=result, bumps=store.bumps)
 
-    return SimpleNamespace(run=run, bumps=bumps)
+    return run
 
 
-def test_finishing_ingestion_bumps_the_owners_version(worker):
-    doc = worker_doc("one|two")
-    assert worker.run(doc) == "ingested"
-    assert worker.bumps == [doc.user_id]
+def test_finishing_ingestion_bumps_once_in_the_transaction_that_makes_it_searchable(worker):
+    out = worker(worker_doc("one|two"))
+    assert out.result == "ingested"
+    assert len(out.bumps) == 1
 
 
 @pytest.mark.parametrize("status", ["ready", "failed"])
 def test_a_skipped_document_does_not_bump(worker, status):
-    assert worker.run(worker_doc("one", status=status)) == "skipped"
-    assert worker.bumps == []
+    out = worker(worker_doc("one", status=status))
+    assert out.result == "skipped" and out.bumps == []
 
 
 def test_a_failed_ingestion_does_not_bump(worker, monkeypatch):
     monkeypatch.setattr(w, "embed_texts", lambda _t: (_ for _ in ()).throw(RuntimeError("boom")))
-    assert worker.run(worker_doc("one|two")) == "failed"
-    assert worker.bumps == []
+    out = worker(worker_doc("one|two"))
+    assert out.result == "failed" and out.bumps == []
 
 
 def test_a_document_deleted_during_processing_does_not_bump(worker):
-    assert worker.run(worker_doc("one|two"), hide_after_first_get=True) == "not_found"
-    assert worker.bumps == []
+    out = worker(worker_doc("one|two"), hide_after_first_get=True)
+    assert out.result == "not_found" and out.bumps == []
 
 
-def test_a_broken_bump_never_fails_the_ingestion(worker, monkeypatch):
-    """The real bump swallows Redis errors; prove the worker survives a dead Redis end to end."""
+def test_a_failed_commit_loses_the_bump_together_with_the_chunks(worker):
+    """Same transaction: if the chunk write is rolled back, so is the version bump."""
+    out = worker(worker_doc("one|two"), commit_error=RuntimeError("disk full"))
+    assert out.result == "failed" and out.bumps == []
+
+
+def test_ingestion_never_touches_redis(worker):
+    """The version lives in Postgres: a dead Redis cannot make the worker lose an invalidation."""
     from app.core.redis_client import redis_gate
-    from app.services.cache import query_cache
     from tests.redis_support import DeadRedis
 
-    monkeypatch.undo()  # drop the recording bump; use the real one against a dead Redis
-    monkeypatch.setattr(w, "chunk_text", lambda t: t.split("|"))
-    monkeypatch.setattr(w, "embed_texts", lambda texts: [[0.1] * 384 for _ in texts])
-    redis_gate.use_client(DeadRedis())
-    assert query_cache.enabled
-    doc = worker_doc("one|two")
-    store = Store(doc)
-    assert w.process_document(doc.id, session_factory=lambda: FakeSession(store)) == "ingested"
-    assert doc.status == "ready"
+    dead = DeadRedis()
+    redis_gate.use_client(dead)
+    out = worker(worker_doc("one|two"))
+    assert out.result == "ingested" and len(out.bumps) == 1
+    assert dead.calls == 0

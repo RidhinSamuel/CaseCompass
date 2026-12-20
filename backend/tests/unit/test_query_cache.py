@@ -1,5 +1,6 @@
 """CC-061: the query cache service (fake Redis, no Postgres, no model)."""
 import json
+import time
 import uuid
 
 import pytest
@@ -21,6 +22,13 @@ USER_A, USER_B = str(uuid.uuid4()), str(uuid.uuid4())
 QUESTION = "What rate of compensation applies to delay in possession?"
 
 
+@pytest.fixture(autouse=True)
+def _semantic_matching_on(monkeypatch):
+    """The shipped default is 1.0 (semantic matching OFF, T-B1-1). The tests of the semantic
+    lookup below need it on, so this module switches it on explicitly, at the old 0.95."""
+    monkeypatch.setattr(settings, "query_cache_semantic_threshold", 0.95)
+
+
 @pytest.fixture()
 def rc():
     return fake_client()
@@ -31,8 +39,8 @@ def cache(rc):
     return QueryCache(gate_with(rc))
 
 
-def _ctx(cache, user=USER_A, case="CASE-1", query=QUESTION, top_k=5):
-    ctx = cache.begin(user, case, query, top_k)
+def _ctx(cache, user=USER_A, case="CASE-1", query=QUESTION, top_k=5, version=1):
+    ctx = cache.begin(user, case, query, top_k, version)
     assert ctx is not None
     return ctx
 
@@ -68,6 +76,7 @@ def test_different_question_case_top_k_user_give_different_keys(cache):
     assert base.exact_key != _ctx(cache, case="CASE-2").exact_key
     assert base.exact_key != _ctx(cache, top_k=6).exact_key
     assert base.exact_key != _ctx(cache, user=USER_B).exact_key
+    assert base.exact_key != _ctx(cache, version=2).exact_key
 
 
 @pytest.mark.parametrize(
@@ -90,10 +99,10 @@ def test_changing_a_pipeline_setting_changes_the_fingerprint(monkeypatch, name, 
 
 def test_cache_is_off_without_redis_or_when_switched_off(rc, monkeypatch):
     off = QueryCache(gate_with(None))  # nothing injected, REDIS_URL empty
-    assert off.enabled is False and off.begin(USER_A, None, "q", 5) is None
+    assert off.enabled is False and off.begin(USER_A, None, "q", 5, 1) is None
     on = QueryCache(gate_with(rc))
     monkeypatch.setattr(settings, "query_cache_enabled", False)
-    assert on.enabled is False and on.begin(USER_A, None, "q", 5) is None
+    assert on.enabled is False and on.begin(USER_A, None, "q", 5, 1) is None
 
 
 # ---- exact entries -------------------------------------------------------------------------
@@ -133,7 +142,7 @@ def test_stored_value_has_only_the_answer_the_sources_and_the_checks(cache, rc):
     cache.store(ctx, make_response(QUESTION), None)
     stored = json.loads(rc.get(ctx.exact_key))
     assert set(stored) == {"v", "user_id", "case", "answer", "hits"}
-    assert QUESTION not in rc.get(ctx.exact_key)  # not even the question text is stored
+    assert QUESTION not in rc.get(ctx.exact_key)  # an exact entry stores no question text
     assert stored["user_id"] == USER_A
 
 
@@ -144,44 +153,48 @@ def test_oversized_answer_is_not_stored(cache, rc, monkeypatch):
     assert rc.get(ctx.exact_key) is None
 
 
-# ---- invalidation --------------------------------------------------------------------------
+# ---- invalidation (the version comes from Postgres, T-B1-2) --------------------------------
 
 
-def test_bump_makes_every_earlier_entry_unreachable(cache):
-    old = _ctx(cache)
+def test_a_new_documents_version_makes_every_earlier_entry_unreachable(cache):
+    old = _ctx(cache, version=4)
     cache.store(old, make_response(), axis())
-    assert cache.bump_docs_version(USER_A) is True
-    new = _ctx(cache)
+    new = _ctx(cache, version=5)  # a document was uploaded, deleted or ingested
     assert new.version != old.version and new.exact_key != old.exact_key
+    assert new.semantic_key != old.semantic_key
     assert cache.get_exact(new) is None
     assert cache.get_semantic(new, axis()) is None
+    assert cache.get_exact(old) is not None  # (a search that still holds the old version)
 
 
-def test_bump_only_affects_that_user(cache):
-    a, b = _ctx(cache, user=USER_A), _ctx(cache, user=USER_B)
+def test_a_new_version_for_one_user_leaves_other_users_alone(cache):
+    b = _ctx(cache, user=USER_B, version=1)
     cache.store(b, make_response(), None)
-    cache.bump_docs_version(USER_A)
-    assert _ctx(cache, user=USER_B).exact_key == b.exact_key
-    assert cache.get_exact(_ctx(cache, user=USER_B)) is not None
-    assert _ctx(cache, user=USER_A).exact_key != a.exact_key
+    assert _ctx(cache, user=USER_A, version=2).exact_key != _ctx(cache, user=USER_A).exact_key
+    assert cache.get_exact(_ctx(cache, user=USER_B, version=1)) is not None
 
 
-def test_version_is_stable_between_searches_without_a_change(cache):
+def test_the_version_is_stable_between_searches_without_a_change(cache):
     assert _ctx(cache).exact_key == _ctx(cache).exact_key
 
 
-def test_an_evicted_version_key_never_brings_old_entries_back(cache, rc):
-    old = _ctx(cache)
-    cache.store(old, make_response(), None)
-    rc.delete(f"cc:{settings.app_env.lower()}:qcv:{USER_A}")  # Redis evicted the version key
-    fresh = _ctx(cache)
-    assert fresh.version != old.version
+def test_redis_holds_no_version_state_so_flushing_or_filling_it_cannot_revive_an_answer(cache, rc):
+    old = _ctx(cache, version=1)
+    cache.store(old, make_response(), axis())
+    assert not [k for k in rc.scan_iter("*") if ":qcv:" in k]  # no version key exists
+    rc.flushall()  # Redis lost everything
+    fresh = _ctx(cache, version=2)
     assert cache.get_exact(fresh) is None
+    cache.store(fresh, make_response(answer="new"), None)
+    assert not [k for k in rc.scan_iter("*") if ":qcv:" in k]
+    assert cache.get_exact(_ctx(cache, version=1)) is None  # the old key is gone, not revived
 
 
-def test_bump_without_redis_is_false_and_never_raises(monkeypatch):
-    assert QueryCache(gate_with(DeadRedis())).bump_docs_version(USER_A) is False
-    assert QueryCache(gate_with(None)).bump_docs_version(USER_A) is False
+def test_begin_makes_no_redis_call(rc):
+    dead = DeadRedis()
+    cache = QueryCache(gate_with(dead))
+    assert cache.begin(USER_A, None, "q", 5, 3) is not None
+    assert dead.calls == 0
 
 
 # ---- isolation between users ---------------------------------------------------------------
@@ -232,7 +245,7 @@ def seeded(cache):
 
 
 def test_threshold_boundary_0_949_misses_and_0_9501_hits(cache, seeded):
-    assert settings.query_cache_semantic_threshold == 0.95
+    assert settings.query_cache_semantic_threshold == 0.95  # set by this module's fixture
     assert cache.get_semantic(seeded, unit_vec(0.949)) is None
     assert cache.get_semantic(seeded, unit_vec(0.9499)) is None
     assert cache.get_semantic(seeded, unit_vec(0.9501)).answer == "Stored answer."
@@ -296,8 +309,7 @@ def test_semantic_ignores_other_settings_case_and_version(cache):
     cache.store(ctx, make_response(), axis())
     assert cache.get_semantic(_ctx(cache, top_k=7), axis()) is None  # other settings
     assert cache.get_semantic(_ctx(cache, case="CASE-9"), axis()) is None  # other case
-    cache.bump_docs_version(USER_A)
-    assert cache.get_semantic(_ctx(cache), axis()) is None  # other documents version
+    assert cache.get_semantic(_ctx(cache, version=2), axis()) is None  # other documents version
 
 
 def test_entry_for_another_embedding_size_is_ignored(cache):
@@ -336,21 +348,25 @@ def test_poisoned_exact_values_are_a_miss(cache, rc, raw):
     raw = raw.replace("@u", ctx.user_id).replace("@c", ctx.case)
     rc.set(ctx.exact_key, raw)
     assert cache.get_exact(ctx) is None
-    assert cache.stats()["bad_values"] >= 1
+    cache.flush(ctx)
+    assert cache.stats(USER_A)["bad_values"] >= 1
 
 
-def test_wrong_redis_type_at_the_key_is_a_miss_not_an_error(cache, rc):
+def test_wrong_redis_type_at_the_key_is_a_miss_not_an_error_and_heals(cache, rc):
     ctx = _ctx(cache)
     rc.rpush(ctx.exact_key, "a list, not a string")
     assert cache.get_exact(ctx) is None
+    assert rc.exists(ctx.exact_key) == 0  # the wrongly typed key was dropped
     rc.set(ctx.semantic_key, "a string, not a list")
     assert cache.get_semantic(ctx, axis()) is None
+    assert rc.exists(ctx.semantic_key) == 0
+    assert cache._gate.cooling_down is False  # a data problem does not open the breaker (T-B1-4)
 
 
 def _semantic_entry(ctx, **over):
     entry = {
         **_GOOD, "user_id": ctx.user_id, "case": ctx.case, "fp": ctx.fingerprint,
-        "emb": cache_mod._pack(axis()),
+        "q": ctx.question, "at": time.time(), "emb": cache_mod._pack(axis()),
     }
     entry.update(over)
     return json.dumps(entry)
@@ -368,6 +384,9 @@ def _semantic_entry(ctx, **over):
         {"hits": [{"nope": 1}]},
         {"user_id": "someone-else"},
         {"fp": "other-settings"},
+        {"at": "yesterday"},
+        {"at": time.time() + 3600},  # written "in the future"
+        {"q": 42},
     ],
 )
 def test_poisoned_semantic_entries_are_skipped(cache, rc, over):
@@ -386,13 +405,13 @@ def test_every_operation_survives_a_dead_redis(rc):
     live = QueryCache(gate_with(rc))
     ctx = _ctx(live)
     dead = QueryCache(gate_with(DeadRedis()))
-    assert dead.begin(USER_A, "C", "q", 5) is None
+    assert dead.begin(USER_A, "C", "q", 5, 1) is not None  # no Redis call yet
     assert dead.get_exact(ctx) is None
+    assert dead.begin(USER_A, "C", "q", 5, 1) is None  # the breaker is open now: bypass
     assert dead.get_semantic(ctx, axis()) is None
     assert dead.store(ctx, make_response(), axis()) is False
-    assert dead.bump_docs_version(USER_A) is False
-    dead.record("hit")  # no exception
-    stats = dead.stats()
+    dead.record_events(USER_A, ["hit"])  # no exception
+    stats = dead.stats(USER_A)
     assert stats["redis"] == "down" and stats["scope"] == "this process"
     assert stats["this_process"] == {"hit": 1}
 
@@ -409,7 +428,7 @@ def test_unexpected_error_while_building_keys_is_a_skip(cache, monkeypatch):
         raise RuntimeError("bug")
 
     monkeypatch.setattr(cache_mod, "settings_fingerprint", boom)
-    assert cache.begin(USER_A, None, "q", 5) is None
+    assert cache.begin(USER_A, None, "q", 5, 1) is None
 
 
 # ---- never cache ---------------------------------------------------------------------------
@@ -436,10 +455,9 @@ def test_cacheable_rules(answer, hits, expected):
 
 def test_counters_are_shared_through_redis_and_give_a_ratio(cache, rc):
     other_process = QueryCache(gate_with(rc))
-    for event in ("hit", "hit", "semantic-hit", "miss", "store"):
-        cache.record(event)
-    other_process.record("miss")
-    stats = cache.stats()
+    cache.record_events(USER_A, ["hit", "hit", "semantic-hit", "miss", "store"])
+    other_process.record_events(USER_A, ["miss"])
+    stats = cache.stats(USER_A)
     assert (stats["hits"], stats["semantic_hits"], stats["misses"], stats["stored"]) == (2, 1, 2, 1)
     assert stats["hit_ratio"] == pytest.approx(0.6)  # (2 + 1) / (2 + 1 + 2)
     assert stats["scope"] == "all processes" and stats["redis"] == "up"
@@ -447,4 +465,4 @@ def test_counters_are_shared_through_redis_and_give_a_ratio(cache, rc):
 
 
 def test_stats_with_no_traffic_have_no_ratio(cache):
-    assert cache.stats()["hit_ratio"] is None
+    assert cache.stats(USER_A)["hit_ratio"] is None

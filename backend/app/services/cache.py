@@ -2,46 +2,57 @@
 
 What is cached: the final answer, its sources (hits with their text and scores) of one search,
 for one user. Nothing else, and never anything for a failed or empty search (see `cacheable`).
+Redis only stores cached answers and counters; nothing that decides whether an answer is still
+valid lives there.
 
 Keys (all start with `cc:{APP_ENV}:`; no question text, no case id, no secrets, only hashes):
 
-    qcv:{user_id}                         the user's "documents version" (an opaque token)
     qc:{user_id}:{case}:{version}:{settings}:{question}   one exact entry (JSON, with a TTL)
-    qcs:{user_id}:{version}               bounded list of recent (embedding, answer) entries
-    qcm                                   hit / miss counters (hash)
+    qcs:{user_id}:{version}               bounded list of recent entries for semantic matching
+    qcm:{user_id}                         this user's hit / miss counters (hash, with a TTL)
 
-Invalidation without scanning: the version token is part of every key. Uploading, deleting,
-retrying or finishing the ingestion of one of the user's documents replaces the token
-(`bump_docs_version`, called by the API and by the ingest worker after the database commit), so
-every earlier entry of that user simply stops being found and ages out (TTL, or LRU eviction when
-Redis is full). The token is random, not a counter, so a version key that Redis evicted can never
-come back as a number an old entry still carries.
+Invalidation without scanning: the user's documents version is part of every key. The version is
+`users.docs_version` in Postgres (`app/services/docs_version.py`), bumped in the same transaction
+as every upload, delete, retry and finished ingestion, and read from the user row the request
+already loaded. A bump therefore cannot be lost to a Redis outage, a breaker cooldown or a full
+Redis (T-B1-2); after it every earlier entry of that user is simply never looked up again and ages
+out (TTL, or LRU eviction when Redis is full).
 
-Lookup order: exact entry (a hash of the normalised question), then, if enabled, the semantic list:
-the question is embedded with the same MiniLM embedder retrieval uses and an entry of the same
-user, case, version and settings is reused when its cosine similarity is at least
-`QUERY_CACHE_SEMANTIC_THRESHOLD`. The list keeps the newest `QUERY_CACHE_MAX_ENTRIES_PER_USER`
-entries (it is scanned in full: this is not a vector index).
+Lookup: ONE Redis round trip per search (`fetch`: a pipeline with the exact key and, if semantic
+matching is on, the semantic list). Exact entry first (a hash of the normalised question). Only if
+`QUERY_CACHE_SEMANTIC_THRESHOLD` is below 1.0 (default 1.0: off, T-B1-1) is the question embedded
+with the retrieval embedder and compared with the user's recent entries of the same case, version
+and settings: an entry is reused when its cosine similarity reaches the threshold AND the two
+questions pass the lexical guard (`app/services/question_guard.py`: same numbers, negations,
+names and content words). The list keeps the newest `QUERY_CACHE_MAX_ENTRIES_PER_USER` entries
+and is scanned in full (not a vector index). Each entry stores its write time and is ignored once
+older than `QUERY_CACHE_TTL_SECONDS` (T-B1-3).
+
+Time budget (T-B1-6): all Redis calls of one search together may take
+`QUERY_CACHE_BUDGET_MS`; once spent the rest of the cache work is skipped and the circuit breaker
+opens, so a slow Redis cannot make a search slower than having no cache.
 
 Safety rules:
 - Fail open: any Redis problem, and any problem reading or parsing a value, is a cache miss.
-  Nothing in this module raises to the caller.
+  Nothing in this module raises to the caller. A data problem (wrong key type, bad value) is a miss
+  for that call and does not open the circuit breaker (T-B1-4).
 - A stored value carries its `user_id` and is checked against the caller's on every read, on top
   of the user id being in the key. A value of the wrong type, bad JSON, wrong shape or wrong
   embedding is ignored.
 - A cached answer is only valid for the documents it was computed from, so the route does not
   store one while any of the user's documents (in that case) is still pending or processing.
+- Counters are per user; `GET /api/system/cache` shows a user only their own.
 """
 import base64
 import hashlib
 import json
 import logging
 import math
+import time
 import unicodedata
-import uuid
-from collections import Counter
+from collections import Counter, OrderedDict
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -50,12 +61,15 @@ from pydantic import BaseModel, ValidationError
 from app.core.config import settings
 from app.core.redis_client import RedisGate, RedisUnavailableError, key_prefix, redis_gate
 from app.schemas.document import SearchHit, SearchResponse
+from app.services.question_guard import may_share_answer
 
 log = logging.getLogger(__name__)
 
 _VALUE_VERSION = 1
-# The version key outlives every entry (entries live at most QUERY_CACHE_TTL_SECONDS).
-_VERSION_KEY_TTL = 30 * 24 * 3600
+# A user's counters live this long after the last write (T-B1-5: every key has a TTL).
+_COUNTER_TTL = 30 * 24 * 3600
+_MAX_TRACKED_USERS = 1000  # per-process counters kept for users, least recently used dropped
+_CLOCK_SKEW_SECONDS = 60  # a stored write time this far in the future is a bad value
 _MAX_VALUE_BYTES = 1_000_000
 _NOT_FOUND_MARKER = "could not find that in your documents"
 
@@ -79,19 +93,35 @@ class _Entry(CachedAnswer):
 
 class _SemanticEntry(_Entry):
     fp: str
+    q: str  # the question as asked, for the lexical guard
+    at: float  # write time (epoch seconds): the entry is ignored after QUERY_CACHE_TTL_SECONDS
     emb: str  # base64 of float32 little-endian
 
 
-@dataclass(frozen=True)
+@dataclass
 class CacheContext:
-    """Everything one search needs to read and write its cache entries."""
+    """Everything one search needs to read and write its cache entries, plus its time budget
+    and the counter events it collected (written by `flush`, off the request's critical path)."""
 
     user_id: str
     case: str
-    version: str
+    version: int
     fingerprint: str
     exact_key: str
     semantic_key: str
+    question: str  # the question as asked
+    spent: float = 0.0  # seconds of Redis time used so far by this search
+    over_budget: bool = False
+    events: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Lookup:
+    """What the single lookup round trip returned (empty when Redis could not answer)."""
+
+    exact: CachedAnswer | None = None
+    semantic_raw: list[Any] = field(default_factory=list)
+    unavailable: bool = False  # Redis could not answer: the search runs as if there were no cache
 
 
 def _digest(text: str, length: int = 32) -> str:
@@ -154,7 +184,8 @@ def _unpack(text: str) -> np.ndarray | None:
 class QueryCache:
     def __init__(self, gate: RedisGate | None = None) -> None:
         self._gate = gate if gate is not None else redis_gate
-        self.counts: Counter[str] = Counter()  # this process only
+        self.counts: Counter[str] = Counter()  # this process only, all users (logged, no user data)
+        self._user_counts: OrderedDict[str, Counter[str]] = OrderedDict()  # this process, per user
 
     # ---- switches ------------------------------------------------------------------------
     @property
@@ -169,30 +200,59 @@ class QueryCache:
         )
 
     # ---- counters ------------------------------------------------------------------------
-    def record(self, event: str) -> None:
-        """Count an event here and in Redis (shared by all processes). Never raises.
-        The outcome of each search (hit, semantic-hit, miss, bypass) is also logged, with the
-        running totals of this process; no user, case or question data."""
-        self.counts[event] += 1
-        if event in (HIT, SEMANTIC_HIT, MISS, BYPASS):
-            log.info(
-                "query cache %s (this process: %d hits, %d semantic hits, %d misses)",
-                event, self.counts[HIT], self.counts[SEMANTIC_HIT], self.counts[MISS],
-            )
-        with suppress(RedisUnavailableError):
-            self._gate.call(lambda c: c.hincrby(f"{key_prefix()}qcm", event, 1))
+    def _count_here(self, user_id: str, events: list[str]) -> None:
+        per_user = self._user_counts.get(user_id)
+        if per_user is None:
+            per_user = self._user_counts[user_id] = Counter()
+            while len(self._user_counts) > _MAX_TRACKED_USERS:
+                self._user_counts.popitem(last=False)
+        else:
+            self._user_counts.move_to_end(user_id)
+        for event in events:
+            self.counts[event] += 1
+            per_user[event] += 1
+            if event in (HIT, SEMANTIC_HIT, MISS, BYPASS):
+                log.info(
+                    "query cache %s (this process: %d hits, %d semantic hits, %d misses)",
+                    event, self.counts[HIT], self.counts[SEMANTIC_HIT], self.counts[MISS],
+                )
 
-    def stats(self) -> dict[str, Any]:
-        """Counters for the metrics endpoint: global ones from Redis when it is up (all
-        processes since it started, or since the counters were last cleared), plus this
-        process's own. Contains no user data."""
+    def record_events(self, user_id: object, events: list[str]) -> None:
+        """Count events for one user here and in Redis (shared by all processes), in one round
+        trip. Meant for a background task: it is not part of the search's time. Never raises."""
+        if not events:
+            return
+        uid = str(user_id)
+        self._count_here(uid, events)
+        key = f"{key_prefix()}qcm:{uid}"
+        tally = Counter(events)
+
+        def write(client: Any) -> None:
+            pipe = client.pipeline(transaction=False)
+            for event, n in tally.items():
+                pipe.hincrby(key, event, n)
+            pipe.expire(key, _COUNTER_TTL)
+            pipe.execute()
+
+        with suppress(RedisUnavailableError):
+            self._gate.call(write)
+
+    def flush(self, ctx: CacheContext) -> None:
+        """Write the events a search collected (see `record_events`)."""
+        events, ctx.events = ctx.events, []
+        self.record_events(ctx.user_id, events)
+
+    def stats(self, user_id: object) -> dict[str, Any]:
+        """The counters of ONE user for the metrics endpoint: from Redis when it is up (all API
+        processes since the user's counters were last written), else this process's own."""
+        uid = str(user_id)
         shared: dict[str, int] | None = None
         try:
-            raw = self._gate.call(lambda c: c.hgetall(f"{key_prefix()}qcm"))
+            raw = self._gate.call(lambda c: c.hgetall(f"{key_prefix()}qcm:{uid}"))
             shared = {str(k): int(v) for k, v in raw.items()}
-        except (RedisUnavailableError, ValueError, TypeError):
+        except (RedisUnavailableError, ValueError, TypeError, AttributeError):
             shared = None
-        source = shared if shared is not None else dict(self.counts)
+        source = shared if shared is not None else dict(self._user_counts.get(uid, {}))
         served = source.get(HIT, 0) + source.get(SEMANTIC_HIT, 0)
         lookups = served + source.get(MISS, 0)
         return {
@@ -209,49 +269,37 @@ class QueryCache:
             "hit_ratio": round(served / lookups, 4) if lookups else None,
             "semantic_threshold": settings.query_cache_semantic_threshold,
             "ttl_seconds": settings.query_cache_ttl_seconds,
-            "this_process": dict(self.counts),
+            "this_process": dict(self._user_counts.get(uid, {})),
         }
 
-    # ---- documents version ---------------------------------------------------------------
-    def bump_docs_version(self, user_id: object) -> bool:
-        """Invalidate every cached answer of this user. Call after the database commit.
-        Returns False (and logs) if Redis could not be told; never raises."""
-        if not self.enabled:
-            return False
-        token = uuid.uuid4().hex[:16]
-        key = f"{key_prefix()}qcv:{user_id}"
+    # ---- the time budget -----------------------------------------------------------------
+    def _timed(self, ctx: CacheContext, fn: Any) -> Any:
+        """Run one Redis call for this search and charge its time to the search's budget. Once
+        the budget is spent the circuit breaker opens (Redis is too slow to be worth it) and
+        every later cache call of this search is skipped."""
+        if ctx.over_budget:
+            raise RedisUnavailableError("cache time budget spent")
+        started = time.monotonic()
         try:
-            self._gate.call(lambda c: c.set(key, token, ex=_VERSION_KEY_TTL))
-        except RedisUnavailableError:
-            log.warning("Could not invalidate the query cache for a user; entries age out by TTL")
-            return False
-        return True
-
-    def _docs_version(self, user_id: str) -> str:
-        key = f"{key_prefix()}qcv:{user_id}"
-
-        def read(client: Any) -> str:
-            value = client.get(key)
-            if value is None:
-                client.set(key, uuid.uuid4().hex[:16], nx=True, ex=_VERSION_KEY_TTL)
-                value = client.get(key)
-            if not isinstance(value, str) or not value or len(value) > 64:
-                raise ValueError("bad version value")
-            return value
-
-        return self._gate.call(read)
+            return self._gate.call(fn)
+        finally:
+            ctx.spent += time.monotonic() - started
+            if ctx.spent * 1000.0 > settings.query_cache_budget_ms:
+                ctx.over_budget = True
+                self._gate.trip()
 
     # ---- lookups -------------------------------------------------------------------------
     def begin(
-        self, user_id: object, case_id: str | None, query: str, top_k: int
+        self, user_id: object, case_id: str | None, query: str, top_k: int, docs_version: int
     ) -> CacheContext | None:
         """Build the keys for one search, or None when the cache cannot be used right now
-        (disabled, Redis down)."""
-        if not self.enabled:
+        (disabled, Redis down or in its cooldown). `docs_version` is the user's
+        `users.docs_version`, read before the search retrieves anything. No Redis call here."""
+        if not self.enabled or self._gate.cooling_down:
             return None
         try:
             uid = str(user_id)
-            version = self._docs_version(uid)
+            version = int(docs_version)
             case = _digest(case_id) if case_id else "-"
             fp = settings_fingerprint(top_k)
             p = key_prefix()
@@ -263,9 +311,8 @@ class QueryCache:
                 fingerprint=fp,
                 exact_key=f"{p}qc:{uid}:{case}:{version}:{fp}:{question}",
                 semantic_key=f"{p}qcs:{uid}:{version}",
+                question=query,
             )
-        except (RedisUnavailableError, ValueError):
-            return None
         except Exception:  # noqa: BLE001
             log.exception("Query cache: could not build the cache keys; skipping the cache")
             return None
@@ -287,45 +334,79 @@ class QueryCache:
             return None
         return entry
 
-    def get_exact(self, ctx: CacheContext) -> CachedAnswer | None:
-        try:
-            raw = self._gate.call(lambda c: c.get(ctx.exact_key))
-        except RedisUnavailableError:
-            return None
-        if raw is None:
-            return None
-        entry = self._parse(_Entry, raw, ctx)
-        if entry is None:
-            self.record("bad-value")
-            return None
-        return CachedAnswer(answer=entry.answer, hits=entry.hits)
+    def fetch(self, ctx: CacheContext) -> Lookup:
+        """The one lookup round trip of a search: the exact entry and, when semantic matching
+        is on, the user's semantic list, in one pipeline. Anything that goes wrong is an empty
+        result (a miss); a wrongly typed list is deleted so it heals itself."""
+        want_semantic = self.semantic_enabled
 
-    def get_semantic(self, ctx: CacheContext, vec: list[float]) -> CachedAnswer | None:
+        def read(client: Any) -> list[Any]:
+            pipe = client.pipeline(transaction=False)
+            pipe.get(ctx.exact_key)
+            if want_semantic:
+                pipe.lrange(ctx.semantic_key, 0, -1)
+            return pipe.execute(raise_on_error=False)
+
+        try:
+            results = self._timed(ctx, read)
+        except RedisUnavailableError:
+            return Lookup(unavailable=True)
+        out = Lookup()
+        raw_exact = results[0] if results else None
+        if isinstance(raw_exact, Exception):
+            ctx.events.append("bad-value")  # for example a list stored at the exact key
+            self._forget(ctx, ctx.exact_key)
+        elif raw_exact is not None:
+            entry = self._parse(_Entry, raw_exact, ctx)
+            if entry is None:
+                ctx.events.append("bad-value")
+            else:
+                out.exact = CachedAnswer(answer=entry.answer, hits=entry.hits)
+        if want_semantic and len(results) > 1:
+            raws = results[1]
+            if isinstance(raws, Exception):
+                ctx.events.append("bad-value")
+                self._forget(ctx, ctx.semantic_key)
+            elif isinstance(raws, list):
+                out.semantic_raw = raws
+        return out
+
+    def _forget(self, ctx: CacheContext, key: str) -> None:
+        """Best effort: drop a key that holds the wrong type of value."""
+        with suppress(RedisUnavailableError):
+            self._timed(ctx, lambda c: c.delete(key))
+
+    def match_semantic(
+        self, ctx: CacheContext, found: Lookup, vec: list[float]
+    ) -> CachedAnswer | None:
         """The stored answer whose question is most similar to `vec`, if the similarity reaches
-        the threshold. Same user, case, documents version and settings only."""
+        the threshold and the lexical guard agrees. Same user, case, documents version and
+        settings only; entries older than the TTL are ignored. No Redis call."""
         if not self.semantic_enabled:
             return None
-        try:
-            raws = self._gate.call(lambda c: c.lrange(ctx.semantic_key, 0, -1))
-        except RedisUnavailableError:
-            return None
+        now = time.time()
+        ttl = settings.query_cache_ttl_seconds
         try:
             query = np.asarray(vec, dtype=np.float32)
             best: tuple[float, _SemanticEntry] | None = None
-            for raw in raws if isinstance(raws, list) else []:
+            for raw in found.semantic_raw:
                 entry = self._parse(_SemanticEntry, raw, ctx, any_case=True)
-                if entry is None:
-                    self.record("bad-value")
+                if entry is None or entry.at > now + _CLOCK_SKEW_SECONDS:
+                    ctx.events.append("bad-value")
                     continue
                 if entry.case != ctx.case or entry.fp != ctx.fingerprint:
                     continue  # another case or other settings: valid, just not for this search
+                if now - entry.at >= ttl:
+                    continue  # past its own TTL (the list as a whole lives longer)
                 emb = _unpack(entry.emb)
                 if emb is None or emb.shape != query.shape:
-                    self.record("bad-value")
+                    ctx.events.append("bad-value")
                     continue
                 score = cosine(query, emb)
-                if score >= settings.query_cache_semantic_threshold and (
-                    best is None or score > best[0]
+                if (
+                    score >= settings.query_cache_semantic_threshold
+                    and (best is None or score > best[0])
+                    and may_share_answer(entry.q, ctx.question)
                 ):
                     best = (score, entry)
         except Exception:  # noqa: BLE001
@@ -335,12 +416,19 @@ class QueryCache:
             return None
         return CachedAnswer(answer=best[1].answer, hits=best[1].hits)
 
+    # Convenience wrappers (one lookup each); the search route uses `fetch` + `match_semantic`.
+    def get_exact(self, ctx: CacheContext) -> CachedAnswer | None:
+        return self.fetch(ctx).exact
+
+    def get_semantic(self, ctx: CacheContext, vec: list[float]) -> CachedAnswer | None:
+        return self.match_semantic(ctx, self.fetch(ctx), vec)
+
     # ---- store ---------------------------------------------------------------------------
     def store(
         self, ctx: CacheContext, response: SearchResponse, vec: list[float] | None
     ) -> bool:
-        """Store one finished answer. The caller has already decided it may be cached
-        (`cacheable`, no unfinished documents). Never raises."""
+        """Store one finished answer, in one round trip. The caller has already decided it may
+        be cached (`cacheable`, no unfinished documents). Never raises."""
         try:
             base = {
                 "v": _VALUE_VERSION,
@@ -355,7 +443,8 @@ class QueryCache:
             semantic = None
             if vec is not None and self.semantic_enabled:
                 semantic = json.dumps(
-                    {**base, "fp": ctx.fingerprint, "emb": _pack(vec)},
+                    {**base, "fp": ctx.fingerprint, "q": ctx.question, "at": time.time(),
+                     "emb": _pack(vec)},
                     separators=(",", ":"),
                 )
             ttl = settings.query_cache_ttl_seconds
@@ -367,10 +456,12 @@ class QueryCache:
                 if semantic is not None:
                     pipe.lpush(ctx.semantic_key, semantic)
                     pipe.ltrim(ctx.semantic_key, 0, keep - 1)
+                    # The list as a whole may outlive one entry by up to a TTL; each entry
+                    # carries its own write time and is ignored after the TTL (T-B1-3).
                     pipe.expire(ctx.semantic_key, ttl)
                 pipe.execute()
 
-            self._gate.call(write)
+            self._timed(ctx, write)
         except RedisUnavailableError:
             return False
         except Exception:  # noqa: BLE001

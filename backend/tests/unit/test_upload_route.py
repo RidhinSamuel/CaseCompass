@@ -21,6 +21,9 @@ class FakeDb:
     def commit(self):
         pass
 
+    def execute(self, *_a, **_k):  # the documents-version bump (T-B1-2); nothing to return
+        return SimpleNamespace(one=lambda: (0, 0))
+
     def refresh(self, obj):
         obj.id = uuid.uuid4()
         obj.chunk_count = 0

@@ -16,7 +16,9 @@ def _no_real_redis():
     settings.redis_url = ""
     redis_gate.reset()
     query_cache.counts.clear()
+    query_cache._user_counts.clear()
     yield
     settings.redis_url = saved
     redis_gate.reset()
     query_cache.counts.clear()
+    query_cache._user_counts.clear()
