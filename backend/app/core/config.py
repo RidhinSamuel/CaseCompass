@@ -66,7 +66,8 @@ class Settings(BaseSettings):
     # wrong answer was reused for 9 of 40 question pairs that need different answers (negation,
     # swapped parties, other numbers) and even 0.99 reused 2 of 40; in a legal-answer app a wrong
     # reused answer is worse than a slow one. Below 1.0 a lexical guard (same numbers, negations,
-    # names, at most one extra word) is also applied; see README "Redis".
+    # names and content-word sequence) is also applied, but it is NOT reliable: the retester
+    # still got wrong reuse on 25 of 54 adversarial pairs (T-B1-10). See README "Redis".
     query_cache_semantic_threshold: float = Field(
         default=1.0, ge=0, le=1, alias="QUERY_CACHE_SEMANTIC_THRESHOLD"
     )
