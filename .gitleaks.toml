@@ -9,7 +9,9 @@ description = "Reviewed false positives"
 # Commit e36e342 once committed graphify's cache index (graphify-out/cache/stat-index.json, now
 # git-ignored). It maps source file paths to mtimes/hashes; the "generic-api-key" hits are file
 # names such as "backend/app/api/routes/auth.py", not credentials. Reviewed by hand.
-paths = ['''^graphify-out/cache/stat-index\.json$''']
+# docs/test-evidence/A9-tester/playwright_run.js (ticket A9 tester) registers a throwaway user
+# with a made-up password against a local test stack; reviewed by hand, not a credential.
+paths = ['''^graphify-out/cache/stat-index\.json$''', '''^docs/test-evidence/A9-tester/playwright_run\.js$''']
 # A log-redaction unit test (backend/tests/unit/test_observability.py, ticket A9) feeds the made-up
 # value sk-abcdef123456 to prove it is masked in logs. It is not a credential.
 regexes = ['''^sk-abcdef123456$''']

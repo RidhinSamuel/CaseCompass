@@ -2,6 +2,7 @@
 
 Real Postgres + pgvector, real fastembed embedder, ingest worker called directly.
 """
+import contextlib
 import os
 import uuid
 
@@ -81,8 +82,8 @@ def _fake_llm(monkeypatch):
         choices = [_Choice()]
 
     class _C:
-        class chat:
-            class completions:
+        class chat:  # noqa: N801  (mimics the OpenAI client attribute path)
+            class completions:  # noqa: N801
                 @staticmethod
                 def create(**_k):
                     return _Resp()
@@ -181,10 +182,8 @@ def test_cache_key_differs_per_filter_and_is_order_insensitive():
     from app.services.cache import QueryCache
 
     c = QueryCache.__new__(QueryCache)
-    try:
+    with contextlib.suppress(Exception):
         c.__init__()
-    except Exception:  # noqa: BLE001
-        pass
     u = uuid.uuid4()
 
     def key(**kw):
