@@ -522,3 +522,34 @@ Screenshots from a Playwright run against the app before the cookie-based auth (
 **25-b01-upload-with-worker-stopped-shows-pending.jpg**
 
 ![25-b01-upload-with-worker-stopped-shows-pending.jpg](browser-1/25-b01-upload-with-worker-stopped-shows-pending.jpg)
+
+
+## D1
+
+Real Gemini model through the full app: register, paste text, upload the sample PDF, search with a cited answer, second user isolation.
+
+[Full notes and steps](D1/README.md)
+
+**01-register.jpg**
+
+![01-register.jpg](D1/01-register.jpg)
+
+**02-paste-form.jpg**
+
+![02-paste-form.jpg](D1/02-paste-form.jpg)
+
+**03-pdf-form.jpg**
+
+![03-pdf-form.jpg](D1/03-pdf-form.jpg)
+
+**04-documents-ready.jpg**
+
+![04-documents-ready.jpg](D1/04-documents-ready.jpg)
+
+**05-search-answer.jpg**
+
+![05-search-answer.jpg](D1/05-search-answer.jpg)
+
+**06-second-user-not-found.jpg**
+
+![06-second-user-not-found.jpg](D1/06-second-user-not-found.jpg)
