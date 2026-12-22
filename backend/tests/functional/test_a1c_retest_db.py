@@ -186,8 +186,6 @@ def test_retry_then_real_worker_ingest_reaches_ready(client, users, session_fact
     assert got["status"] == "ready" and got["failure_reason"] is None
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A1c-1: retry of a corrupt row discards a still-valid extraction report")
 def test_retry_keeps_a_valid_extraction_report(client, users, session_factory):
     uid = users()
     meta = (f'{{"n": {HUGE}, "ingest": {{"code": "corrupt"}}, '
@@ -238,8 +236,6 @@ def _race_two_retries(monkeypatch, session_factory, uid, doc):
     return sorted(codes), published
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A1c-2: two concurrent retries of a corrupt row both succeed and both queue")
 def test_double_retry_race_accepts_only_one(monkeypatch, users, session_factory):
     uid = users()
     doc = _insert(session_factory, uid, "failed", meta=CORRUPT_FAILED)

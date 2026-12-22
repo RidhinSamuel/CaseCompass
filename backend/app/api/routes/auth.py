@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.csrf import verify_csrf
-from app.core.keyed_lock import KeyedLock, LockTimeoutError
+from app.core.keyed_lock import InflightCounter, KeyedLock, LockTimeoutError
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security import (
     ACCESS_COOKIE,
@@ -46,6 +46,7 @@ login_email_limiter = SlidingWindowLimiter(
 )
 login_ip_limiter = SlidingWindowLimiter(settings.login_rate_limit_per_minute, 60, name="login-ip")
 login_lock = KeyedLock("login")
+login_ip_inflight = InflightCounter("login-ip")
 register_limiter = SlidingWindowLimiter(
     settings.register_rate_limit_per_minute, 60, name="register"
 )
@@ -139,7 +140,15 @@ def login(
     # before any failure was recorded. Other accounts are not delayed, and parallel correct
     # logins are never refused, they only wait their turn.
     try:
-        with login_lock.hold(email_key, timeout=10):
+        with login_ip_inflight.running(ip_key) as running, login_lock.hold(email_key, timeout=10):
+            # Attempts of this IP running right now count as failures that are not recorded yet
+            # (up to a margin), so a parallel spray at many accounts cannot all pass (T-R1-2).
+            limit = login_ip_limiter.limit
+            if limit > 0 and (
+                login_ip_limiter.count(ip_key) + running - 1
+                >= limit + settings.login_ip_inflight_margin
+            ):
+                raise _too_many(1, "failed login attempts")
             for limiter, key in ((login_email_limiter, email_key), (login_ip_limiter, ip_key)):
                 wait = limiter.check(key)
                 if wait is not None:

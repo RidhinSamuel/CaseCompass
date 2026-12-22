@@ -25,7 +25,7 @@ class FakeDb:
         self.statements.append(str(stmt))
         return SimpleNamespace(rowcount=1)
 
-    def get(self, _model, doc_id):
+    def get(self, _model, doc_id, **_kw):
         return self.docs.get(doc_id)
 
     def delete(self, obj):

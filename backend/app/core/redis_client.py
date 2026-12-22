@@ -24,7 +24,9 @@ background task of one, or the in-process rate limiter, and none runs on the eve
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, TypeVar
 from urllib.parse import urlsplit
 
@@ -62,6 +64,49 @@ _OUTAGE_ERRORS: tuple[type[BaseException], ...] = (
     redis.TimeoutError,
     OSError,
 )
+
+
+class RedisBudget:
+    """Redis time one request may spend over all its calls (T-B1-6). Before each call the gate
+    checks `allows()`: when the time already spent plus the longest reply seen so far would pass
+    the limit, the call is skipped (`RedisUnavailableError`, the breaker stays closed) and its
+    caller degrades (limiters count in process, the cache is skipped). This is enforced, not
+    only measured: a request pays at most the limit plus one reply."""
+
+    def __init__(self, limit_ms: float) -> None:
+        self.limit = limit_ms / 1000.0
+        self.spent = 0.0
+        self.longest = 0.0
+        self.skipped = 0
+
+    def allows(self) -> bool:
+        return self.spent + self.longest <= self.limit
+
+    def charge(self, seconds: float) -> None:
+        self.spent += seconds
+        self.longest = max(self.longest, seconds)
+
+
+_budget: ContextVar[RedisBudget | None] = ContextVar("redis_budget", default=None)
+
+
+def request_budget_spent() -> bool:
+    """True when the current request has a Redis time budget and it would refuse the next call."""
+    budget = _budget.get()
+    return budget is not None and not budget.allows()
+
+
+@contextmanager
+def redis_time_budget(limit_ms: float) -> Iterator[RedisBudget]:
+    """Bound the Redis time of everything the current request (thread) does inside the block.
+    A limit of 0 or less means no budget. Code that runs after the response (background tasks)
+    is outside the block and never budgeted."""
+    budget = RedisBudget(limit_ms)
+    token = _budget.set(budget if limit_ms > 0 else None)
+    try:
+        yield budget
+    finally:
+        _budget.reset(token)
 
 
 def key_prefix() -> str:
@@ -130,6 +175,11 @@ class RedisGate:
         now = self._clock()
         if now < self._down_until:
             raise RedisUnavailableError("Redis is in its cooldown after an error")
+        budget = _budget.get()
+        if budget is not None and not budget.allows():
+            budget.skipped += 1
+            raise RedisUnavailableError("the request's Redis time budget is spent")
+        started = self._clock()
         try:
             with self._lock:
                 if self._client is None:
@@ -141,6 +191,9 @@ class RedisGate:
             raise RedisUnavailableError(type(exc).__name__) from None
         except Exception as exc:  # noqa: BLE001 - a Redis problem must never reach a user
             raise RedisDataError(type(exc).__name__) from None
+        finally:
+            if budget is not None:
+                budget.charge(self._clock() - started)
         self._record_success()
         return result
 

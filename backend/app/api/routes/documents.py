@@ -160,9 +160,12 @@ def clean_filename(raw: str | None) -> str:
     return name
 
 
-def _get_owned(db: Session, user: User, document_id: uuid.UUID) -> Document:
-    """Return the user's document, or 404 (also for other users' documents)."""
-    doc = db.get(Document, document_id)
+def _get_owned(
+    db: Session, user: User, document_id: uuid.UUID, *, lock: bool = False
+) -> Document:
+    """Return the user's document, or 404 (also for other users' documents). `lock` takes a row
+    lock (`SELECT ... FOR UPDATE`) held until the transaction ends."""
+    doc = db.get(Document, document_id, with_for_update=True) if lock else db.get(Document, document_id)
     if doc is None or doc.user_id != user.id:
         raise HTTPException(status_code=404, detail="Document not found")
     return doc
@@ -414,7 +417,8 @@ async def retry_document(
 
 def _requeue_failed(db: Session, user: User, document_id: uuid.UUID) -> Document:
     """Blocking part of a retry: load the owner's failed row and set it back to pending."""
-    doc = _get_owned(db, user, document_id)
+    # Locked, so two concurrent retries of one row cannot both read "failed" (T-A1c-2).
+    doc = _get_owned(db, user, document_id, lock=True)
     if doc.status != "failed":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -428,21 +432,47 @@ def _requeue_failed(db: Session, user: User, document_id: uuid.UUID) -> Document
 
 
 def _reset_undecodable(db: Session, user: User, document_id: uuid.UUID) -> None:
-    current = db.execute(
-        select(Document.status).where(Document.id == document_id, Document.user_id == user.id)
-    ).scalar_one_or_none()
-    if current is None:
+    """Set a failed row whose `doc_metadata` cannot be decoded back to `pending`.
+
+    The metadata is replaced by the one part that is still valid and shown to the user: the
+    extraction report (and its page count), read through the safe path and re-validated, so a
+    partly scanned PDF still says which pages were scanned (T-A1c-1). The UPDATE only matches a
+    row that is still `failed`: of two concurrent retries only one changes it, the other gets
+    409 and publishes nothing (T-A1c-2).
+    """
+    rows = _safe_read_rows(db, Document.id == document_id, Document.user_id == user.id)
+    if not rows:
         raise HTTPException(status_code=404, detail="Document not found")
-    if current != "failed":
+    current = rows[0]
+    if current.status != "failed":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Only failed documents can be retried (status is '{current}')",
+            detail=f"Only failed documents can be retried (status is '{current.status}')",
         )
-    db.execute(
-        update(Document)
-        .where(Document.id == document_id, Document.user_id == user.id)
-        .values(status="pending", doc_metadata={})
+    report = current.extraction
+    kept: dict[str, Any] = (
+        {"page_count": report.page_count, "extraction": report.model_dump()} if report else {}
     )
+    result = db.execute(
+        update(Document)
+        .where(
+            Document.id == document_id,
+            Document.user_id == user.id,
+            Document.status == "failed",
+        )
+        .values(status="pending", doc_metadata=kept)
+    )
+    if result.rowcount == 0:  # another request got there first (or the row was just deleted)
+        db.rollback()
+        now = db.execute(
+            select(Document.status).where(Document.id == document_id, Document.user_id == user.id)
+        ).scalar_one_or_none()
+        if now is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Only failed documents can be retried (status is '{now}')",
+        )
     bump_docs_version(db, user.id)
     db.commit()
 

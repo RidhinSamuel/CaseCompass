@@ -1,6 +1,6 @@
 """Independent retest, batch B2 (fixes for T-B2-1..5) on real Postgres. New defects are
-`xfail(strict=True)` with their T-B2 id, so they turn red in CI once fixed (remove the
-marker then)."""
+`xfail(strict=True)` with their T-B2 id, so they turn red in CI once fixed (remove the marker
+then). T-B2-7 and T-B2-8 are fixed, so their markers are gone."""
 import os
 
 import pytest
@@ -82,9 +82,6 @@ def test_nul_in_other_text_fields_is_not_a_500(two_users, origin, no_publish, mo
     assert all(s != 500 for s in statuses.values()), statuses
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-B2-7: SQL trim() strips only spaces, so stored tab/NBSP rows "
-                          "are still listed as cases")
 def test_stored_unicode_blank_case_ids_are_not_cases(two_users):
     a, a_id, *_ = two_users
     for blank in ("\t", "\n", "\u00a0"):
@@ -92,9 +89,6 @@ def test_stored_unicode_blank_case_ids_are_not_cases(two_users):
     assert a.get("/api/cases").json() == []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-B2-8: a case id of only zero-width characters is kept and shown "
-                          "as an invisible case card")
 def test_invisible_only_case_id_is_no_case(two_users, origin, no_publish):
     a, *_ = two_users
     r = a.post("/api/documents", json={"title": "t", "raw_text": "x", "case_id": "\u200b"},

@@ -201,7 +201,7 @@ def test_a_hit_costs_one_cache_round_trip_on_the_critical_path(counting, app, cl
         app.dependency_overrides.clear()
 
 
-def test_a_slow_redis_spends_the_budget_then_the_cache_is_skipped_and_the_breaker_opens(
+def test_a_slow_redis_spends_the_budget_then_the_cache_skips_itself_and_the_gate_stays_closed(
     monkeypatch,
 ):
     monkeypatch.setattr(settings, "query_cache_budget_ms", 150)
@@ -210,9 +210,10 @@ def test_a_slow_redis_spends_the_budget_then_the_cache_is_skipped_and_the_breake
     cache = QueryCache(gate_with(slow))
     ctx = cache.begin(USER, None, "q", 5, 1)
     cache.fetch(ctx)  # 100 ms: inside the budget
-    assert ctx.over_budget is False and cache._gate.cooling_down is False
+    assert ctx.over_budget is False and cache.cooling_down is False
     assert cache.store(ctx, make_response(), axis()) is True  # 200 ms in total: over budget
-    assert ctx.over_budget is True and cache._gate.cooling_down is True
+    assert ctx.over_budget is True and cache.cooling_down is True
+    assert cache._gate.cooling_down is False  # T-B1-11: the limiters' breaker is untouched
     trips = slow.trips
     assert cache.fetch(ctx).unavailable is True  # the rest of this search skips the cache
     assert cache.store(ctx, make_response(), axis()) is False
@@ -220,12 +221,13 @@ def test_a_slow_redis_spends_the_budget_then_the_cache_is_skipped_and_the_breake
     assert cache.begin(USER, None, "q", 5, 1) is None  # later searches bypass until the cooldown ends
 
 
-def test_one_reply_slower_than_the_whole_budget_opens_the_breaker_at_once(monkeypatch):
+def test_one_reply_slower_than_the_whole_budget_starts_the_cache_cooldown_at_once(monkeypatch):
     monkeypatch.setattr(settings, "query_cache_budget_ms", 50)
     cache = QueryCache(gate_with(Counting(fake_client(), delay=0.12)))
     ctx = cache.begin(USER, None, "q", 5, 1)
     assert cache.fetch(ctx).unavailable is False  # the answer that did arrive is still used
-    assert ctx.over_budget is True and cache._gate.cooling_down is True
+    assert ctx.over_budget is True and cache.cooling_down is True
+    assert cache._gate.cooling_down is False
 
 
 def test_a_fast_redis_never_trips_the_budget(counting, monkeypatch):

@@ -808,3 +808,40 @@ UI redesign (sidebar layout, blue/lavender palette, dark theme, mobile): every p
 **mobile-settings.jpg**
 
 ![mobile-settings.jpg](D6/mobile-settings.jpg)
+## R1
+
+Real Chromium (Playwright) against a local stack with the stub LLM on 2026-12-22 (retest R1): register, log out, log in, paste text, upload the sample PDF, search with "Match n of N" labels and no relevance percentage, second-user isolation, log out.
+
+[Full notes and steps](R1/README.md)
+
+**01-registered-dashboard.jpg**
+
+![01-registered-dashboard.jpg](R1/01-registered-dashboard.jpg)
+
+**02-login-form.jpg**
+
+![02-login-form.jpg](R1/02-login-form.jpg)
+
+**03-pdf-form.jpg**
+
+![03-pdf-form.jpg](R1/03-pdf-form.jpg)
+
+**04-documents-ready.jpg**
+
+![04-documents-ready.jpg](R1/04-documents-ready.jpg)
+
+**05-search-match-n-of-N.jpg**
+
+![05-search-match-n-of-N.jpg](R1/05-search-match-n-of-N.jpg)
+
+**05b-search-full.jpg**
+
+![05b-search-full.jpg](R1/05b-search-full.jpg)
+
+**06-second-user-not-found.jpg**
+
+![06-second-user-not-found.jpg](R1/06-second-user-not-found.jpg)
+
+**07-logged-out.jpg**
+
+![07-logged-out.jpg](R1/07-logged-out.jpg)
