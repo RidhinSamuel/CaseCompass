@@ -191,9 +191,8 @@ def test_redis_dying_mid_run_switches_to_process_counts_without_an_error():
     limiter = SlidingWindowLimiter(2, 60, name="x", gate=gate)
     assert limiter.hit("u") is None
     gate.use_client(DeadRedis())
-    assert limiter.hit("u") is None  # counted in process now
-    assert limiter.hit("u") is None
-    assert limiter.hit("u") is not None  # and it still limits
+    assert limiter.hit("u") is None  # counted in process now; the hit made while Redis was up
+    assert limiter.hit("u") is not None  # is mirrored in memory, so the limit of 2 holds (D7)
 
 
 def test_recovery_goes_back_to_the_shared_counters_and_keeps_the_hits_counted_meanwhile():
@@ -227,3 +226,21 @@ def test_without_redis_configured_named_limiters_are_in_process():
     limiter = SlidingWindowLimiter(1, 60, clock=lambda: clock[0], name="x", gate=gate_with(None))
     assert limiter.hit("u") is None
     assert limiter.hit("u") is not None
+
+
+def test_outage_after_a_full_bucket_allows_at_most_processes_times_limit():
+    """D7 / T-D7-8: two processes share Redis; once Redis is gone each counts its own mirrored
+    hits, so the window sees at most 2 x limit (it was (processes + 1) x limit)."""
+    client = fake_client()
+    gates = [gate_with(client), gate_with(client)]
+    limiters = [SlidingWindowLimiter(40, 60, name="x", gate=g) for g in gates]
+    allowed = 0
+    for i in range(80):  # the bucket fills up through both processes
+        allowed += limiters[i % 2].hit("u") is None
+    assert allowed == 40
+    for g in gates:
+        g.use_client(DeadRedis())
+    for _ in range(100):
+        for lim in limiters:
+            allowed += lim.hit("u") is None
+    assert allowed == 80  # 2 x limit, never 3 x

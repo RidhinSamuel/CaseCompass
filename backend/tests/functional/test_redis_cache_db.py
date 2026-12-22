@@ -25,7 +25,7 @@ from app.api.routes import auth as auth_route
 from app.api.routes import documents as documents_route
 from app.api.routes import search as search_route
 from app.core.config import settings
-from app.core.rate_limit import SlidingWindowLimiter
+from app.core.rate_limit import SlidingWindowLimiter, hit_all
 from app.core.redis_client import RedisGate, redis_gate
 from app.db.session import SessionLocal
 from app.models.user import User
@@ -645,3 +645,55 @@ def test_a_hit_counted_in_redis_still_counts_when_redis_is_back_after_a_fallback
         assert limiter.hit("u") is not None
     finally:
         limiter.reset()
+
+
+def test_hit_all_keeps_the_limit_when_the_breaker_closes_in_the_middle_of_a_window(env, monkeypatch):
+    """D7 / T-D7-2: the same scenario through `hit_all`, the path /api/search uses."""
+    monkeypatch.setattr(settings, "redis_cooldown_seconds", 0.4)
+    tag = uuid.uuid4().hex[:8]
+    minute = SlidingWindowLimiter(5, 30, name=f"d7m-{tag}", gate=redis_gate)
+    day = SlidingWindowLimiter(1000, 3000, name=f"d7d-{tag}", gate=redis_gate)
+    try:
+        redis_gate.trip()
+        allowed = sum(hit_all([minute, day], "u") is None for _ in range(3))
+        assert allowed == 3
+        time.sleep(0.5)
+        allowed += sum(hit_all([minute, day], "u") is None for _ in range(10))
+        assert allowed == 5, f"limit 5 let {allowed} through"
+        assert hit_all([minute, day], "u")[0] == 0  # the minute limiter refused
+    finally:
+        minute.reset()
+        day.reset()
+
+
+def test_search_route_never_exceeds_the_limit_when_the_breaker_closes_mid_burst(env, monkeypatch):
+    monkeypatch.setattr(settings, "redis_cooldown_seconds", 0.4)
+    me = env.new_user()
+    env.add_document(me, POSSESSION)
+    search_route.per_minute_limiter.limit = 4
+    search_route.per_minute_limiter.reset()
+    try:
+        redis_gate.trip()  # a slow cache lookup opened the breaker
+        codes = [env.client.post("/api/search", headers=me, json={"query": f"a b {i}"}).status_code
+                 for i in range(3)]
+        time.sleep(0.5)  # breaker closed: Redis answers again
+        codes += [env.client.post("/api/search", headers=me, json={"query": f"a c {i}"}).status_code
+                  for i in range(8)]
+        assert codes.count(200) == 4 and codes.count(429) == 7, codes
+    finally:
+        search_route.per_minute_limiter.limit = 0
+        search_route.per_minute_limiter.reset()
+
+
+def test_in_memory_mirror_is_bounded_and_forgets_expired_keys():
+    clock = [0.0]
+    lim = SlidingWindowLimiter(2, 10, clock=lambda: clock[0], name=None)
+    for i in range(30000):
+        clock[0] = i * 0.001
+        lim.hit(f"k{i}")
+    assert len(lim._hits) <= 20000
+    clock[0] = 1000.0
+    for i in range(10000):
+        lim.hit(f"later{i}")
+    assert not any(k.startswith("k") for k in lim._hits)  # the expired keys were dropped
+    assert len(lim._hits) <= 20000

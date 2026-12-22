@@ -47,9 +47,11 @@ KEPT = [
     ("passage word in parens", "The rate of interest is 9% per annum.", "The rate is 9% per annum (Passage 1)."),
     ("comma citation with a second passage", "Interest is 9% per annum.", "Interest is 9% per annum [1, 2]."),
     ("derived total", "The builder paid Rs 2,00,000 as advance and Rs 1,50,000 as balance.",
-     "The builder paid a total of Rs 3,50,000 [1]."),
+     "The builder paid Rs 2,00,000 and Rs 1,50,000, a total of Rs 3,50,000 [1]."),
     ("derived difference", "The claim was Rs 5,00,000 and Rs 1,50,000 was already paid.",
-     "The balance outstanding is Rs 3,50,000 [1]."),
+     "The claim of Rs 5,00,000 less Rs 1,50,000 paid leaves a balance of Rs 3,50,000 [1]."),
+    ("three-part total", "Fees were Rs 1,000, Rs 2,000 and Rs 4,000.",
+     "Fees of Rs 1,000, Rs 2,000 and Rs 4,000 come to a total of Rs 7,000 [1]."),
     ("ordinal ignored", "The appeal was heard in 2019.", "The 3rd appeal was heard in 2019 [1]."),
     ("pronoun one is not a figure", "The court allowed the appeal.", "The court allowed the appeal in one of two ways [1]."),
     ("decimal trailing zero", "The rate is 9.50% per annum.", "The rate is 9.5% per annum [1]."),
@@ -130,11 +132,89 @@ def test_a_number_hidden_in_a_citation_like_bracket_is_still_checked():
     assert check_answer("The rate is 9% [1] and the penalty is (18) [1].", P) == CONFLICT_ANSWER
 
 
-def test_derived_figure_needs_a_derivation_word():
+def test_derived_figure_needs_a_derivation_word_and_named_parts():
     p = ["The builder paid Rs 2,00,000 and later Rs 1,50,000."]
+    named = "The builder paid Rs 2,00,000 and Rs 1,50,000, a total of Rs 3,50,000 [1]."
+    assert check_answer(named, p) == named
+    assert check_answer("The builder paid Rs 2,00,000 and Rs 1,50,000, so Rs 3,50,000 [1].", p) == CONFLICT_ANSWER
+    assert check_answer("The builder paid Rs 3,50,000 in total [1].", p) == CONFLICT_ANSWER  # parts not named
     assert check_answer("The builder paid Rs 3,50,000 [1].", p) == CONFLICT_ANSWER
-    assert check_answer("The builder paid Rs 3,50,000 in total [1].", p) == "The builder paid Rs 3,50,000 in total [1]."
 
 
 def test_not_found_sentence_still_passes_through():
     assert check_answer(NOT_FOUND_ANSWER, P) == NOT_FOUND_ANSWER
+
+
+# --- D7 tester round: new forms, glued figures, unit-aware conversions, linear time ------------
+KEPT2 = [
+    ("compound years and months", "a delay of 2 years and 9 months.", "a delay of 33 months [1]."),
+    ("compound reverse", "a delay of 33 months.", "a delay of 2 years and 9 months [1]."),
+    ("compound weeks and days", "within 2 weeks and 3 days.", "within 17 days [1]."),
+    ("fractional years", "The term is 18 months.", "The term is 1.5 years [1]."),
+    ("reporter abbreviation", "WALTON v. DATRY. (363 SE2d 295)", "Walton v. Datry, 363 S.E.2d 295 [1]."),
+    ("time of day", "The hearing began at 10.30 a.m.", "The hearing began at 10:30 am [1]."),
+    ("space as thousands separator", "The fine was Rs 12 000.", "The fine was Rs 12,000 [1]."),
+    ("lakh and thousand", "The sum was 3 lakh 50 thousand rupees.", "The sum was Rs 3.5 lakh [1]."),
+    ("prose passage citation", "The rate is 9% per annum.", "According to Passage 1, the rate is 9% per annum."),
+    ("passage plural citation", "The rate is 9% per annum.", "Passages 1 and 2 state the rate is 9% per annum."),
+    ("glued currency prefix", "The fine is Rs 18,000.", "The fine is Rs18000 [1]."),
+    ("legal date form", "made this 12th day of March, 2020 at Chennai.", "Made on 12 March 2020 [1]."),
+    ("dashed month name", "Filed on 12-Mar-2020.", "Filed on 12 March 2020 [1]."),
+    ("two-digit year", "Dated 12/03/20.", "Dated 12 March 2020 [1]."),
+    ("no space after comma", "entered on August 21,1984.", "The order of August 21, 1984 [1]."),
+    ("month first reading", "Dated 03/16/2020.", "Dated 16 March 2020 [1]."),
+]
+
+
+@pytest.mark.parametrize("name,passage,answer", KEPT2, ids=[c[0] for c in KEPT2])
+def test_more_equivalent_forms_are_kept(name, passage, answer):
+    passages = [passage, "A second passage."]
+    assert check_answer(answer, passages) == answer.strip()
+
+
+REPLACED2 = [
+    ("glued rupee prefix", "The fine is Rs 3,500.", "The fine is Rs18000 [1]."),
+    ("glued code", "The fine is Rs 3,500.", "The fine is USD18000 [1]."),
+    ("glued percent", "Interest is 9%.", "Interest is a18% [1]."),
+    ("years are not days", "The lease runs for 2 years.", "The lease runs for 24 days [1]."),
+    ("weeks are not months", "Reply within 2 weeks.", "Reply within 14 months [1]."),
+    ("months are not weeks", "The term is 12 months.", "The term is 1 week [1]."),
+    ("wrong compound", "a delay of 2 years and 9 months.", "a delay of 34 months [1]."),
+    ("wrong time of day", "The hearing began at 10.30 a.m.", "The hearing began at 11:30 am [1]."),
+    ("pm is not am", "The hearing began at 10.30 a.m.", "The hearing began at 10:30 pm [1]."),
+    ("wrong legal date", "made this 12th day of March, 2020.", "Made on 13 March 2020 [1]."),
+    ("ambiguous date with both readings stated", "Dated 3 April 2020 and 4 March 2020.", "Dated 03/04/2020 [1]."),
+    ("invented sum after additional", "The fine was 12 rupees and costs were 30 rupees.",
+     "An additional fine of 42 rupees was imposed [1]."),
+    ("invented sum after added", "The fine was 12 rupees and costs were 30 rupees.",
+     "The court added 42 rupees [1]."),
+    ("total of unnamed parts", "The fine was 12 rupees and costs were 30 rupees.",
+     "The total payable is 42 rupees [1]."),
+    ("total near but not for this figure", "The fine was 12 rupees and costs were 30 rupees.",
+     "The total payable is 42 rupees. " + "x " * 60 + "The deposit is 99 rupees [1]."),
+    ("non-passage number in a citation list", "The rate is 9% per annum.", "The rate is 9% per annum [1, 18]."),
+]
+
+
+@pytest.mark.parametrize("name,passage,answer", REPLACED2, ids=[c[0] for c in REPLACED2])
+def test_more_wrong_answers_are_replaced(name, passage, answer):
+    assert check_answer(answer, [passage, "A second passage."]) == CONFLICT_ANSWER
+
+
+@pytest.mark.parametrize("shape", [" ", "\n", "\t", "1 ", "1,", "1.", "12345", " 1", "(", "[", "a ", "1\n"])
+def test_check_is_linear_on_adversarial_input(shape):
+    import time
+
+    chunk = shape * (20000 // len(shape))
+    for answer in (f"1{chunk}[1]", f"[1] {chunk}", f"Rs {chunk} 9%[1]"):
+        t0 = time.perf_counter()
+        check_answer(answer, ["The rate is 9% per annum."])
+        assert time.perf_counter() - t0 < 0.5, (shape, answer[:5])
+
+
+def test_numeric_date_written_the_same_way_in_answer_and_passage_is_kept():
+    # found by the live run: both the answer and the passage have the two readings of 12.03.2022
+    a = "Judgment was delivered on 12.03.2022 [1]."
+    assert check_answer(a, ["Judgment was delivered on 12.03.2022 by three judges."]) == a
+    a = "Judgment was delivered on 12/03/2022 [1][2]."
+    assert check_answer(a, ["Delivered 12 March 2022.", "Also 12 March 2022."]) == a
