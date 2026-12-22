@@ -1,7 +1,7 @@
 # PRODUCTION compose stack with TLS terminated by the existing nginx (CC-103, owner decision P15,
 # changed from Caddy to nginx + certbot: one proxy, the existing config and headers are kept).
 #
-#   cp .env.prod.example .env.prod      # fill in DOMAIN, ACME_EMAIL and the three secrets
+#   cp prod.env.example .env.prod      # fill in DOMAIN, ACME_EMAIL and the three secrets
 #   scripts/tls_bootstrap.sh            # first certificate from Let's Encrypt (real domain)
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod --profile letsencrypt up -d --build
 #

@@ -568,7 +568,7 @@ What differs from the dev compose:
 
 - Only nginx publishes ports: **80** (redirects everything to `https://$DOMAIN` and serves the ACME http-01 path `/.well-known/acme-challenge/`) and **443** (TLS 1.2 and 1.3, AEAD ECDHE ciphers only, HTTP/2). Postgres, Redis, RabbitMQ (no management UI), the API (`:8000`, so its unauthenticated `/metrics` too) and the worker metrics port are on the compose network only. nginx answers `/metrics` and `/api/metrics` with 404.
 - `APP_ENV=production`, `DEBUG=false`, `LOG_FORMAT=json`; `CORS_ORIGINS` is `["https://$DOMAIN"]`; `FORWARDED_ALLOW_IPS` is nginx's fixed address, so the API sees the scheme `https` and sets `Secure` cookies.
-- Secrets come from the environment (`--env-file .env.prod`, template `.env.prod.example`). `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD` and `DOMAIN` are required (`${VAR:?}`): compose refuses to start without them; no default `guest` or `postgres` credentials.
+- Secrets come from the environment (`--env-file .env.prod`, template `prod.env.example`). `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD` and `DOMAIN` are required (`${VAR:?}`): compose refuses to start without them; no default `guest` or `postgres` credentials.
 - HSTS (`max-age=31536000; includeSubDomains`) is sent when nginx itself served the request over TLS (`map $scheme $hsts_value` in `frontend/nginx.tls.conf.template`); it is never sent on port 80. The template is mounted into the stock nginx image (`/etc/nginx/templates`, `envsubst` fills in `DOMAIN`) and keeps the `/api` proxy, `X-Forwarded-For` replacement, security headers, 10 MB body limit and `/healthz` of `nginx.conf`.
 
 Two ways to get a certificate (both write `certs/live/<DOMAIN>/fullchain.pem` and `privkey.pem`; `certs/` is git-ignored and mounted into nginx read-only):
@@ -576,7 +576,7 @@ Two ways to get a certificate (both write `certs/live/<DOMAIN>/fullchain.pem` an
 ```bash
 # (a) Real domain, Let's Encrypt via the certbot service (webroot mode). DNS for DOMAIN must point
 #     here and ports 80 and 443 must be reachable from the internet.
-cp .env.prod.example .env.prod           # set DOMAIN, ACME_EMAIL, JWT_SECRET_KEY, POSTGRES_PASSWORD, RABBITMQ_PASSWORD
+cp prod.env.example .env.prod           # set DOMAIN, ACME_EMAIL, JWT_SECRET_KEY, POSTGRES_PASSWORD, RABBITMQ_PASSWORD
 set -a; . ./.env.prod; set +a
 scripts/tls_bootstrap.sh                 # temporary self-signed cert -> nginx up -> certbot certonly -> reload
 docker compose --env-file .env.prod -f docker-compose.prod.yml --profile letsencrypt up -d --build

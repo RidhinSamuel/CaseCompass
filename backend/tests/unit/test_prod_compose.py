@@ -17,7 +17,7 @@ PROD = yaml.safe_load(PROD_TEXT)
 DEV = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
 TLS = (ROOT / "frontend" / "nginx.tls.conf.template").read_text()
 DEV_NGINX = (ROOT / "frontend" / "nginx.conf").read_text()
-ENV_PROD = (ROOT / ".env.prod.example").read_text()
+ENV_PROD = (ROOT / "prod.env.example").read_text()
 
 
 def test_only_nginx_publishes_ports():
