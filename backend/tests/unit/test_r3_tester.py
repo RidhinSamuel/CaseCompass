@@ -81,7 +81,9 @@ def test_bootstrap_restores_the_placeholder_when_interrupted(tmp_path):
     assert (certs / "live" / "example.org" / "fullchain.pem").exists()
 
 
-# --- T-R3-6: a hostile file of many cheap pages defeats the express-lane quantum --------------
+# --- T-R3-6: a hostile file of many cheap pages defeats the express-lane quantum (fixed) -------
+# Fix: the grace needs the file to finish inside the express box at its page rate (
+# `_Progress.finishes_within`); the stand-in below announces 350 pages at 10 ms = 3.5 s > the 2 s box.
 # The progress grace (T-D8-3) gives a parse that finishes a page every few milliseconds a turn of up
 # to PDF_EXTRACT_EXPRESS_SECONDS / 2 ahead of the lightest waiter, so 16 addresses that send such a file
 # keep the lane and a one-page upload waits out the queue limit. Real run (uvicorn, 2 workers, Redis,
@@ -99,12 +101,11 @@ from app.services import pdf_isolation  # noqa: E402
 
 _ANSWER = json.dumps({"text": "ok", "report": {"page_count": 1, "text_page_count": 1}})
 _MANY_PAGES = [sys.executable, "-c",
-               "import time\nfor _ in range(350):\n time.sleep(0.01); print('P', flush=True)\n"
+               "import time\nprint('N 350', flush=True)\nfor _ in range(350):\n time.sleep(0.01); print('P', flush=True)\n"
                f"print({_ANSWER!r})"]
 _QUICK = [sys.executable, "-c", f"print({_ANSWER!r})"]
 
 
-@pytest.mark.xfail(strict=True, reason="T-R3-6: many cheap pages keep the express lane under the progress grace")
 def test_one_page_upload_is_served_while_16_addresses_send_a_many_cheap_pages_file(monkeypatch):
     for table in (pdf_isolation._recent, pdf_isolation._recent_ip, pdf_isolation._shared_seen,
                   pdf_isolation._per_user, pdf_isolation._per_ip):

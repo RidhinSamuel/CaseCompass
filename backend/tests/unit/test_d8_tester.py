@@ -69,7 +69,7 @@ _FLOOD = [sys.executable, "-c", f"import time; time.sleep(3); print({_ANSWER!r})
 # A real reader child writes one "P" line per page it has read (T-D8-3: progress tells a file that is
 # read page by page from one stuck inside a page); this stand-in does so every 0.1 s for 0.8 s.
 _HONEST = [sys.executable, "-c",
-           "import time\nfor _ in range(8):\n time.sleep(0.1); print('P', flush=True)\n"
+           "import time\nprint('N 8', flush=True)\nfor _ in range(8):\n time.sleep(0.1); print('P', flush=True)\n"
            f"print({_ANSWER!r})"]
 
 

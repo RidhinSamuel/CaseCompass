@@ -39,7 +39,12 @@ through Redis when it is configured:
   share it. It is written to Redis (`cc:{env}:pdfr:...`, a 60 s window per key) and read at
   admission, so the API processes (`WEB_CONCURRENCY`) of one deployment share it; without Redis,
   or when it is slow or down, each process counts alone and a figure already read is kept (the
-  caps and the order stay in force: Redis outage fails safe, not open).
+  caps and the order stay in force: Redis outage fails safe, not open);
+* progress grace (T-D8-3, T-R3-6): the reader child writes `N <page count>` and one `P` line per
+  page. A parse that finished a page lately and is projected to be done inside the express box
+  (`_Progress.finishes_within`) may stay up to `PDF_EXTRACT_EXPRESS_SECONDS / 2` ahead of the
+  lightest waiter; one stuck inside a page, or made of so many cheap pages that the box would
+  stop it anyway, gets no grace.
 
 Guarantee, per API process and express slot: a waiting client with the lowest usage gets the next
 free slot, which is at most one quantum after it arrives (plus the reader's start-up, about 0.4 s),
@@ -58,6 +63,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -336,10 +342,13 @@ def _preempt_due(
 ) -> bool:
     """Should the express parse of this client stop now because somebody who used less waits?
 
-    A parse that is reading pages (`progressing`: the child finished a page lately) keeps its
-    turn while its usage is at most `PDF_EXTRACT_EXPRESS_SECONDS / 2` ahead of the lightest
-    waiter (T-D8-3), so an honest multi-page file of a few seconds can finish; a parse stuck
-    in one page (the hostile file) gets no grace."""
+    A parse that is reading pages and will be done inside the express box at its current page
+    rate (`progressing`, see `_Progress.finishes_within`) keeps its turn while its usage is at
+    most `PDF_EXTRACT_EXPRESS_SECONDS / 2` ahead of the lightest waiter (T-D8-3), so an honest
+    multi-page file of a few seconds can finish. A parse stuck in one page (the hostile bomb)
+    gets no grace, and neither does one that would run past the express box (a file of many
+    cheap pages, T-R3-6): the box would stop it anyway, so the grace would only be lane time
+    taken from the others."""
     now = time.monotonic()
     usage = _used_seconds(user, now, ip) + running_for  # this run is not charged yet
     return should_preempt(
@@ -542,16 +551,45 @@ async def _feed(proc: asyncio.subprocess.Process, data: bytes) -> None:
 
 
 class _Progress:
-    """Pages the reader child reported (one `P` line each) and when the last one arrived."""
+    """What the reader child reported: the page count (`N <count>` line), one `P` line per page,
+    and when the first and the last page were finished."""
 
-    __slots__ = ("pages", "at")
+    __slots__ = ("pages", "total", "first_at", "at")
 
     def __init__(self) -> None:
         self.pages = 0
+        self.total = 0
+        self.first_at = 0.0
         self.at = 0.0
+
+    def note(self, buffer: bytes) -> None:
+        if not self.total:
+            head = _TOTAL_LINE.search(buffer)
+            if head:
+                self.total = int(head.group(1))
+        pages = buffer.count(b"P\n")
+        if pages > self.pages:
+            now = time.monotonic()
+            if self.pages == 0:
+                self.first_at = now
+            self.pages, self.at = pages, now
 
     def active(self, within: float) -> bool:
         return self.pages > 0 and time.monotonic() - self.at <= within
+
+    def finishes_within(self, elapsed: float, limit: float) -> bool:
+        """Will the whole file be read before `limit` seconds of reader time (T-R3-6)?
+
+        The page rate is measured between the first and the latest page (so the start-up of the
+        child does not count) and the pages still to read are added to the time spent. A file
+        whose page count is unknown, or with fewer than 3 pages done, is not on track."""
+        if self.total <= 0 or self.pages < 3 or self.at <= self.first_at:
+            return False
+        rate = (self.pages - 1) / (self.at - self.first_at)
+        return elapsed + max(self.total - self.pages, 0) / rate <= limit
+
+
+_TOTAL_LINE = re.compile(rb"(?:^|\n)N (\d+)\n")
 
 
 async def _read_capped(
@@ -565,9 +603,7 @@ async def _read_capped(
             return bytes(buffer)
         buffer += chunk
         if progress is not None and len(buffer) < 65536:
-            pages = buffer.count(b"P\n")
-            if pages > progress.pages:
-                progress.pages, progress.at = pages, time.monotonic()
+            progress.note(bytes(buffer))
         if len(buffer) > cap:
             raise PdfExtractionError(
                 "This PDF could not be read: the reader produced more output than allowed"
@@ -631,7 +667,10 @@ async def _run_child(
                 and state is not None
                 and _preempt_due(
                     state, user, ip, time.monotonic() - began,
-                    prog.active(settings.pdf_extract_quantum_seconds * 2),
+                    prog.active(settings.pdf_extract_quantum_seconds * 2)
+                    and prog.finishes_within(
+                        time.monotonic() - began, settings.pdf_extract_express_seconds
+                    ),
                 )
             ):
                 raise _PreemptedError

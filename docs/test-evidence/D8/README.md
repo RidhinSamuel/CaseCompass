@@ -57,3 +57,23 @@ Same machine, same method, tester's harness (`docs/test-evidence/D8-tester/scrip
 Tried and dropped: steering a preempted client to the general slots with an 8 s general quantum served the 100-page file only after 106 s at 16 addresses and 25 s at 3.
 
 The unit run for the fix batch was done while the last `pile70` run was in progress, so its latencies carry a little extra load.
+
+## Fix batch 2: the progress grace and many cheap pages (T-R3-6)
+
+The R3 retest showed that the per-page progress grace of the fix batch above also protects a hostile file of 400 cheap pages (64 KB, 12 s to read), so 16 addresses sending it kept the express lane from a one-page upload. Fix: the reader child now writes `N <page count>` before the first `P` line, and the grace is granted only to a parse that is projected to be done inside `PDF_EXTRACT_EXPRESS_SECONDS` (`pdf_isolation._Progress.finishes_within`: pages still to read at the rate measured between the first and the latest page, added to the time already spent; fewer than 3 pages done, or an unknown page count, means no grace). The 400-page file projects to 12 s and gets none; the honest 100-page file projects to 2 to 3 s and keeps it.
+
+Same machine and method (uvicorn 2 workers, Redis on, defaults, tester harness `docs/test-evidence/R3/scripts/td8.py` with `run_series.sh`; files built with `genpages.py 400 0.5 text` and a 100-page text PDF of 115,321 bytes that reads in 2.0 s alone). Load average during the runs 2.3 to 2.8 (other agents were using the box; this is NOT a quiet box, so absolute times are pessimistic).
+
+| Scenario | Before (R3 retest) | After |
+|---|---|---|
+| One-page victim, 16 addresses x 2 loops sending the 400-page file, 30 s | `201` 0/2, 2/2, 1/2, 0/2, 0/2 | 12/12, 13/13, 12/12 (median 0.67 to 0.77 s) |
+| Same, 32 addresses | 0/2, 0/2 | 7/8, 5/6, 7/8 (0.83 to 0.88) |
+| Honest 100-page file, retry every 5 s, 3 addresses | 3.4 s, 3.5 s | 2.2, 3.3, 2.2 s (1 try each) |
+| 8 addresses | 9.2, 9.7 s | 7.6, 8.1, 7.8 s |
+| 16 addresses | 16.4, 16.5 s | 14.6, 15.6, 14.6 s |
+| 32 addresses | 27.8, 18.3 s | 16.8, 17.0, 16.5 s |
+| 64 addresses | 17.4, 17.3 s | 16.8, 16.0, 16.7 s |
+
+Results: `results/r3fix_mp.jsonl`, `results/r3fix_big.jsonl` (scenario files `r3fix_scen_*.txt`). The single-page hostile file is unchanged by this fix (it never reported a page, so it never had grace); that scenario was not re-run. A first series run with the page-count line matched only at the very start of the output (the library can print a notice before it) gave the honest file no grace at all (8 s to 33 s at 8 addresses); the match was fixed and the series repeated; only the repeated series is recorded.
+
+Limit: a file that is projected to finish just inside the 8 s box still gets up to 4 s of grace per turn.

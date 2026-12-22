@@ -62,12 +62,12 @@ def extract_pdf_text(
     data: bytes,
     max_pages: int | None = None,
     max_chars: int | None = None,
-    progress: Callable[[], None] | None = None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> tuple[str, ExtractionReport]:
     """Return ``(text, report)`` for the given PDF bytes.
 
     `max_pages` and `max_chars` default to MAX_PDF_PAGES and MAX_RAW_TEXT_CHARS. `progress`, when
-    given, is called after each page is read (the reader child uses it to tell the API that the
+    given, is called as `progress(page_number, page_count)` after each page is read (the reader child uses it to tell the API that the
     file is being read page by page and is not stuck inside one page, T-D8-3). The API does
     not call this in its own process: `pdf_isolation` runs it in a child process that can be
     killed, because a hostile file can hold the GIL for seconds (T-A3-1).
@@ -128,7 +128,7 @@ def extract_pdf_text(
                     if coverage >= LARGE_IMAGE_COVERAGE:
                         report.pages_with_unread_images.append(number)
                 if progress is not None:
-                    progress()
+                    progress(number, page_count)
         except PdfExtractionError:
             raise
         except Exception as exc:  # noqa: BLE001
