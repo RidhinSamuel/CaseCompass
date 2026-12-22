@@ -990,3 +990,11 @@ Independent browser run on the UI redesign: width matrix 320 to 1920 px in both 
 **xss-search-rendered-as-text.jpg**
 
 ![xss-search-rendered-as-text.jpg](D6-tester/xss-search-rendered-as-text.jpg)
+
+## U1-tester
+
+Batch U1 (CC-091, CC-104, CC-110, CC-111, CC-113, CC-114), independent tester. No UI is touched, so there are no
+screenshots: the evidence is probes and recorded output against real services (Postgres + pgvector, Redis,
+RabbitMQ, uvicorn, the worker, nginx, the real models). The test split was not run.
+
+[Full notes](U1-tester/README.md) · [guard attacks](U1-tester/02_guard_lock_attacks.txt) · [mutation tests](U1-tester/10_mutation_tests.txt) · [live observability runs](U1-tester/13_live_metrics.txt)

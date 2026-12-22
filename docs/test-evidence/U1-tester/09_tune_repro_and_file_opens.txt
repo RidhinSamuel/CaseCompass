@@ -1,0 +1,37 @@
+#33 u1_cand100 {'candidates': 100} recall 0.8043 hit@5 0.8696 P 0.2087 MRR 0.6123 nDCG 0.6510 -> candidate: gain of at least one point on recall or hit@5
+#34 u1_rerank20 {'rerank_n': 20} recall 0.8152 hit@5 0.8913 P 0.2087 MRR 0.6156 nDCG 0.6532 -> candidate: gain of at least one point on recall or hit@5
+opens mentioning 'test' under repo results/ or dataset:
+openat(AT_FDCWD, "<repo>/backend/eval/dataset/questions", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = 4
+openat(AT_FDCWD, "<repo>/backend/eval/dataset/questions/cap_03.jsonl", O_RDONLY|O_CLOEXEC) = 4
+openat(AT_FDCWD, "<repo>/backend/eval/dataset/questions/cap_04.jsonl", O_RDONLY|O_CLOEXEC) = 4
+distinct eval files opened:
+      1 wt-testU1/backend/eval/dataset/corpus.json
+      2 wt-testU1/backend/eval/dataset/corpus/cap_03.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_04.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_06.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_08.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_14.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_15.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_20.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_21.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_28.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_34.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_44.txt
+      2 wt-testU1/backend/eval/dataset/corpus/cap_52.txt
+      2 wt-testU1/backend/eval/dataset/corpus/meera_raghavan.txt
+      1 wt-testU1/backend/eval/dataset/questions
+      1 wt-testU1/backend/eval/dataset/questions/cap_03.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_04.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_06.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_08.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_14.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_15.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_20.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_21.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_28.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_34.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_44.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/cap_52.jsonl
+      1 wt-testU1/backend/eval/dataset/questions/meera_raghavan.jsonl
+      3 wt-testU1/backend/eval/results/tuning_ledger.json
+      2 wt-testU1/backend/eval/results/tuning_ledger.md

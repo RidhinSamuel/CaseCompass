@@ -1,0 +1,15 @@
+/metrics                   404 <html> <head><title>404 Not Found</titl
+/metrics/                  500 <html> <head><title>500 Internal Server
+/Metrics                   500 <html> <head><title>500 Internal Server
+/%6detrics                 404 <html> <head><title>404 Not Found</titl
+//metrics                  404 <html> <head><title>404 Not Found</titl
+/api/metrics               404 {"detail":"Not Found"}
+/api/%2e%2e/metrics        404 <html> <head><title>404 Not Found</titl
+/api/../metrics            404 <html> <head><title>404 Not Found</titl
+/api/..%2fmetrics          404 <html> <head><title>404 Not Found</titl
+/metrics?x=1               404 <html> <head><title>404 Not Found</titl
+/ready                     500 <html> <head><title>500 Internal Server
+/health                    500 <html> <head><title>500 Internal Server
+-- request id through nginx
+HTTP/1.1 401 Unauthorized
+x-request-id: via-nginx-1

@@ -1,0 +1,25 @@
+## CLI attempts (no test question may be read)
+$ eval.run --variant v4 --split test
+--split test reads the held-out test split. Tuning must use --split dev. The single final measurement needs the explicit --final flag.
+exit=1
+$ eval.run --variant v4 --split all
+--split all reads the held-out test split. Tuning must use --split dev. The single final measurement needs the explicit --final flag.
+exit=1
+$ eval.run --variant v4 --split TEST
+              [--k K] [--docs DOCS] [--out OUT]
+run.py: error: argument --split: invalid choice: 'TEST' (choose from 'dev', 'test', 'all')
+exit=2
+$ eval.run --variant v4 --split test --final=no
+              [--k K] [--docs DOCS] [--out OUT]
+run.py: error: argument --final: ignored explicit argument 'no'
+exit=2
+$ eval.run --variant v4 --split dev --final
+--final only applies to --split test or all
+exit=1
+$ eval.run --variant v4 --split ' test'
+              [--k K] [--docs DOCS] [--out OUT]
+run.py: error: argument --split: invalid choice: ' test' (choose from 'dev', 'test', 'all')
+exit=2
+$ eval.run --variant v0 --split all --docs cap_03
+--split all reads the held-out test split. Tuning must use --split dev. The single final measurement needs the explicit --final flag.
+exit=1

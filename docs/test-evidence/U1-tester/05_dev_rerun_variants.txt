@@ -1,0 +1,7 @@
+v0 46 answerable questions {'context_precision': 0.1652, 'context_recall': 0.6304, 'hit@5': 0.7174, 'mrr@10': 0.4856, 'ndcg@10': 0.5138}
+v1 46 answerable questions {'context_precision': 0.1652, 'context_recall': 0.6304, 'hit@5': 0.7174, 'mrr@10': 0.4856, 'ndcg@10': 0.5138}
+v2 46 answerable questions {'context_precision': 0.1957, 'context_recall': 0.7717, 'hit@5': 0.8261, 'mrr@10': 0.6384, 'ndcg@10': 0.672}
+v3 46 answerable questions {'context_precision': 0.1957, 'context_recall': 0.75, 'hit@5': 0.8261, 'mrr@10': 0.5774, 'ndcg@10': 0.6208}
+v4 46 answerable questions {'context_precision': 0.2, 'context_recall': 0.7609, 'hit@5': 0.8261, 'mrr@10': 0.6106, 'ndcg@10': 0.6533}
+v5 46 answerable questions {'context_precision': 0.2, 'context_recall': 0.7609, 'hit@5': 0.8261, 'mrr@10': 0.5864, 'ndcg@10': 0.6149}
+v4 46 answerable questions {'context_precision': 0.2, 'context_recall': 0.7609, 'hit@5': 0.8261, 'mrr@10': 0.6106, 'ndcg@10': 0.6533}

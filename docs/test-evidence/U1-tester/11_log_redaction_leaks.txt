@@ -1,0 +1,18 @@
+leaks 17 of 34
+  LEAK: {'password': '<S>'} -> {'password': '<S>'}
+  LEAK: password="<S>" -> password="<S>"
+  LEAK: password='<S>' -> password='<S>'
+  LEAK: password = "<S>" -> password = "<S>"
+  LEAK: Authorization: Token <S> -> Authorization: *** <S>
+  LEAK: https://h/v1?key=<S> -> https://h/v1?key=<S>
+  LEAK: redis://:<S>@h:6379/0 -> redis://:<S>@h:6379/0
+  LEAK: Set-Cookie: access=<S>; HttpOnly -> Set-Cookie: access=<S>; HttpOnly
+  LEAK: credentials=<S> -> credentials=<S>
+  LEAK: private_key=<S> -> private_key=<S>
+  LEAK: pwd=<S> -> pwd=<S>
+  LEAK: session_id=<S> -> session_id=<S>
+  LEAK: validation error: input_value={'email': 'a@b.c', 'password': '<S>'} -> validation error: input_value={'email': 'a@b.c', 'password': '<S>'}
+  LEAK: passphrase=<S> -> passphrase=<S>
+  LEAK: api key: <S> -> api key: <S>
+  LEAK: bearer=<S> -> bearer=<S>
+  LEAK: auth=<S> -> auth=<S>
