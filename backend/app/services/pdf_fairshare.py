@@ -30,13 +30,19 @@ def order_key(usage: float, last_served: float, since: float) -> tuple[float, fl
 
 
 def should_preempt(
-    running_for: float, runner_usage: float, waiter_usages: list[float], quantum: float
+    running_for: float,
+    runner_usage: float,
+    waiter_usages: list[float],
+    quantum: float,
+    grace: float = 0.0,
 ) -> bool:
     """True when a parse that holds an express slot must give it up.
 
     `runner_usage` is the client's usage including the current run. The parse is stopped once it
-    has run `quantum` seconds and a waiter has used less than the runner.
+    has run `quantum` seconds and a waiter has used less than the runner. `grace` (seconds) is
+    given to a run that is making progress (it keeps its turn while it is at most `grace` ahead
+    of the lightest waiter); a run that is stuck gets none.
     """
     if running_for < quantum:
         return False
-    return any(u < runner_usage for u in waiter_usages)
+    return any(u < runner_usage - grace for u in waiter_usages)

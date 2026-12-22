@@ -1,0 +1,19 @@
+# after-ips redis=redis://127.0.0.1:6398/7
+{"series":"after-ips","scenario":"ips3","run":1,"result":{"label": "ips3", "n": 3, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 26, "total": 26, "rate": 1.0, "codes": {"201": 26}, "lat_201_median": 0.655, "lat_201_max": 1.29, "lat_all_max": 1.29}, "slow_open": 0, "attacker_codes": {"429": 49, "503": 46, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 40.7}
+}
+{"series":"after-ips","scenario":"ips3","run":2,"result":{"label": "ips3", "n": 3, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 25, "total": 25, "rate": 1.0, "codes": {"201": 25}, "lat_201_median": 0.66, "lat_201_max": 1.4, "lat_all_max": 1.4}, "slow_open": 0, "attacker_codes": {"429": 70, "503": 42, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 43.8}
+}
+{"series":"after-ips","scenario":"ips3","run":3,"result":{"label": "ips3", "n": 3, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 26, "total": 26, "rate": 1.0, "codes": {"201": 26}, "lat_201_median": 0.665, "lat_201_max": 1.24, "lat_all_max": 1.24}, "slow_open": 0, "attacker_codes": {"429": 45, "503": 42, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 42.8}
+}
+{"series":"after-ips","scenario":"ips16","run":1,"result":{"label": "ips16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 13, "total": 13, "rate": 1.0, "codes": {"201": 13}, "lat_201_median": 0.69, "lat_201_max": 14.01, "lat_all_max": 14.01}, "slow_open": 0, "attacker_codes": {"429": 123, "503": 92, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 52.2}
+}
+{"series":"after-ips","scenario":"ips16","run":2,"result":{"label": "ips16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 12, "total": 12, "rate": 1.0, "codes": {"201": 12}, "lat_201_median": 0.77, "lat_201_max": 14.26, "lat_all_max": 14.26}, "slow_open": 0, "attacker_codes": {"429": 113, "503": 92, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 51.5}
+}
+{"series":"after-ips","scenario":"ips16","run":3,"result":{"label": "ips16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 13, "total": 13, "rate": 1.0, "codes": {"201": 13}, "lat_201_median": 0.68, "lat_201_max": 13.98, "lat_all_max": 13.98}, "slow_open": 0, "attacker_codes": {"429": 125, "503": 92, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 52.3}
+}
+{"series":"after-ips","scenario":"ips32","run":1,"result":{"label": "ips32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 5, "total": 6, "rate": 0.833, "codes": {"503": 1, "201": 5}, "lat_201_median": 0.93, "lat_201_max": 6.41, "lat_all_max": 15.28}, "slow_open": 0, "attacker_codes": {"429": 171, "503": 164, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 52.9}
+}
+{"series":"after-ips","scenario":"ips32","run":2,"result":{"label": "ips32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 3, "total": 4, "rate": 0.75, "codes": {"503": 1, "201": 3}, "lat_201_median": 0.66, "lat_201_max": 10.37, "lat_all_max": 15.09}, "slow_open": 0, "attacker_codes": {"429": 217, "503": 170, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 53.8}
+}
+{"series":"after-ips","scenario":"ips32","run":3,"result":{"label": "ips32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 5, "total": 6, "rate": 0.833, "codes": {"503": 1, "201": 5}, "lat_201_median": 0.68, "lat_201_max": 7.53, "lat_all_max": 15.03}, "slow_open": 0, "attacker_codes": {"429": 171, "503": 169, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 53.1}
+}

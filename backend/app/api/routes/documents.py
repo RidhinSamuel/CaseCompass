@@ -240,11 +240,16 @@ async def upload_document(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "File content is not a valid PDF"
         )
 
+    # The user lookup opened a transaction and its pooled connection; the wait for a reader slot
+    # (up to PDF_EXTRACT_QUEUE_WAIT_SECONDS) and the parse must not hold it (T-D8-2): ending the
+    # transaction returns the connection, and the session takes a new one when it is next used.
+    user_id = str(current_user.id)
+    db.rollback()
     try:
         # A child process, not a thread: it is killed at the time box and cannot freeze the API.
         text, report = await extract_pdf_text_isolated(
             data,
-            user_id=str(current_user.id),
+            user_id=user_id,
             client_ip=request.client.host if request.client else None,
             is_disconnected=request.is_disconnected,
         )

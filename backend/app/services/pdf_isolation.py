@@ -122,7 +122,7 @@ class _Recent:
 
 
 class _Waiter:
-    __slots__ = ("user", "ip", "since", "future")
+    __slots__ = ("user", "ip", "since", "future")  # future: the lane, or None when evicted
 
     def __init__(self, user: str, ip: str | None, future: "asyncio.Future[_Lane]") -> None:
         self.user = user
@@ -331,8 +331,15 @@ def _dispatch(state: _Slots) -> None:
         waiter.future.set_result(lane)
 
 
-def _preempt_due(state: _Slots, user: str, ip: str | None, running_for: float) -> bool:
-    """Should the express parse of this client stop now because somebody who used less waits?"""
+def _preempt_due(
+    state: _Slots, user: str, ip: str | None, running_for: float, progressing: bool = False
+) -> bool:
+    """Should the express parse of this client stop now because somebody who used less waits?
+
+    A parse that is reading pages (`progressing`: the child finished a page lately) keeps its
+    turn while its usage is at most `PDF_EXTRACT_EXPRESS_SECONDS / 2` ahead of the lightest
+    waiter (T-D8-3), so an honest multi-page file of a few seconds can finish; a parse stuck
+    in one page (the hostile file) gets no grace."""
     now = time.monotonic()
     usage = _used_seconds(user, now, ip) + running_for  # this run is not charged yet
     return should_preempt(
@@ -340,6 +347,7 @@ def _preempt_due(state: _Slots, user: str, ip: str | None, running_for: float) -
         usage,
         [_waiter_usage(w, now) for w in state.waiters],
         settings.pdf_extract_quantum_seconds,
+        grace=settings.pdf_extract_express_seconds / 2 if progressing else 0.0,
     )
 
 
@@ -457,12 +465,32 @@ def _leave(user_id: str | None, client_ip: str | None) -> None:
     _leave_one(_per_ip, client_ip)
 
 
+def _make_room(state: _Slots, newcomer: _Waiter) -> None:
+    """Keep at most `PDF_EXTRACT_MAX_WAITING` requests in the queue of this process (T-D8-2).
+
+    A queued upload holds its request body (up to 10 MB) and a task for up to the queue wait.
+    When the queue is full the waiter that used the MOST reader time is answered `503` (the
+    newcomer itself if that is the newcomer), so a flood of addresses cannot fill the queue and
+    keep out a client that used little."""
+    cap = settings.pdf_extract_max_waiting
+    if cap <= 0 or len(state.waiters) < cap:
+        return
+    now = time.monotonic()
+    worst = max(state.waiters, key=lambda w: (_waiter_usage(w, now), -w.since))
+    if _waiter_usage(worst, now) <= _waiter_usage(newcomer, now):
+        raise PdfReaderBusyError(503, "The PDF reader queue is full; try again in a few seconds")
+    state.waiters.remove(worst)
+    if not worst.future.done():
+        worst.future.set_result(None)  # type: ignore[arg-type]
+
+
 async def _acquire_slot(
     user: str, check: Callable[[], Awaitable[bool]] | None, ip: str | None = None
 ) -> tuple[_Slots, _Lane]:
     """Wait for a reader slot for at most `PDF_EXTRACT_QUEUE_WAIT_SECONDS`."""
     state = _state()
     waiter = _Waiter(user, ip, asyncio.get_running_loop().create_future())
+    _make_room(state, waiter)
     state.waiters.append(waiter)
     _dispatch(state)
     gone = asyncio.ensure_future(_until_disconnected(check)) if check else None
@@ -491,7 +519,9 @@ async def _acquire_slot(
             if waiter in state.waiters:
                 state.waiters.remove(waiter)
             if waiter.future.done() and not waiter.future.cancelled():
-                _release(state, waiter.future.result())
+                granted = waiter.future.result()
+                if granted is not None:  # None: pushed out of a full queue
+                    _release(state, granted)
             else:
                 waiter.future.cancel()
     if lane is None:
@@ -511,7 +541,22 @@ async def _feed(proc: asyncio.subprocess.Process, data: bytes) -> None:
         pass
 
 
-async def _read_capped(proc: asyncio.subprocess.Process, cap: int) -> bytes:
+class _Progress:
+    """Pages the reader child reported (one `P` line each) and when the last one arrived."""
+
+    __slots__ = ("pages", "at")
+
+    def __init__(self) -> None:
+        self.pages = 0
+        self.at = 0.0
+
+    def active(self, within: float) -> bool:
+        return self.pages > 0 and time.monotonic() - self.at <= within
+
+
+async def _read_capped(
+    proc: asyncio.subprocess.Process, cap: int, progress: "_Progress | None" = None
+) -> bytes:
     """Read the child's stdout up to `cap` bytes; more raises `PdfExtractionError` (T-A3-9)."""
     buffer = bytearray()
     while True:
@@ -519,6 +564,10 @@ async def _read_capped(proc: asyncio.subprocess.Process, cap: int) -> bytes:
         if not chunk:
             return bytes(buffer)
         buffer += chunk
+        if progress is not None and len(buffer) < 65536:
+            pages = buffer.count(b"P\n")
+            if pages > progress.pages:
+                progress.pages, progress.at = pages, time.monotonic()
         if len(buffer) > cap:
             raise PdfExtractionError(
                 "This PDF could not be read: the reader produced more output than allowed"
@@ -561,7 +610,8 @@ async def _run_child(
         env=child_environment(),
     )
     feeder = asyncio.ensure_future(_feed(proc, data))
-    reader = asyncio.ensure_future(_read_capped(proc, max_output_bytes()))
+    prog = _Progress()
+    reader = asyncio.ensure_future(_read_capped(proc, max_output_bytes(), prog))
     gone = asyncio.ensure_future(_until_disconnected(check)) if check else None
     try:
         began = time.monotonic()
@@ -579,7 +629,10 @@ async def _run_child(
             if (
                 lane is _Lane.EXPRESS
                 and state is not None
-                and _preempt_due(state, user, ip, time.monotonic() - began)
+                and _preempt_due(
+                    state, user, ip, time.monotonic() - began,
+                    prog.active(settings.pdf_extract_quantum_seconds * 2),
+                )
             ):
                 raise _PreemptedError
         if reader.done():

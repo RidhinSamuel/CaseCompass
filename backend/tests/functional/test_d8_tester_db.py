@@ -19,7 +19,6 @@ pytestmark = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="T-D8-2: the upload holds a pooled DB connection while it waits for a reader slot")
 def test_upload_waiting_for_the_pdf_reader_holds_no_database_connection(client, users, monkeypatch):
     from app.api.routes import documents as documents_route
     from app.db.session import engine

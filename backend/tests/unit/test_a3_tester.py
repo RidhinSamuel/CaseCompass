@@ -78,6 +78,9 @@ class _FakeDb:
     def add(self, obj):
         self.added.append(obj)
 
+    def rollback(self):
+        pass
+
     def commit(self):
         pass
 

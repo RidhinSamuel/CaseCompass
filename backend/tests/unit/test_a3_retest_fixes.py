@@ -129,6 +129,9 @@ def test_hang_up_while_waiting_for_a_slot_gives_the_slot_back(monkeypatch):
 def upload_route(app, client, monkeypatch):
     class Db:
         def add(self, _o): ...
+        def rollback(self):
+            pass
+
         def commit(self): ...
         def refresh(self, _o): ...
 
@@ -259,7 +262,7 @@ def test_native_noise_on_stdout_and_stderr_never_reaches_the_parent():
     code = (
         "import os, sys; sys.path.insert(0, sys.argv[1])\n"
         "from app.services import pdf_worker\n"
-        "def noisy(data, max_pages, max_chars):\n"
+        "def noisy(data, max_pages, max_chars, progress=None):\n"
         "    os.write(1, b'MuPDF error: noise\\n' * 50000)\n"
         "    os.write(2, b'MuPDF warning: noise\\n' * 50000)\n"
         "    return {'text': 'hi', 'report': {'page_count': 1, 'text_page_count': 1}}\n"

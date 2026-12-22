@@ -253,3 +253,67 @@ def test_redis_outage_fails_safe_the_caps_stay_in_force(monkeypatch):
     same_user, same_ip = asyncio.run(scenario())
     assert same_user.status_code == 429 and same_ip.status_code == 429
     assert pdf_isolation._per_user == {} and pdf_isolation._per_ip == {}
+
+
+# --- T-D8-2, T-D8-3 (tester fixes) --------------------------------------------------------
+
+def test_a_run_that_reads_pages_keeps_its_turn_within_the_grace_a_stuck_one_does_not():
+    f = pdf_fairshare.should_preempt
+    assert f(2.0, 2.5, [0.0], quantum=1.0)                    # stuck: preempted
+    assert not f(2.0, 2.5, [0.0], quantum=1.0, grace=4.0)     # reading pages, 2.5 < 4: keeps it
+    assert f(5.0, 5.5, [0.0], quantum=1.0, grace=4.0)         # grace used up
+    assert not f(2.0, 7.0, [3.5], quantum=1.0, grace=4.0)     # waiter has used 3.5, runner 7 - 4 = 3
+
+
+def test_the_reader_child_reports_one_progress_line_per_page_before_the_result():
+    import subprocess
+
+    import fitz
+
+    doc = fitz.open()
+    for _ in range(3):
+        doc.new_page().insert_text((72, 72), "some text on the page")
+    data = doc.tobytes()
+    out = subprocess.run(
+        pdf_isolation.worker_command(), input=data, capture_output=True, timeout=60, check=True
+    ).stdout
+    assert out.count(b"P\n") == 3
+    assert json.loads(out.strip().splitlines()[-1])["report"]["page_count"] == 3
+
+
+def test_a_full_queue_pushes_out_the_waiter_that_used_most_and_refuses_a_heavier_newcomer(monkeypatch):
+    monkeypatch.setattr(settings, "pdf_extract_max_parallel", 1)
+    monkeypatch.setattr(settings, "pdf_extract_reserved_slots", 0)
+    monkeypatch.setattr(settings, "pdf_extract_max_waiting", 2)
+    monkeypatch.setattr(settings, "pdf_extract_queue_wait_seconds", 5)
+    monkeypatch.setattr(settings, "pdf_extract_max_per_ip", 9)
+    monkeypatch.setattr(pdf_isolation, "worker_command", lambda: SLOW)
+
+    async def parse(user):
+        try:
+            await pdf_isolation.extract_pdf_text_isolated(b"x", user_id=user)
+        except pdf_isolation.PdfReaderBusyError as exc:
+            return exc.status_code, exc.message
+        return "ok"
+
+    async def scenario():
+        pdf_isolation._charge("heavy", 30.0)
+        pdf_isolation._charge("medium", 10.0)
+        pdf_isolation._charge("light", 1.0)
+        holder = asyncio.ensure_future(parse("holder"))
+        await asyncio.sleep(0.2)
+        heavy = asyncio.ensure_future(parse("heavy"))
+        medium = asyncio.ensure_future(parse("medium"))
+        await asyncio.sleep(0.2)
+        light = asyncio.ensure_future(parse("light"))       # queue full: pushes `heavy` out
+        await asyncio.sleep(0.2)
+        pdf_isolation._charge("worse", 99.0)
+        worse = await parse("worse")                         # heavier than everybody: refused
+        pushed = await asyncio.wait_for(heavy, 2)
+        for task in (holder, medium, light):
+            task.cancel()
+        await asyncio.gather(holder, medium, light, return_exceptions=True)
+        return pushed, worse
+
+    pushed, worse = asyncio.run(scenario())
+    assert pushed[0] == 503 and worse[0] == 503 and "queue is full" in worse[1]

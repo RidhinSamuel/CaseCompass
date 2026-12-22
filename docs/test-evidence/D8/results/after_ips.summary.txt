@@ -1,0 +1,7 @@
+## after_ips.jsonl
+| scenario | victim 201 of attempts per run | rate median (range) | median 201 latency s | slowest answer s |
+|---|---|---|---|---|
+| ips3 | 26/26, 25/25, 26/26 | 1.00 (1.00 to 1.00) | 0.66 | 1.4 |
+| ips16 | 13/13, 12/12, 13/13 | 1.00 (1.00 to 1.00) | 0.69 | 14.3 |
+| ips32 | 5/6, 3/4, 5/6 | 0.83 (0.75 to 0.83) | 0.68 | 15.3 |
+

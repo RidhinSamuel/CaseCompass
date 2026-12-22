@@ -139,8 +139,17 @@ def hit_all(limiters: "list[SlidingWindowLimiter]", key: str) -> tuple[int, floa
             pass
         else:
             if idx < 0:
-                for _, lim in active:
-                    lim._mirror(key)
+                done: list[tuple[SlidingWindowLimiter, float]] = []
+                for i, lim in active:
+                    stamp = lim._clock()
+                    late = lim._mirror(key, stamp)
+                    if late is not None:  # this process allowed enough meanwhile: undo, refuse
+                        for earlier, st in done:
+                            earlier._unmirror(key, st)
+                        for _, other in active:
+                            other._forget_member(key, args[0])
+                        return i, late
+                    done.append((lim, stamp))
                 return None
             return active[idx][0], wait_ms / 1000.0
     for i, lim in active:
@@ -180,13 +189,15 @@ class SlidingWindowLimiter:
         digest = hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()[:32]
         return f"{key_prefix()}rl:{self._name}:{digest}"
 
-    def _shared(self, key: str, record: bool) -> tuple[bool, float | None]:
+    def _shared(
+        self, key: str, record: bool, member: str | None = None
+    ) -> tuple[bool, float | None]:
         """(used Redis?, wait). `used` is False when this call must be counted in process."""
         if self._name is None:
             return False, None
         redis_key = self._redis_key(key)
         window_ms = max(1, int(self.window * 1000))
-        member = uuid.uuid4().hex
+        member = member or uuid.uuid4().hex
         local_hits, local_wait = self._local_active(key)
 
         def run(client: Any) -> int:
@@ -215,9 +226,15 @@ class SlidingWindowLimiter:
                 return 0, 0.0
             return len(hits), max(hits[0] + self.window - now, 0.0)
 
-    def _mirror(self, key: str) -> None:
-        """Remember an allowed hit in memory (so the count survives Redis losing or skipping it)."""
-        now = self._clock()
+    def _mirror(self, key: str, now: float | None = None) -> float | None:
+        """Remember an allowed hit in memory (so the count survives Redis losing or skipping it),
+        in ONE step with the check that this process has room for it (T-D8-1).
+
+        The Redis answer is computed from a snapshot taken before the round trip; other threads
+        may have counted hits in process meanwhile (the breaker was open for them). So the final
+        decision is made here, under the lock, against what this process has allowed in the
+        window. Returns None when the hit is recorded, else the seconds to wait (not recorded)."""
+        now = self._clock() if now is None else now
         with self._lock:
             hits = self._hits.get(key)
             if hits is None:
@@ -225,9 +242,23 @@ class SlidingWindowLimiter:
                 hits = self._hits.setdefault(key, deque())
             while hits and hits[0] <= now - self.window:
                 hits.popleft()
+            if len(hits) >= self.limit:
+                return max(hits[0] + self.window - now, 0.0)
             hits.append(now)
-            while len(hits) > max(self.limit, 1):
-                hits.popleft()
+            return None
+
+    def _unmirror(self, key: str, stamp: float) -> None:
+        with self._lock:
+            hits = self._hits.get(key)
+            if hits:
+                with suppress(ValueError):
+                    hits.remove(stamp)
+
+    def _forget_member(self, key: str, member: str) -> None:
+        """Best effort: take back a hit Redis recorded that this process then refused."""
+        redis_key = self._redis_key(key)
+        with suppress(RedisUnavailableError):
+            self._gate.call(lambda c: c.zrem(redis_key, member))
 
     def _gc(self, now: float) -> None:
         """Called with the lock held when a new key is about to be added."""
@@ -249,10 +280,13 @@ class SlidingWindowLimiter:
         """
         if self.limit <= 0:
             return None
-        used, wait = self._shared(key, record=True)
+        member = uuid.uuid4().hex
+        used, wait = self._shared(key, record=True, member=member)
         if used:
             if wait is None:
-                self._mirror(key)
+                wait = self._mirror(key)
+                if wait is not None:  # in-process hits made while the call was in flight
+                    self._forget_member(key, member)
             return wait
         return self._local_hit(key)
 

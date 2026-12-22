@@ -20,7 +20,6 @@ pytestmark = pytest.mark.unit
 # The global LLM cap (`rag.llm_limiter`, which the D4 change exempted from the request's Redis
 # budget) is such a limiter: `tests/security/test_rate_limits.py::
 # test_global_llm_cap_holds_under_parallel_burst_across_users` saw 8 provider calls for a cap of 6.
-@pytest.mark.xfail(strict=True, reason="T-D8-1: stale in-process snapshot while a Redis call is in flight")
 def test_in_flight_redis_call_cannot_push_the_limiter_over_its_limit():
     gate = gate_with(fake_client())
     real_call = gate.call
@@ -67,10 +66,13 @@ from app.services import pdf_isolation  # noqa: E402
 
 _ANSWER = json.dumps({"text": "ok", "report": {"page_count": 100, "text_page_count": 100}})
 _FLOOD = [sys.executable, "-c", f"import time; time.sleep(3); print({_ANSWER!r})"]
-_HONEST = [sys.executable, "-c", f"import time; time.sleep(0.8); print({_ANSWER!r})"]
+# A real reader child writes one "P" line per page it has read (T-D8-3: progress tells a file that is
+# read page by page from one stuck inside a page); this stand-in does so every 0.1 s for 0.8 s.
+_HONEST = [sys.executable, "-c",
+           "import time\nfor _ in range(8):\n time.sleep(0.1); print('P', flush=True)\n"
+           f"print({_ANSWER!r})"]
 
 
-@pytest.mark.xfail(strict=True, reason="T-D8-3: a file longer than one quantum is starved by many addresses")
 def test_an_honest_file_longer_than_one_quantum_eventually_gets_read_under_a_flood(monkeypatch):
     for table in (pdf_isolation._recent, pdf_isolation._recent_ip, pdf_isolation._shared_seen,
                   pdf_isolation._per_user, pdf_isolation._per_ip):

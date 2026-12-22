@@ -269,6 +269,10 @@ class Settings(BaseSettings):
     pdf_extract_quantum_seconds: float = Field(
         default=1.0, gt=0, alias="PDF_EXTRACT_QUANTUM_SECONDS"
     )
+    # At most this many uploads wait for a reader slot per API process (0 = no cap; T-D8-2). When
+    # the queue is full the waiter that used the most reader time gets 503, so a flood cannot
+    # keep out a client that used little. Each waiter holds its request body (up to 10 MB).
+    pdf_extract_max_waiting: int = Field(default=32, ge=0, alias="PDF_EXTRACT_MAX_WAITING")
     # Per-user caps, checked before each new document (409 when full). 0 = no cap.
     max_documents_per_user: int = Field(default=0, ge=0, alias="MAX_DOCUMENTS_PER_USER")
     max_total_chars_per_user: int = Field(default=0, ge=0, alias="MAX_TOTAL_CHARS_PER_USER")

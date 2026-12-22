@@ -31,6 +31,9 @@ class FakeDb:
     def add(self, obj):
         self.added.append(obj)
 
+    def rollback(self):
+        pass
+
     def commit(self):
         if self.commit_delay:
             time.sleep(self.commit_delay)

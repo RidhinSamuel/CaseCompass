@@ -5,6 +5,7 @@ paper, no text layer). Without OCR the scanned pages contribute nothing to
 search, so instead of dropping them silently we classify every page and
 return an ExtractionReport the API stores and shows to the user.
 """
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
 import fitz  # PyMuPDF
@@ -58,11 +59,16 @@ def _image_coverage(page: "fitz.Page") -> float:
 
 
 def extract_pdf_text(
-    data: bytes, max_pages: int | None = None, max_chars: int | None = None
+    data: bytes,
+    max_pages: int | None = None,
+    max_chars: int | None = None,
+    progress: Callable[[], None] | None = None,
 ) -> tuple[str, ExtractionReport]:
     """Return ``(text, report)`` for the given PDF bytes.
 
-    `max_pages` and `max_chars` default to MAX_PDF_PAGES and MAX_RAW_TEXT_CHARS. The API does
+    `max_pages` and `max_chars` default to MAX_PDF_PAGES and MAX_RAW_TEXT_CHARS. `progress`, when
+    given, is called after each page is read (the reader child uses it to tell the API that the
+    file is being read page by page and is not stuck inside one page, T-D8-3). The API does
     not call this in its own process: `pdf_isolation` runs it in a child process that can be
     killed, because a hostile file can hold the GIL for seconds (T-A3-1).
 
@@ -121,6 +127,8 @@ def extract_pdf_text(
                     report.text_page_count += 1
                     if coverage >= LARGE_IMAGE_COVERAGE:
                         report.pages_with_unread_images.append(number)
+                if progress is not None:
+                    progress()
         except PdfExtractionError:
             raise
         except Exception as exc:  # noqa: BLE001

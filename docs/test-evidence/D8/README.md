@@ -40,3 +40,20 @@ Per API process and express slot: the waiting client with the lowest reader-time
 ## Not tested
 
 The shipped nginx and a real 2 GB container (no image can be built here); IPv6 clients; more than 16 flooding addresses; Redis outage under load (covered by unit tests only); a multi-host deployment.
+
+## Fix batch for the independent test (T-D8-1 to T-D8-5)
+
+Same machine, same method, tester's harness (`docs/test-evidence/D8-tester/scripts/td8.py`, `run_series.sh`, `flake_limiter.py`). Redis on, every setting at its default (now including `PDF_EXTRACT_MAX_WAITING=32`).
+
+| Defect | Change | Result (after) | Before (tester) |
+|---|---|---|---|
+| T-D8-1 limiter race | `SlidingWindowLimiter.hit`/`hit_all`: the final allow/refuse is taken under the lock, in one step with the in-process count, after the Redis answer; a hit Redis recorded but the process refuses is removed again | limit 6, 50 hits from 10 threads: exactly 6 in 100 of 100 rounds (direct) and 60 of 60 rounds (100 +- 95 ms per direction) (`results/t_d8_1_limiter_after.txt`) | 6 in 14 of 60 rounds with latency |
+| T-D8-2 DB pool exhausted by waiting uploads | the route ends its transaction before it waits; at most 32 waiters per API process, the heaviest is pushed out with `503` | `results/after_pile.jsonl`, `after_pile.summary.txt`: login max 0.9 to 1.3 s, document list max 0.05 to 0.3 s, no `500`, 21 to 37 database connections (70 and 100 addresses, 2 runs each); with 100 addresses the one-page victim got `201` 1 of 15 and 1 of 3 (queue full of flooders), with 70 addresses 4 of 6 and 5 of 10 | login 15.7 s, list up to 14.9 s, `500` after 30 s, 61 connections |
+| T-D8-3 honest 100-page PDF starved | reader child reports a `P` line per page; a parse that is reading pages keeps its express turn while at most 4 s ahead of the lightest waiter; a stuck parse (hostile file) gets none | time to `201` (2 runs each): none 3.3 s; 3 addresses 3.4, 3.5; 8: 9.2, 9.7; 16: 16.4, 16.5; 16 with account churn 16.5, 16.5; 32: 27.8 (2 tries), 18.3; 64: 17.4, 17.3 (`results/after_big.jsonl`) | never in 150 s at 16, 32, 64, churn16; 10.8 s (3), 29.2 s (8) |
+| 1-page victim regression check | | 3 addresses 26/26, 25/25, 26/26; 16 addresses 13/13, 12/12, 13/13; 32 addresses 5/6, 3/4, 5/6 (0.83, range 0.75 to 0.83) (`results/after_ips.jsonl`, 30 s runs) | 20 to 24 / 6 to 10 / 3 to 4 uploads per run |
+| T-D8-4 claims | README and requirements rows now state the working range and the cost | | |
+| T-D8-5 orphan | documented in README section 5 | | |
+
+Tried and dropped: steering a preempted client to the general slots with an 8 s general quantum served the 100-page file only after 106 s at 16 addresses and 25 s at 3.
+
+The unit run for the fix batch was done while the last `pile70` run was in progress, so its latencies carry a little extra load.
