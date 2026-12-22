@@ -250,6 +250,8 @@ class Settings(BaseSettings):
     # a user who has used less than EXPRESS_SECONDS of reader time in the last minute may take
     # it. So accounts that keep slow PDFs in the reader cannot keep the express lane busy, and a
     # user with no recent reader use can always start a quick parse. 0 reserved = no express lane.
+    # The time is charged to the client IP too (T-A3-14): the account AND its IP must be under
+    # EXPRESS_SECONDS. With Redis configured the usage is shared between API processes.
     pdf_extract_max_per_ip: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_IP")
     pdf_extract_reserved_slots: int = Field(default=1, ge=0, alias="PDF_EXTRACT_RESERVED_SLOTS")
     pdf_extract_express_seconds: float = Field(

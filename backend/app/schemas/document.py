@@ -1,6 +1,8 @@
 """Pydantic schemas for documents and search results."""
+import functools
 import json
 import math
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Any, Literal
@@ -46,14 +48,50 @@ def _depth(value: Any) -> int:
     return deepest
 
 
+def _is_invisible(ch: str) -> bool:
+    """Whitespace of any kind, or a format character (Unicode category Cf: zero-width space,
+    joiner, BOM, soft hyphen, bidi marks, ...): nothing a person can see."""
+    return ch.isspace() or unicodedata.category(ch) == "Cf"
+
+
+def is_blank_case_id(value: str) -> bool:
+    """True for "" and for an id that has no visible character (T-B2-7, T-B2-8)."""
+    return all(_is_invisible(ch) for ch in value)
+
+
+@functools.cache
+def blank_case_id_pattern() -> str:
+    """A Postgres regular expression that matches exactly the ids `is_blank_case_id` calls
+    blank, built from the same rule, so the SQL that lists cases and the Python that stores them
+    agree (T-B2-7). Postgres `trim()` strips only spaces and its `[[:space:]]` depends on the
+    database locale, so the class is spelled out. The scan covers the Basic and Supplementary
+    Multilingual Planes and the tag block (every Cf and space character outside them is
+    unassigned or private use)."""
+    points = [
+        cp for cp in (*range(0x20000), *range(0xE0000, 0xE1000))
+        if not 0xD800 <= cp <= 0xDFFF and _is_invisible(chr(cp))
+    ]
+    ranges: list[tuple[int, int]] = []
+    for cp in points:
+        if ranges and cp == ranges[-1][1] + 1:
+            ranges[-1] = (ranges[-1][0], cp)
+        else:
+            ranges.append((cp, cp))
+    parts = "".join(
+        f"\\U{lo:08x}" if lo == hi else f"\\U{lo:08x}-\\U{hi:08x}" for lo, hi in ranges
+    )
+    return f"^[{parts}]*$"
+
+
 def clean_case_id(value: str | None) -> str | None:
-    """Blank (empty or whitespace-only) case id means "no case" (None) on every create
-    path; a NUL byte is rejected because Postgres cannot store it in text (T-B2-1, T-B2-3).
-    Any other id is kept exactly as given."""
+    """Blank case id means "no case" (None) on every create path: empty, whitespace-only, or
+    made only of invisible format characters such as a zero-width space (T-B2-3, T-B2-8). A NUL
+    byte is rejected because Postgres cannot store it in text (T-B2-1). Any other id is kept
+    exactly as given."""
     if value is None:
         return None
     reject_nul(value, "case_id")
-    return value if value.strip() else None
+    return None if is_blank_case_id(value) else value
 
 
 class DocumentCreate(BaseModel):

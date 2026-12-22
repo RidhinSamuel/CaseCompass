@@ -16,6 +16,7 @@ from app.db.session import get_db
 from app.models.document import Document
 from app.models.user import User
 from app.schemas.case import CaseDetail, CaseSummary
+from app.schemas.document import blank_case_id_pattern
 
 log = logging.getLogger(__name__)
 
@@ -53,8 +54,10 @@ def _summary_rows(db: Session, user: User, case_id: str | None = None) -> list[A
         .where(
             Document.user_id == user.id,
             Document.case_id.is_not(None),
-            # Rows stored before blank ids were normalised to NULL are not cases.
-            func.length(func.trim(Document.case_id)) > 0,
+            # Rows stored before blank ids were normalised to NULL are not cases. "Blank" is the
+            # same rule as `clean_case_id` (whitespace of any kind and invisible format
+            # characters), not just spaces (T-B2-7).
+            Document.case_id.op("!~")(blank_case_id_pattern()),
         )
         .group_by(Document.case_id, Document.status)
     )

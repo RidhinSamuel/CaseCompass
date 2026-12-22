@@ -95,6 +95,8 @@ def _trusted_proxy_and_peer() -> tuple[str, str]:
     """
     dockerfile = (REPO / "backend" / "Dockerfile").read_text()
     compose = (REPO / "docker-compose.yml").read_text()
+    # Compose variables with a default (CC_PROXY_IP, CC_NETWORK_SUBNET) are read at their default.
+    compose = re.sub(r"\$\{CC_[A-Z_]+:-([^}]+)\}", r"\1", compose)
     assert '--forwarded-allow-ips=\\"$FORWARDED_ALLOW_IPS\\"' in dockerfile  # not a literal '*'
     trusted = re.search(r"FORWARDED_ALLOW_IPS=(\S+)", dockerfile).group(1)
     override = re.search(r"^\s+FORWARDED_ALLOW_IPS:\s*\$\{FORWARDED_ALLOW_IPS:-([^}]+)\}", compose, re.M)

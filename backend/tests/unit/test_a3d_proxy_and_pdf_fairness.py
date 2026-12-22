@@ -61,9 +61,11 @@ def test_backend_image_does_not_trust_every_peer_by_default():
     assert "'*'" not in code and '"*"' not in code
     assert re.search(r"FORWARDED_ALLOW_IPS=127\.0\.0\.1\b", dockerfile)
     compose = (REPO / "docker-compose.yml").read_text()
-    assert re.search(r"FORWARDED_ALLOW_IPS:\s*\$\{FORWARDED_ALLOW_IPS:-172\.29\.250\.10\}", compose)
-    assert re.search(r"ipv4_address:\s*172\.29\.250\.10\b", compose)
-    assert "subnet: 172.29.250.0/24" in compose
+    # The defaults are the same as before; the subnet and the proxy address can be overridden
+    # together (CC_NETWORK_SUBNET, CC_PROXY_IP) when 172.29.250.0/24 overlaps a host network.
+    assert "FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-${CC_PROXY_IP:-172.29.250.10}}" in compose
+    assert "ipv4_address: ${CC_PROXY_IP:-172.29.250.10}" in compose
+    assert "subnet: ${CC_NETWORK_SUBNET:-172.29.250.0/24}" in compose
 
 
 def test_forged_header_from_an_untrusted_peer_is_ignored():
@@ -105,6 +107,8 @@ def test_env_example_documents_forwarded_allow_ips():
 @pytest.fixture(autouse=True)
 def _fresh_reader_state():
     pdf_isolation._recent.clear()
+    pdf_isolation._recent_ip.clear()
+    pdf_isolation._shared_seen.clear()
     pdf_isolation._per_user.clear()
     pdf_isolation._per_ip.clear()
     yield
