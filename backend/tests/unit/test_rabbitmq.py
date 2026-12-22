@@ -2,7 +2,7 @@
 
 Covers CC-024 (durable publish, idempotent connect, prefetch) and CC-023
 (retry with backoff, dead-letter queue, poison messages, graceful shutdown).
-Real broker redelivery is NOT covered here; see the README for what was verified.
+Real broker redelivery is NOT covered here; see docs/architecture.md ("Ingestion reliability") for what was verified.
 """
 import asyncio
 import json

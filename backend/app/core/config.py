@@ -19,7 +19,7 @@ _INSECURE_SECRETS = {
 }
 
 
-# Measured resident size of one API process with the embedding model loaded (README section 12).
+# Measured resident size of one API process with the embedding model loaded (docs/deployment.md section 12).
 API_PROCESS_FOOTPRINT_MB = 580
 # Measured on uvicorn with `--workers 2`: the supervisor process (28 MB) plus the multiprocessing
 # resource tracker (16 MB) that run besides the API workers (T-A3-13).
@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     worker_heartbeat_file: str = Field(
         default="/tmp/worker.heartbeat", alias="WORKER_HEARTBEAT_FILE"
     )
-    # GET /metrics (Prometheus text). Not proxied by the shipped nginx; see README section 12.
+    # GET /metrics (Prometheus text). Not proxied by the shipped nginx; see docs/deployment.md section 12.
     metrics_enabled: bool = Field(default=True, alias="METRICS_ENABLED")
     # The ingest worker is a separate process, so the API's /metrics cannot see its counters. When
     # this is > 0 the worker serves its own `/metrics` on this port (0 = off, the default).
@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     # Serverless Postgres (e.g. Neon) can take a few seconds to wake from idle.
     db_connect_timeout: int = Field(default=15, gt=0, alias="DB_CONNECT_TIMEOUT")
 
-    # --- Redis (optional: query cache + shared rate-limit counters; see README "Redis") ---
+    # --- Redis (optional: query cache + shared rate-limit counters; see docs/architecture.md "Redis") ---
     # Empty = Redis is not used at all. A password goes in the URL: redis://:password@host:6379/0
     # (rediss:// for TLS). Redis is always optional: if it is unreachable the app keeps working
     # (no cache, in-process rate limits).
@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     # swapped parties, other numbers) and even 0.99 reused 2 of 40; in a legal-answer app a wrong
     # reused answer is worse than a slow one. Below 1.0 a lexical guard (same numbers, negations,
     # names and content-word sequence) is also applied, but it is NOT reliable: the retester
-    # still got wrong reuse on 25 of 54 adversarial pairs (T-B1-10). See README "Redis".
+    # still got wrong reuse on 25 of 54 adversarial pairs (T-B1-10). See docs/architecture.md "Redis".
     query_cache_semantic_threshold: float = Field(
         default=1.0, ge=0, le=1, alias="QUERY_CACHE_SEMANTIC_THRESHOLD"
     )
@@ -240,7 +240,7 @@ class Settings(BaseSettings):
     # WEB_CONCURRENCY x (API_PROCESS_FOOTPRINT_MB + MAX_PARALLEL x MEMORY_MB) + UVICORN_SUPERVISOR_MB
     # must stay inside the container's memory limit; the defaults
     # (2 x (580 + 2 x 200) + 44 = 2004 MB) fit the 2 GB `mem_limit` of the backend in
-    # docker-compose.yml with 44 MB to spare (README section 12, checked by a test; T-A3-13).
+    # docker-compose.yml with 44 MB to spare (docs/deployment.md section 12, checked by a test; T-A3-13).
     pdf_extract_memory_mb: int = Field(default=200, ge=0, alias="PDF_EXTRACT_MEMORY_MB")
     pdf_extract_max_parallel: int = Field(default=2, ge=1, alias="PDF_EXTRACT_MAX_PARALLEL")
     # Fair sharing of those slots per API process (T-A3-7): one user may hold (run or wait for)

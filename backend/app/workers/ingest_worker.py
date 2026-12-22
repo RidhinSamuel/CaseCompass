@@ -6,7 +6,7 @@ chunks to Postgres with the owner's user_id/case_id so retrieval is
 user-scoped by construction. Every chunk also gets the document's `permissions`, `tags` and
 `source` (CC-034); a re-run replaces the chunks and writes the same values again.
 
-Reliability rules (all enforced here, see README "Ingestion reliability"):
+Reliability rules (all enforced here, see docs/architecture.md "Ingestion reliability"):
 - Idempotent: only `pending`/`processing` documents are worked on; the chunk
   write deletes the document's old chunks and inserts the new set in one
   transaction under a row lock, and `(document_id, chunk_index)` is unique.

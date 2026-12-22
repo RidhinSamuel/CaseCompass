@@ -3,7 +3,7 @@
 Repo: RidhinSamuel/CaseCompass. Working branch: `main-9v676o`. Default branch `main` (merge needs explicit user approval; still pending).
 
 ## Standing rules (also in CLAUDE.md)
-- Any code change must update README.md, .env.example, docstrings and the overview PDF in the SAME commit (other AI agents read this repo to coach the owner for interviews). Recorded numbers must come from real runs.
+- Any code change must update README.md and the affected docs/ page, .env.example, docstrings and the overview PDF in the SAME commit (other AI agents read this repo to coach the owner for interviews). Recorded numbers must come from real runs.
 - Run `graphify update .` after code changes.
 - No PRs unless asked. Push only to `main-9v676o`. Never send the user's email to external services. Secrets only via request_credential (user declined the Gemini key request; do not ask again unless raised).
 - Architecture changes (query rewriting, HyDE, parent-child chunks, semantic chunking, GraphRAG, agentic RAG, LLM judge, metadata boosting) need user approval FIRST.
@@ -13,7 +13,7 @@ Dense top-50 (pgvector HNSW, cosine) + Okapi BM25 top-50 in SQL (`content_tsv` g
 
 ## RAGAS-style evaluation (`backend/eval/`)
 150 questions over 13 public-domain/fictional judgments (dev 50 / test 100 by hash). Variants v0..v5; v0 = old ts_rank_cd + vector (alpha 0.6). Test split, answerable (91):
-V0 P 0.154 R 0.588 hit@5 0.670 MRR 0.474 -> V4 (full hybrid + re-rank) P 0.198 R 0.742 hit@5 0.791 MRR 0.610 (all paired-bootstrap CIs exclude 0). Latency p50 2 ms -> 667 ms. See README section 11.
+V0 P 0.154 R 0.588 hit@5 0.670 MRR 0.474 -> V4 (full hybrid + re-rank) P 0.198 R 0.742 hit@5 0.791 MRR 0.610 (all paired-bootstrap CIs exclude 0). Latency p50 2 ms -> 667 ms. See docs/evaluation.md and docs/testing-and-ci.md section 11.
 Eval DB: `case_compass_eval` (start Postgres with `service postgresql start`, password `postgres`). Run: see `backend/eval/README.md`.
 
 ## Open items

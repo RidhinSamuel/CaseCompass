@@ -52,7 +52,7 @@ Same machine, same method, tester's harness (`docs/test-evidence/D8-tester/scrip
 | T-D8-3 honest 100-page PDF starved | reader child reports a `P` line per page; a parse that is reading pages keeps its express turn while at most 4 s ahead of the lightest waiter; a stuck parse (hostile file) gets none | time to `201` (2 runs each): none 3.3 s; 3 addresses 3.4, 3.5; 8: 9.2, 9.7; 16: 16.4, 16.5; 16 with account churn 16.5, 16.5; 32: 27.8 (2 tries), 18.3; 64: 17.4, 17.3 (`results/after_big.jsonl`) | never in 150 s at 16, 32, 64, churn16; 10.8 s (3), 29.2 s (8) |
 | 1-page victim regression check | | 3 addresses 26/26, 25/25, 26/26; 16 addresses 13/13, 12/12, 13/13; 32 addresses 5/6, 3/4, 5/6 (0.83, range 0.75 to 0.83) (`results/after_ips.jsonl`, 30 s runs) | 20 to 24 / 6 to 10 / 3 to 4 uploads per run |
 | T-D8-4 claims | README and requirements rows now state the working range and the cost | | |
-| T-D8-5 orphan | documented in README section 5 | | |
+| T-D8-5 orphan | documented in docs/architecture.md section 5 | | |
 
 Tried and dropped: steering a preempted client to the general slots with an 8 s general quantum served the 100-page file only after 106 s at 16 addresses and 25 s at 3.
 

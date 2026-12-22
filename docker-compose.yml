@@ -102,7 +102,7 @@ services:
     <<: *backend-build
     container_name: case_compass_backend
     logging: *default-logging
-    mem_limit: 2g    # about 580 MB per process; default WEB_CONCURRENCY=2 (README section 12)
+    mem_limit: 2g    # about 580 MB per process; default WEB_CONCURRENCY=2 (docs/deployment.md section 12)
     ports:
       - "8000:8000"   # DEV ONLY: API also exposed directly (the web app uses nginx /api)
     # API keys (HF_TOKEN, GEMINI_API_KEY). `environment` below wins on conflicts.
@@ -134,7 +134,7 @@ services:
     <<: *backend-build
     container_name: case_compass_worker
     logging: *default-logging
-    mem_limit: 1g    # about 580 MB per process (README section 12)
+    mem_limit: 1g    # about 580 MB per process (docs/deployment.md section 12)
     command: ["python", "-m", "app.workers.ingest_worker"]
     # The worker retries the broker connection itself (RABBITMQ_CONNECT_TIMEOUT_SECONDS);
     # this restarts it if it still exits on a startup error.
