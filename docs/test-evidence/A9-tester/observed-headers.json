@@ -1,0 +1,76 @@
+{
+ "probes": [
+  {
+   "label": "own request id echoed",
+   "path": "/api/auth/me",
+   "status": 200,
+   "rid": "tester-trace-001",
+   "body": "{\"id\":\"d708df89-858f-41ed-9e77-e676d3c4dae6\",\"email\":\"ta9-17"
+  },
+  {
+   "label": "unknown API path (404)",
+   "path": "/api/nope",
+   "status": 404,
+   "rid": "8626bd875013431db9baed6bddeb2d8c",
+   "body": "{\"detail\":\"Not Found\"}"
+  },
+  {
+   "label": "over-long id replaced",
+   "path": "/api/nope",
+   "status": 404,
+   "rid": "3395dd0cdbd74e0d9dad314a7c6f608c",
+   "body": "{\"detail\":\"Not Found\"}"
+  },
+  {
+   "label": "id with space replaced",
+   "path": "/api/nope",
+   "status": 404,
+   "rid": "aa8a7388848c4bf4a44185ed07a092dc",
+   "body": "{\"detail\":\"Not Found\"}"
+  },
+  {
+   "label": "metrics via nginx",
+   "path": "/metrics",
+   "status": 404,
+   "rid": "-",
+   "body": "<html> <head><title>404 Not Found</title></head> <body> <"
+  },
+  {
+   "label": "metrics via nginx",
+   "path": "//metrics",
+   "status": 404,
+   "rid": "-",
+   "body": "<html> <head><title>404 Not Found</title></head> <body> <"
+  },
+  {
+   "label": "metrics via nginx",
+   "path": "/api/../metrics",
+   "status": 404,
+   "rid": "-",
+   "body": "<html> <head><title>404 Not Found</title></head> <body> <"
+  },
+  {
+   "label": "metrics via nginx",
+   "path": "/%6detrics",
+   "status": 404,
+   "rid": "-",
+   "body": "<html> <head><title>404 Not Found</title></head> <body> <"
+  },
+  {
+   "label": "metrics via nginx",
+   "path": "/api/metrics",
+   "status": 404,
+   "rid": "e402929338d64256a94d57e44c9e1a63",
+   "body": "{\"detail\":\"Not Found\"}"
+  },
+  {
+   "label": "metrics via nginx",
+   "path": "/api/%2e%2e/metrics",
+   "status": 404,
+   "rid": "-",
+   "body": "<html> <head><title>404 Not Found</title></head> <body> <"
+  }
+ ],
+ "apiResponses": 28,
+ "distinctIds": 28
+}
