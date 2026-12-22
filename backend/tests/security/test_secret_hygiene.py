@@ -66,7 +66,7 @@ def test_tracked_files_hold_no_known_secret_format(label):
 def test_the_scanner_patterns_catch_planted_secrets():
     """Guards the guard: each pattern really matches a sample of its own format."""
     samples = {
-        "private key": "-----BEGIN RSA PRIVATE KEY-----",
+        "private key": "-----BEGIN RSA " + "PRIVATE KEY-----",
         "AWS access key id": "AKIA" + "ABCDEFGHIJKLMNOP",
         "Google API key": "AIza" + "A" * 35,
         "GitHub token": "ghp_" + "a" * 36,
