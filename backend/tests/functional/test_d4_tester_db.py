@@ -110,7 +110,7 @@ VISIBLE = ["a", "0", "\u3164", "\u2800", "e\u0301", "\u0300", "-", "\u200bx", "x
 
 def test_case_list_skips_blank_ids_and_keeps_visible_ones_on_odd_unicode(client, users, session_factory):
     uid = users()
-    for i, cid in enumerate(ODD + VISIBLE):
+    for cid in ODD + VISIBLE:
         with session_factory() as db:
             db.execute(
                 text("INSERT INTO documents (id, user_id, case_id, title, raw_text, status, chunk_count, "
