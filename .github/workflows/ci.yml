@@ -334,14 +334,23 @@ jobs:
       - name: Install dependencies
         run: npm ci || npm install
 
+      # `npm run lint` is `eslint . && tsc --noEmit`; any ESLint error or type error fails the job.
       - name: Lint
-        run: npm run lint --if-present
+        run: npm run lint
 
       - name: Dependency audit (production deps, high severity fails)
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Unit tests
-        run: npm test -- --run
+      - name: Unit tests with coverage
+        run: npm run test:coverage
+
+      - name: Upload frontend coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage
+          if-no-files-found: error
 
       - name: Build
         run: npm run build

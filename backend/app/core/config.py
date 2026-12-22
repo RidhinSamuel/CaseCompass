@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     """Central settings object. Values are read from env vars and `.env`."""
 
     # --- App ---
-    app_name: str = "Case Compass"
+    app_name: str = Field(default="Case Compass", alias="APP_NAME")
     app_env: str = Field(default="development", alias="APP_ENV")
     debug: bool = Field(default=False, alias="DEBUG")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
@@ -167,7 +167,6 @@ class Settings(BaseSettings):
     # Each branch (dense vector search, BM25 keyword search) returns this many
     # candidates; their union is fused with Reciprocal Rank Fusion.
     retrieval_candidates: int = Field(default=50, ge=1, le=500, alias="RETRIEVAL_CANDIDATES")
-    top_k_final: int = Field(default=5, alias="TOP_K_FINAL")
     rrf_k: int = Field(
         default=60, ge=1, alias="RRF_K",
         description="RRF constant: fused score = sum over branches of 1 / (RRF_K + rank)",

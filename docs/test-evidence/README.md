@@ -417,6 +417,40 @@ Physical run in a real browser (Playwright, pre-installed Chromium, trace off), 
 ![07-documents-mobile.jpg](C1/07-documents-mobile.jpg)
 
 
+## D3
+
+Playwright (Chromium) click-through of the built app behind the real `frontend/nginx.conf` with the Content-Security-Policy: register, paste, PDF upload, search, logout, login; zero CSP violations (CC-053 criterion 4).
+
+[Full notes and steps](D3/README.md)
+
+**01-login.jpg**
+
+![01-login.jpg](D3/01-login.jpg)
+
+**02-dashboard-after-register.jpg**
+
+![02-dashboard-after-register.jpg](D3/02-dashboard-after-register.jpg)
+
+**03-paste-queued.jpg**
+
+![03-paste-queued.jpg](D3/03-paste-queued.jpg)
+
+**04-pdf-queued.jpg**
+
+![04-pdf-queued.jpg](D3/04-pdf-queued.jpg)
+
+**05-documents-ready.jpg**
+
+![05-documents-ready.jpg](D3/05-documents-ready.jpg)
+
+**06-search-result.jpg**
+
+![06-search-result.jpg](D3/06-search-result.jpg)
+
+**07-login-again.jpg**
+
+![07-login-again.jpg](D3/07-login-again.jpg)
+
 ## browser-1
 
 Screenshots from a Playwright run against the app before the cookie-based auth (A2) was merged. The run stopped early on a usage limit. Screenshots are downscaled JPEGs; a duplicate second pass was dropped. Round 2 must cover the new auth flows.
@@ -522,3 +556,73 @@ Screenshots from a Playwright run against the app before the cookie-based auth (
 **25-b01-upload-with-worker-stopped-shows-pending.jpg**
 
 ![25-b01-upload-with-worker-stopped-shows-pending.jpg](browser-1/25-b01-upload-with-worker-stopped-shows-pending.jpg)
+
+## D3-tester
+
+Independent Chromium run of the built app behind the repo's real nginx config, every page in light and dark, 0 CSP violations. Google Fonts hosts answered by route stubs.
+
+[Full notes and steps](D3-tester/README.md)
+
+**01-login-light.jpg**
+
+![01-login-light.jpg](D3-tester/01-login-light.jpg)
+
+**02-register-light.jpg**
+
+![02-register-light.jpg](D3-tester/02-register-light.jpg)
+
+**03-dashboard-light.jpg**
+
+![03-dashboard-light.jpg](D3-tester/03-dashboard-light.jpg)
+
+**04-paste-queued.jpg**
+
+![04-paste-queued.jpg](D3-tester/04-paste-queued.jpg)
+
+**05-pdf-queued.jpg**
+
+![05-pdf-queued.jpg](D3-tester/05-pdf-queued.jpg)
+
+**06-documents-ready-light.jpg**
+
+![06-documents-ready-light.jpg](D3-tester/06-documents-ready-light.jpg)
+
+**07-search-answer-light.jpg**
+
+![07-search-answer-light.jpg](D3-tester/07-search-answer-light.jpg)
+
+**08-case-detail-light.jpg**
+
+![08-case-detail-light.jpg](D3-tester/08-case-detail-light.jpg)
+
+**09-settings-light.jpg**
+
+![09-settings-light.jpg](D3-tester/09-settings-light.jpg)
+
+**10-dashboard-dark.jpg**
+
+![10-dashboard-dark.jpg](D3-tester/10-dashboard-dark.jpg)
+
+**11-documents-dark.jpg**
+
+![11-documents-dark.jpg](D3-tester/11-documents-dark.jpg)
+
+**12-case-detail-dark.jpg**
+
+![12-case-detail-dark.jpg](D3-tester/12-case-detail-dark.jpg)
+
+**13-settings-dark.jpg**
+
+![13-settings-dark.jpg](D3-tester/13-settings-dark.jpg)
+
+**14-search-answer-dark.jpg**
+
+![14-search-answer-dark.jpg](D3-tester/14-search-answer-dark.jpg)
+
+**15-login-dark-after-logout.jpg**
+
+![15-login-dark-after-logout.jpg](D3-tester/15-login-dark-after-logout.jpg)
+
+**16-unknown-route.jpg**
+
+![16-unknown-route.jpg](D3-tester/16-unknown-route.jpg)
