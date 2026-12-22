@@ -199,10 +199,35 @@ def test_publish_increments_the_queue_counter(monkeypatch):
 # ----- readiness: broker detail ---------------------------------------------
 
 
-def test_ready_reports_the_broker_without_changing_the_status(client):
+def test_ready_reports_the_broker_without_changing_the_status(client, monkeypatch):
+    from app.api.routes import health
+    from app.queue.rabbitmq import rabbitmq
+
+    class _Conn:
+        def execute(self, *_a):
+            return None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return None
+
+    class _Engine:
+        def connect(self):
+            return _Conn()
+
+    monkeypatch.setattr(health, "engine", _Engine())
+    monkeypatch.setattr(rabbitmq, "_connection", None)
     r = client.get("/ready")
-    body = r.json()
-    assert body.get("rabbitmq") in {"up", "down"}
+    assert r.status_code == 200 and r.json()["rabbitmq"] == "down"
+
+    class _Open:
+        is_closed = False
+
+    monkeypatch.setattr(rabbitmq, "_connection", _Open())
+    r = client.get("/ready")
+    assert r.status_code == 200 and r.json()["rabbitmq"] == "up"
 
 
 # ----- logging ---------------------------------------------------------------
