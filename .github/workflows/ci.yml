@@ -313,6 +313,62 @@ jobs:
         run: uv run pytest tests/integration/test_rabbitmq_real.py -m rabbitmq -v
 
   # ------------------------------------------------------------------
+  # Docker-free end-to-end against a stub LLM (CC-044): migrate, register, upload the sample PDF,
+  # wait for ready, search, second user's isolation, worker killed mid-ingest (CC-022)
+  # ------------------------------------------------------------------
+  e2e-mock:
+    name: Backend • end-to-end (scripts/e2e.sh, stub LLM)
+    runs-on: ubuntu-latest
+    needs: backend-fast
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      rabbitmq:
+        image: rabbitmq:3.13-alpine
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd="rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval=5s
+          --health-timeout=10s
+          --health-retries=20
+          --health-start-period=15s
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        working-directory: backend
+        run: uv sync --extra dev
+
+      - name: End-to-end (API, worker, stub LLM; fails on any step)
+        run: scripts/e2e.sh
+
+  # ------------------------------------------------------------------
   # Frontend: lint, unit tests, and production build
   # ------------------------------------------------------------------
   frontend:

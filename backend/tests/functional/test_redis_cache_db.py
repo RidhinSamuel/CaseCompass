@@ -88,7 +88,8 @@ class Llm:
         self.calls += 1
         body = messages[-1]["content"]
         match = re.search(r'<passage id="1">\n(.*?)\n</passage>', body, re.S)
-        return "ANSWER " + (match.group(1) if match else "none")
+        # ends with a [1] citation: the answer post-check (rag.check_answer) drops uncited answers
+        return "ANSWER " + (match.group(1) if match else "none") + " [1]"
 
 
 @pytest.fixture()

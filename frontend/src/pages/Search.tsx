@@ -135,7 +135,7 @@ export const Search: React.FC = () => {
                       className="badge badge-blue"
                       title={`Vector rank: ${hit.vector_rank ?? '-'} · BM25 rank: ${hit.bm25_rank ?? '-'}`}
                     >
-                      Relevance: {(hit.score * 100).toFixed(1)}%
+                      Match {idx + 1} of {searchResult.hits.length}
                     </span>
                   </div>
                   {(hit.source || (hit.tags && hit.tags.length > 0)) && (
