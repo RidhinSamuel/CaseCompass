@@ -55,16 +55,20 @@ def load_corpus() -> list[dict]:
     return json.loads((DATASET / "corpus.json").read_text())
 
 
-def load_questions() -> list[Question]:
+def load_questions(split: str | None = None, docs: list[str] | None = None) -> list[Question]:
+    """All questions, optionally only one split ("dev"/"test") or some documents."""
     out = []
     for f in sorted((DATASET / "questions").glob("*.jsonl")):
+        if docs is not None and f.stem not in docs:
+            continue
         for line in f.read_text().splitlines():
             if line.strip():
                 d = json.loads(line)
                 q = Question(**{k: d[k] for k in (
                     "qid", "doc_id", "question", "reference_answer", "evidence", "type")})
                 q.split = split_of(q.qid)
-                out.append(q)
+                if split in (None, "all") or q.split == split:
+                    out.append(q)
     return out
 
 

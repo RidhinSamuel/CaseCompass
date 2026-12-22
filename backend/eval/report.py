@@ -1,7 +1,7 @@
 """Compare variants: mean scores per split with 95% paired-bootstrap CIs of
 the difference against a baseline.
 
-    python -m eval.report v0 v1 v2 v3 v4 --baseline v0 --split test
+    python -m eval.report v0_dev v1_dev v2_dev v3_dev dev_baseline --baseline v0_dev --split dev
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("variants", nargs="+")
     ap.add_argument("--baseline", default="v0")
-    ap.add_argument("--split", default="test", choices=["dev", "test", "all"])
+    ap.add_argument("--split", default="dev", choices=["dev", "test", "all"])
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
