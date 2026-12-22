@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Self-signed certificate for LOCAL or CI testing of docker-compose.prod.yml (CC-103).
-# Not for real use: browsers do not trust it. For a real domain use the certbot path in README
+# Not for real use: browsers do not trust it. For a real domain use the certbot path in docs/deployment.md ("Production with HTTPS")
 # section 12 (scripts/tls_bootstrap.sh).
 #
 #   scripts/make_dev_cert.sh [DOMAIN] [CERTS_DIR]     defaults: localhost, ./certs

@@ -9,7 +9,7 @@
 # challenge, so: write a short-lived self-signed placeholder (only when no certificate exists),
 # start nginx, move the placeholder aside, ask certbot for the real one, reload nginx. An existing
 # certificate is never touched: if live/DOMAIN/fullchain.pem exists and is not our placeholder
-# the script stops (renew with `certbot renew`, see README). The placeholder is removed only after
+# the script stops (renew with `certbot renew`, see docs/deployment.md). The placeholder is removed only after
 # certbot succeeded; if certbot fails it is put back so nginx keeps starting. (T-D9-3)
 set -euo pipefail
 cd "$(dirname "$0")/.."

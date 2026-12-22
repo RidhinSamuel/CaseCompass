@@ -2,7 +2,7 @@
 
 The GitHub repo is read by other AI agents that prepare the owner for interviews, so stale or wrong docs directly hurt them.
 
-- Every commit that changes behaviour, APIs, config, the schema or the architecture must update the affected docs **in the same commit**: `README.md` first, then `.env.example`, code docstrings/comments, and `docs/CaseCompass_Project_Overview.pdf` when its content is affected (regenerate it rather than leaving it stale).
+- Every commit that changes behaviour, APIs, config, the schema or the architecture must update the affected docs **in the same commit**: `README.md` (the short front page) and the affected page under `docs/` (`architecture.md`, `ai-ml-pipeline.md`, `data-model.md`, `api-reference.md`, `security.md`, `evaluation.md`, `configuration.md`, `deployment.md`, `testing-and-ci.md`, `project-structure.md`, `known-limitations.md`) first, then `.env.example`, code docstrings/comments, and `docs/CaseCompass_Project_Overview.pdf` when its content is affected (regenerate it rather than leaving it stale).
 - Describe what the code actually does, with the real names (e.g. the keyword score is Okapi BM25 computed in SQL, not a BM25 extension; the original version used `ts_rank_cd`, which is **not** BM25). Never claim a feature that isn't implemented; list it under improvements instead.
 - Recorded results (test counts, coverage, measured numbers) must come from a real run; update or remove them when they change.
 - Before finishing, grep the repo for the old name or claim and fix every remaining mention.

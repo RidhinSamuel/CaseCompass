@@ -10,12 +10,12 @@ pytestmark = pytest.mark.unit
 
 REPO = Path(__file__).resolve().parents[3]
 ENV_EXAMPLE = REPO / ".env.example"
-README = REPO / "README.md"
+CONFIG_DOC = REPO / "docs" / "configuration.md"
 # Variables read by something other than Settings aliases (e.g. the Dockerfile or scripts).
 EXTRA_ALLOWED: set[str] = {"FORWARDED_ALLOW_IPS"}  # read by uvicorn through the Dockerfile CMD
-# Rows of README section 13 that are not Settings aliases: the same uvicorn variable, and the
+# Rows of docs/configuration.md section 13 that are not Settings aliases: the same uvicorn variable, and the
 # frontend build argument (read by Vite, not by config.py).
-README_EXTRA_ALLOWED: set[str] = {"FORWARDED_ALLOW_IPS", "VITE_API_BASE_URL"}
+DOC_EXTRA_ALLOWED: set[str] = {"FORWARDED_ALLOW_IPS", "VITE_API_BASE_URL"}
 
 
 def _setting_names() -> set[str]:
@@ -53,10 +53,10 @@ def test_every_setting_is_documented_in_env_example():
 
 
 def _readme_section_13_vars() -> set[str]:
-    """Every UPPER_CASE name in backticks in the first column of the README section 13 table."""
-    text = README.read_text()
-    start = text.index("## 13. Configuration reference")
-    end = text.index("\n## 14.", start)
+    """Every UPPER_CASE name in backticks in the first column of the docs/configuration.md section 13 table."""
+    text = CONFIG_DOC.read_text()
+    start = text.index("| Variable | Default | Meaning |")
+    end = text.index("\n\n", start)
     names: set[str] = set()
     for line in text[start:end].splitlines():
         if not line.startswith("|"):
@@ -69,17 +69,17 @@ def _readme_section_13_vars() -> set[str]:
 def test_every_setting_is_documented_in_readme_section_13():
     aliases = _setting_names()
     missing = aliases - _readme_section_13_vars()
-    assert not missing, f"missing from README section 13: {sorted(missing)}"
+    assert not missing, f"missing from docs/configuration.md section 13: {sorted(missing)}"
 
 
 def test_readme_section_13_lists_only_real_settings():
     aliases = _setting_names()
-    unknown = _readme_section_13_vars() - aliases - README_EXTRA_ALLOWED
-    assert not unknown, f"README section 13 names unknown settings: {sorted(unknown)}"
+    unknown = _readme_section_13_vars() - aliases - DOC_EXTRA_ALLOWED
+    assert not unknown, f"docs/configuration.md section 13 names unknown settings: {sorted(unknown)}"
 
 
 def test_the_three_lists_agree():
-    """config.py, .env.example and README section 13 name the same settings (drift guard)."""
+    """config.py, .env.example and docs/configuration.md section 13 name the same settings (drift guard)."""
     aliases = _setting_names()
     assert _listed_vars() - EXTRA_ALLOWED == aliases
-    assert _readme_section_13_vars() - README_EXTRA_ALLOWED == aliases
+    assert _readme_section_13_vars() - DOC_EXTRA_ALLOWED == aliases

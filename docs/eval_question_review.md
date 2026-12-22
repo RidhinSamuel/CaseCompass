@@ -70,7 +70,7 @@ The 13 doubtful/fix items plus 17 questions drawn at random from the rest with `
 
 - **Question:** Who represented the Board of Regents on appeal in the ABE commission case, and what had that office earlier concluded about the commissions?
 - **Reference answer:** Attorney General Michael J. Bowers and his assistants represented the Regents. The Attorney General's office had earlier opined that the Regents owed ABE no further commission payments.
-- **Why listed:** Dev question cites the same evidence quote (Attorney General opinion) as test question cap_08-q06: a dev/test overlap. Already documented in README; cannot be removed without changing the frozen split.
+- **Why listed:** Dev question cites the same evidence quote (Attorney General opinion) as test question cap_08-q06: a dev/test overlap. Already documented in docs/known-limitations.md; cannot be removed without changing the frozen split.
 - **Excerpt 1:** ...n. In each case the lessee did not affirmatively renew the option but entered into a new lease. Decided April 6, 1987 Rehearing denied April 20, 1987 **Michael J. Bowers, Attorney General, Marion O. Gordon, First Assistant Attorney General**, J. Robert Coleman, Daniel M. Formby, Senior Assistant Attorneys General, for appellant. George B. Haley, Jr., Michael W. Tyler, for appellee. Quinto...
 - **Excerpt 2:** ...payment, the commission payment was returned to the Regents for recalculation. The Regents referred the matter to the office of the Attorney General. **Upon consideration of the purchase agreement, the Attorney General rendered an opinion that the Regents were not required to make any further commission payments to ABE** and as a result the Regents sought a setoff against other sums previously paid as commissions under the 1962 lease. ABE ultimately brought suit to re...
 
@@ -300,7 +300,7 @@ The 13 doubtful/fix items plus 17 questions drawn at random from the rest with `
 | cap_08-q07 | test | paraphrase | ok | Gold quote is verbatim, appears once, and answers the question; every number and name in the reference answer is in the document. |
 | cap_08-q08 | test | paraphrase | ok | Gold quote is verbatim, appears once, and answers the question; every number and name in the reference answer is in the document. |
 | cap_08-q09 | dev | multi_chunk | ok | Gold quote is verbatim, appears once, and answers the question; every number and name in the reference answer is in the document. |
-| cap_08-q10 | dev | multi_chunk | doubtful | Dev question cites the same evidence quote (Attorney General opinion) as test question cap_08-q06: a dev/test overlap. Already documented in README; cannot be removed without changing the frozen split. |
+| cap_08-q10 | dev | multi_chunk | doubtful | Dev question cites the same evidence quote (Attorney General opinion) as test question cap_08-q06: a dev/test overlap. Already documented in docs/known-limitations.md; cannot be removed without changing the frozen split. |
 | cap_08-q11 | test | multi_chunk | ok | Gold quote is verbatim, appears once, and answers the question; every number and name in the reference answer is in the document. |
 | cap_08-q12 | test | unanswerable | ok | Document searched for the missing detail: not stated. Answer "The documents do not say." is correct. |
 | cap_14-q01 | test | exact | ok | Gold quote is verbatim, appears once, and answers the question; every number and name in the reference answer is in the document. |

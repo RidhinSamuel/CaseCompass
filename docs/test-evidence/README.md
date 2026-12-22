@@ -2,6 +2,8 @@
 
 Real-browser runs (Playwright with Chromium) against the running app: register, log in, paste text, upload a PDF, search, open cases, switch theme, small screens. Each folder holds the screenshots one tester or developer took and a README that says what was clicked and what happened. Folders are named after the ticket batch. Screenshots are JPEG, at most 1280 px wide.
 
+Reports written before D12 refer to "the README" and its section numbers; that file was split into pages under `docs/` (section 5 and 9 in `docs/architecture.md`, 6 in `docs/ai-ml-pipeline.md`, 10 in `docs/security.md`, 11 in `docs/evaluation.md` and `docs/testing-and-ci.md`, 12 in `docs/deployment.md`, 13 in `docs/configuration.md`, 15 in `docs/known-limitations.md`), numbering kept.
+
 Open each folder's README for the steps and the pass/fail table. The images below are the same files, grouped by folder.
 
 

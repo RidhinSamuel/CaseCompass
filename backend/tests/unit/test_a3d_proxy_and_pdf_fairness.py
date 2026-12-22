@@ -276,9 +276,9 @@ def test_memory_budget_has_a_real_margin_and_names_the_supervisor():
                          * fields["pdf_extract_memory_mb"].default) + UVICORN_SUPERVISOR_MB)
     assert UVICORN_SUPERVISOR_MB == 28 + 16
     assert budget <= limit
-    readme = (REPO / "README.md").read_text()
-    assert f"{budget} MB" in readme, "README section 12 must state the same worst case"
-    assert f"{limit - budget} MB" in readme, "README must state the real margin"
+    readme = (REPO / "docs" / "deployment.md").read_text()
+    assert f"{budget} MB" in readme, "docs/deployment.md section 12 must state the same worst case"
+    assert f"{limit - budget} MB" in readme, "docs/deployment.md must state the real margin"
 
 
 def test_four_attackers_on_four_addresses_still_leave_the_victim_some_turns(monkeypatch):
