@@ -42,10 +42,11 @@ pytestmark = [pytest.mark.functional, needs_db]
 DIM = 384
 BASE_QUESTION = "what rate of compensation applies to the builder for delay in handing possession"
 # Semantic matching is OFF by default (T-B1-1). These tests that need it switch it on with the
-# threshold below. REPHRASED only adds stop words ("is", "the"), which the wording guard allows
-# (cosine of this bag-of-words embedder ~0.93); ONE_WORD_MORE adds a content word, which it does not.
+# threshold below. REPHRASED only adds the article "the" (and the guard, since D4, compares every
+# other word, so "what is the rate" would be a miss); ONE_WORD_MORE adds a content word, which
+# it refuses.
 SEMANTIC_ON = 0.9
-REPHRASED = BASE_QUESTION.replace("what rate", "what is the rate")
+REPHRASED = BASE_QUESTION.replace("for delay", "for the delay")
 ONE_WORD_MORE = BASE_QUESTION.replace("what rate", "what exact rate")
 
 

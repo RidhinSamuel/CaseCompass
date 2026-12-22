@@ -89,3 +89,63 @@ class KeyedLock:
                     )
             local.release()
             self._local_done(key)
+
+
+# KEYS[1] = counter. ARGV[1] = ttl ms. Adds one and returns the new value; the TTL frees the
+# count of a process that crashed while attempts were in flight.
+_ENTER = "local n = redis.call('INCR', KEYS[1]); redis.call('PEXPIRE', KEYS[1], ARGV[1]); return n"
+_LEAVE = (
+    "local n = redis.call('DECR', KEYS[1]); "
+    "if n <= 0 then redis.call('DEL', KEYS[1]) end; return n"
+)
+
+
+class InflightCounter:
+    """How many attempts for one key are running right now (T-R1-2), in this process and, when
+    Redis answers, across processes. Login uses it per client IP: failures are only counted
+    after the slow password check, so a parallel spray at many different accounts would all pass
+    the per-IP check before any failure was recorded."""
+
+    def __init__(self, name: str, *, ttl_seconds: float = 60.0, gate: RedisGate | None = None):
+        self._name = name
+        self._ttl_ms = int(ttl_seconds * 1000)
+        self._gate = gate if gate is not None else redis_gate
+        self._guard = threading.Lock()
+        self._local: dict[str, int] = {}
+
+    def _redis_key(self, key: str) -> str:
+        digest = hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()[:32]
+        return f"{key_prefix()}inflight:{self._name}:{digest}"
+
+    def enter(self, key: str) -> int:
+        """Count this attempt in; return how many are running including it."""
+        with self._guard:
+            self._local[key] = self._local.get(key, 0) + 1
+            local = self._local[key]
+        redis_key = self._redis_key(key)
+        try:
+            shared = int(self._gate.call(
+                lambda c: c.eval(_ENTER, 1, redis_key, self._ttl_ms)
+            ))
+        except RedisUnavailableError:
+            return local
+        return max(shared, local)
+
+    def leave(self, key: str) -> None:
+        with self._guard:
+            left = self._local.get(key, 1) - 1
+            if left > 0:
+                self._local[key] = left
+            else:
+                self._local.pop(key, None)
+        redis_key = self._redis_key(key)
+        with suppress(RedisUnavailableError):
+            self._gate.call(lambda c: c.eval(_LEAVE, 1, redis_key))
+
+    @contextmanager
+    def running(self, key: str) -> Iterator[int]:
+        n = self.enter(key)
+        try:
+            yield n
+        finally:
+            self.leave(key)

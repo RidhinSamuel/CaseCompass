@@ -27,12 +27,21 @@ Fairness between accounts (T-A3-11), also per API process (no shared state):
   much reader time in the last minute may take it. Accounts that keep slow PDFs in the reader
   use up their reader time, so they cannot hold the express lane, and a user with no recent
   reader use can start a normal parse even when the other slots are full;
-* when a slot frees up, the waiter whose user was served least recently gets it (round-robin
-  by user), not the one that asked first.
+* when a slot frees up, the waiter whose user or address was served least recently gets it
+  (round-robin), not the one that asked first;
+* the express allowance (reader time in the last minute) is charged to the client IP as well as to
+  the account (T-A3-14), so new accounts from one address share one allowance instead of getting
+  a fresh one each. A lane turn needs BOTH the account and the IP to have used less than
+  `PDF_EXTRACT_EXPRESS_SECONDS` in the window, so one address gets up to two turns a minute (the
+  lane closes when the used time reaches the box; a turn that is cut off at the box closes it at
+  once). The usage is also written to Redis when it is configured (`cc:{env}:pdfr:...`, a
+  60 s window per key) and read at admission, so the API processes (`WEB_CONCURRENCY`) of one
+  deployment share it; without Redis, or when it is slow or down, each process counts alone.
 
-Residual risk: the counters live in each API process, so an attacker with enough accounts and
-IPs still fills the general slots of every process, and a user can hold one slot in each of
-`WEB_CONCURRENCY` processes. Shared counters need Redis (planned).
+Residual risk: an attacker with many addresses (a /64 of IPv6, proxies, a botnet) still gets one
+allowance per address, so enough addresses keep the express lane busy; and a Redis that is down
+puts the per-process counting back, so a user can hold one slot in each of `WEB_CONCURRENCY`
+processes. A per-IP upload rate limit would be the next step.
 
 The child gets a minimal environment, an empty working directory, a capped result size and no
 stderr (T-A3-8, T-A3-9); see `child_environment` and `_read_capped`.
@@ -41,6 +50,7 @@ import asyncio
 import atexit
 import contextlib
 import enum
+import hashlib
 import json
 import math
 import os
@@ -54,6 +64,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from app.core.config import settings
+from app.core.redis_client import RedisUnavailableError, key_prefix, redis_gate
 from app.services.pdf_extract import ExtractionReport, PdfExtractionError
 
 # The child imports `app.services.pdf_worker`, so `app/` must be importable (the child runs
@@ -106,10 +117,11 @@ class _Recent:
 
 
 class _Waiter:
-    __slots__ = ("user", "since", "future")
+    __slots__ = ("user", "ip", "since", "future")
 
-    def __init__(self, user: str, future: "asyncio.Future[_Lane]") -> None:
+    def __init__(self, user: str, ip: str | None, future: "asyncio.Future[_Lane]") -> None:
         self.user = user
+        self.ip = ip
         self.since = time.monotonic()
         self.future = future
 
@@ -125,6 +137,9 @@ class _Slots:
 
 _slots: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _Slots]" = weakref.WeakKeyDictionary()
 _recent: dict[str, _Recent] = {}
+_recent_ip: dict[str, _Recent] = {}  # the same per client IP (T-A3-14)
+# Usage read from Redis at admission: key -> (seconds used in the window, when it was read).
+_shared_seen: dict[str, tuple[float, float]] = {}
 
 
 def _state() -> _Slots:
@@ -140,33 +155,139 @@ def _express_slots() -> int:
     return max(0, min(settings.pdf_extract_reserved_slots, settings.pdf_extract_max_parallel - 1))
 
 
-def _used_seconds(user: str, now: float) -> float:
-    rec = _recent.get(user)
+def _local_used(table: dict[str, _Recent], key: str, now: float) -> float:
+    rec = table.get(key)
     if rec is None or now - rec.window_start >= FAIR_WINDOW_SECONDS:
         return 0.0
     return rec.seconds
 
 
-def _charge(user: str, seconds: float) -> None:
-    """Add reader time to the user's count for the current window."""
-    now = time.monotonic()
-    rec = _recent.setdefault(user, _Recent())
+def _used_seconds(user: str, now: float, ip: str | None = None) -> float:
+    """Reader time used in the current window: the larger of what the account used and what its
+    client IP used, each the larger of this process's count and the shared count read from Redis
+    (T-A3-14)."""
+    used = _local_used(_recent, user, now)
+    seen = _shared_seen.get("u:" + user)
+    if seen is not None and now - seen[1] < FAIR_WINDOW_SECONDS:
+        used = max(used, seen[0])
+    if ip is not None:
+        used = max(used, _local_used(_recent_ip, ip, now))
+        seen = _shared_seen.get("i:" + ip)
+        if seen is not None and now - seen[1] < FAIR_WINDOW_SECONDS:
+            used = max(used, seen[0])
+    return used
+
+
+def _charge_one(table: dict[str, _Recent], key: str, seconds: float, now: float) -> None:
+    rec = table.setdefault(key, _Recent())
     if now - rec.window_start >= FAIR_WINDOW_SECONDS:
         rec.window_start, rec.seconds = now, 0.0
     rec.seconds += seconds
-    if len(_recent) > 4096:  # forget users whose window has ended (bounded memory)
-        for key in [k for k, r in _recent.items() if now - r.window_start >= FAIR_WINDOW_SECONDS]:
-            del _recent[key]
+    if len(table) > 4096:  # forget keys whose window has ended (bounded memory)
+        for old in [k for k, r in table.items() if now - r.window_start >= FAIR_WINDOW_SECONDS]:
+            del table[old]
 
 
-def _lane_for(state: _Slots, user: str) -> _Lane | None:
+def _charge(user: str, seconds: float, ip: str | None = None) -> None:
+    """Add reader time to the account's and the client IP's count for the current window."""
+    now = time.monotonic()
+    _charge_one(_recent, user, seconds, now)
+    if ip is not None:
+        _charge_one(_recent_ip, ip, seconds, now)
+    if len(_shared_seen) > 8192:
+        for old in [k for k, v in _shared_seen.items() if now - v[1] >= FAIR_WINDOW_SECONDS]:
+            del _shared_seen[old]
+
+
+def _shared_key(kind: str, ident: str) -> str:
+    digest = hashlib.sha256(ident.encode("utf-8", "surrogatepass")).hexdigest()[:32]
+    return f"{key_prefix()}pdfr:{kind}:{digest}"
+
+
+def _shared_read(user: str, ip: str | None) -> dict[str, float]:
+    """Blocking: the usage Redis holds for this account and IP (empty if Redis cannot answer)."""
+    keys = {"u:" + user: _shared_key("u", user)}
+    if ip is not None:
+        keys["i:" + ip] = _shared_key("i", ip)
+
+    def run(client: object) -> list[object]:
+        return client.mget(list(keys.values()))  # type: ignore[attr-defined]
+
+    try:
+        values = redis_gate.call(run)
+    except RedisUnavailableError:
+        return {}
+    out: dict[str, float] = {}
+    for name, raw in zip(keys, values, strict=True):
+        try:
+            out[name] = max(0.0, float(raw)) if raw is not None else 0.0
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _shared_write(user: str, ip: str | None, seconds: float) -> None:
+    """Blocking: add reader time to the shared window counters (best effort, never raises)."""
+    items = [_shared_key("u", user)] + ([_shared_key("i", ip)] if ip is not None else [])
+
+    def run(client: object) -> None:
+        for key in items:
+            client.incrbyfloat(key, seconds)  # type: ignore[attr-defined]
+            if client.ttl(key) < 0:  # type: ignore[attr-defined]
+                client.expire(key, int(FAIR_WINDOW_SECONDS))  # type: ignore[attr-defined]
+
+    with contextlib.suppress(RedisUnavailableError):
+        redis_gate.call(run)
+
+
+def _shared_usable() -> bool:
+    return redis_gate.configured and not redis_gate.cooling_down
+
+
+async def _load_shared(user: str, ip: str | None) -> None:
+    """Read the shared usage once at admission, off the event loop. Never raises."""
+    if not _shared_usable():
+        return
+    try:
+        values = await asyncio.wait_for(
+            asyncio.to_thread(_shared_read, user, ip), settings.redis_timeout_seconds * 2 + 0.5
+        )
+    except (TimeoutError, Exception):  # noqa: BLE001 - Redis is optional here
+        return
+    now = time.monotonic()
+    for key, seconds in values.items():
+        _shared_seen[key] = (seconds, now)
+
+
+_background: set["asyncio.Future[None]"] = set()
+
+
+def _spawn(coro: "Awaitable[None]") -> None:
+    """Run a best-effort task that may outlive a cancelled request (a strong reference is kept)."""
+    task = asyncio.ensure_future(coro)
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def _store_shared(user: str, ip: str | None, seconds: float) -> None:
+    """Write this parse's reader time to Redis, off the event loop. Never raises."""
+    if seconds <= 0 or not _shared_usable():
+        return
+    with contextlib.suppress(TimeoutError, Exception):
+        await asyncio.wait_for(
+            asyncio.to_thread(_shared_write, user, ip, seconds),
+            settings.redis_timeout_seconds * 4 + 0.5,
+        )
+
+
+def _lane_for(state: _Slots, user: str, ip: str | None = None) -> _Lane | None:
     """The lane this user may take right now, or None if every slot it may use is busy."""
     express = _express_slots()
     if state.general_busy < settings.pdf_extract_max_parallel - express:
         return _Lane.GENERAL
     if (
         state.express_busy < express
-        and _used_seconds(user, time.monotonic()) < settings.pdf_extract_express_seconds
+        and _used_seconds(user, time.monotonic(), ip) < settings.pdf_extract_express_seconds
     ):
         return _Lane.EXPRESS
     return None
@@ -174,11 +295,13 @@ def _lane_for(state: _Slots, user: str) -> _Lane | None:
 
 def _dispatch(state: _Slots) -> None:
     """Hand free slots to waiters, least recently served user first (round-robin by user)."""
-    for waiter in sorted(
-        state.waiters,
-        key=lambda w: (_recent[w.user].last_served if w.user in _recent else 0.0, w.since),
-    ):
-        lane = _lane_for(state, waiter.user)
+    def last_served(w: _Waiter) -> float:
+        by_ip = _recent_ip.get(w.ip) if w.ip is not None else None
+        by_user = _recent.get(w.user)
+        return max(by_user.last_served if by_user else 0.0, by_ip.last_served if by_ip else 0.0)
+
+    for waiter in sorted(state.waiters, key=lambda w: (last_served(w), w.since)):
+        lane = _lane_for(state, waiter.user, waiter.ip)
         if lane is None:
             continue
         state.waiters.remove(waiter)
@@ -187,6 +310,8 @@ def _dispatch(state: _Slots) -> None:
         else:
             state.express_busy += 1
         _recent.setdefault(waiter.user, _Recent()).last_served = time.monotonic()
+        if waiter.ip is not None:
+            _recent_ip.setdefault(waiter.ip, _Recent()).last_served = time.monotonic()
         waiter.future.set_result(lane)
 
 
@@ -305,11 +430,11 @@ def _leave(user_id: str | None, client_ip: str | None) -> None:
 
 
 async def _acquire_slot(
-    user: str, check: Callable[[], Awaitable[bool]] | None
+    user: str, check: Callable[[], Awaitable[bool]] | None, ip: str | None = None
 ) -> tuple[_Slots, _Lane]:
     """Wait for a reader slot for at most `PDF_EXTRACT_QUEUE_WAIT_SECONDS`."""
     state = _state()
-    waiter = _Waiter(user, asyncio.get_running_loop().create_future())
+    waiter = _Waiter(user, ip, asyncio.get_running_loop().create_future())
     state.waiters.append(waiter)
     _dispatch(state)
     gone = asyncio.ensure_future(_until_disconnected(check)) if check else None
@@ -440,7 +565,8 @@ async def extract_pdf_text_isolated(
     """
     _admit(user_id, client_ip)
     try:
-        state, lane = await _acquire_slot(user_id or "", is_disconnected)
+        await _load_shared(user_id or "", client_ip)
+        state, lane = await _acquire_slot(user_id or "", is_disconnected, client_ip)
         started = time.monotonic()
         try:
             stdout = await _run_child(data, is_disconnected, lane)
@@ -451,8 +577,10 @@ async def extract_pdf_text_isolated(
                 "try again in a few seconds",
             ) from None
         finally:
-            _charge(user_id or "", time.monotonic() - started)
+            used = time.monotonic() - started
+            _charge(user_id or "", used, client_ip)
             _release(state, lane)
+            _spawn(_store_shared(user_id or "", client_ip, used))
     finally:
         _leave(user_id, client_ip)
 

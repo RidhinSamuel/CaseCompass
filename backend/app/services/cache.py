@@ -29,8 +29,12 @@ and is scanned in full (not a vector index). Each entry stores its write time an
 older than `QUERY_CACHE_TTL_SECONDS` (T-B1-3).
 
 Time budget (T-B1-6): all Redis calls of one search together may take
-`QUERY_CACHE_BUDGET_MS`; once spent the rest of the cache work is skipped and the circuit breaker
-opens, so a slow Redis cannot make a search slower than having no cache.
+`QUERY_CACHE_BUDGET_MS`; once spent the rest of the cache work is skipped and the cache (only the
+cache, not the rate limiters, T-B1-11) skips itself for `REDIS_COOLDOWN_SECONDS`. The search route
+also puts every other Redis call of the request (the two search limits in ONE round trip, the LLM
+cap) under the same budget (`redis_time_budget` in `core/redis_client.py`), enforced before each
+call from the time spent so far plus the longest reply seen, so a slow Redis cannot make a search
+much slower than having no cache.
 
 Safety rules:
 - Fail open: any Redis problem, and any problem reading or parsing a value, is a cache miss.
@@ -59,7 +63,13 @@ import numpy as np
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
-from app.core.redis_client import RedisGate, RedisUnavailableError, key_prefix, redis_gate
+from app.core.redis_client import (
+    RedisGate,
+    RedisUnavailableError,
+    key_prefix,
+    redis_gate,
+    request_budget_spent,
+)
 from app.schemas.document import SearchHit, SearchResponse
 from app.services.question_guard import may_share_answer
 
@@ -186,11 +196,19 @@ class QueryCache:
         self._gate = gate if gate is not None else redis_gate
         self.counts: Counter[str] = Counter()  # this process only, all users (logged, no user data)
         self._user_counts: OrderedDict[str, Counter[str]] = OrderedDict()  # this process, per user
+        # Cache-only cooldown (T-B1-11): set when one search spends the cache's time budget.
+        # It is NOT the gate's breaker, so the shared rate limiters keep using Redis.
+        self._skip_until = 0.0
 
     # ---- switches ------------------------------------------------------------------------
     @property
     def enabled(self) -> bool:
         return settings.query_cache_enabled and self._gate.configured
+
+    @property
+    def cooling_down(self) -> bool:
+        """True while the cache skips itself after a search spent its time budget."""
+        return time.monotonic() < self._skip_until
 
     @property
     def semantic_enabled(self) -> bool:
@@ -275,10 +293,15 @@ class QueryCache:
     # ---- the time budget -----------------------------------------------------------------
     def _timed(self, ctx: CacheContext, fn: Any) -> Any:
         """Run one Redis call for this search and charge its time to the search's budget. Once
-        the budget is spent the circuit breaker opens (Redis is too slow to be worth it) and
+        the budget is spent the cache skips itself for REDIS_COOLDOWN_SECONDS (a cache-only
+        cooldown; the gate's breaker, which the rate limiters use, stays closed, T-B1-11) and
         every later cache call of this search is skipped."""
         if ctx.over_budget:
             raise RedisUnavailableError("cache time budget spent")
+        if request_budget_spent():  # the request's whole Redis budget is used up
+            ctx.over_budget = True
+            self._skip_until = time.monotonic() + settings.redis_cooldown_seconds
+            raise RedisUnavailableError("request Redis time budget spent")
         started = time.monotonic()
         try:
             return self._gate.call(fn)
@@ -286,7 +309,7 @@ class QueryCache:
             ctx.spent += time.monotonic() - started
             if ctx.spent * 1000.0 > settings.query_cache_budget_ms:
                 ctx.over_budget = True
-                self._gate.trip()
+                self._skip_until = time.monotonic() + settings.redis_cooldown_seconds
 
     # ---- lookups -------------------------------------------------------------------------
     def begin(
@@ -298,7 +321,7 @@ class QueryCache:
         `users.docs_version`, read before the search retrieves anything. `tags` and `source` are
         the search filters (CC-034): they are part of the scope slot of the key, so an answer
         for one filter is never served for another. No Redis call here."""
-        if not self.enabled or self._gate.cooling_down:
+        if not self.enabled or self._gate.cooling_down or self.cooling_down:
             return None
         try:
             uid = str(user_id)

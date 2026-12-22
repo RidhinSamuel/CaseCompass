@@ -15,10 +15,10 @@ from app.schemas.document import DocumentRead
 pytestmark = pytest.mark.unit
 
 
-def _row():
+def _row(status="pending"):
     return DocumentRead(
         id=uuid.uuid4(), user_id=uuid.uuid4(), case_id=None, title="t", source_filename=None,
-        status="pending", chunk_count=0, created_at=datetime.now(UTC),
+        status=status, chunk_count=0, created_at=datetime.now(UTC),
         extraction=None, failure_reason=None,
     )
 
@@ -54,7 +54,10 @@ def api(app, client, monkeypatch):
 
     monkeypatch.setattr(docs, "_get_owned", boom)
     monkeypatch.setattr(docs, "_queue", fake_queue)
-    monkeypatch.setattr(docs, "_safe_read_rows", lambda *_a: [_row()])
+    monkeypatch.setattr(
+        docs, "_safe_read_rows",
+        lambda *_a: [] if holder.db.status is None else [_row(holder.db.status)],
+    )
     holder.client = client
     yield holder
     app.dependency_overrides.clear()

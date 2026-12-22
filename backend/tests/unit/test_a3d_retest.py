@@ -24,6 +24,8 @@ FAST = [sys.executable, "-c", f"print({ANSWER!r})"]
 @pytest.fixture(autouse=True)
 def _fresh_reader_state():
     pdf_isolation._recent.clear()
+    pdf_isolation._recent_ip.clear()
+    pdf_isolation._shared_seen.clear()
     pdf_isolation._per_user.clear()
     pdf_isolation._per_ip.clear()
     yield
@@ -31,10 +33,6 @@ def _fresh_reader_state():
 
 # --- T-A3-14 ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-A3-14: the express lane's reader-time allowance is per account, so a "
-                   "second IP that uses a fresh account for every turn keeps the express lane busy "
-                   "while a first IP holds the general slot, and other users get 503")
 def test_fresh_accounts_from_one_address_cannot_keep_the_express_lane_busy(monkeypatch):
     """IP A keeps one slow parse in the general slot back to back. IP B sends slow PDFs into the
     express lane and uses a new account for each turn (accounts are cheap: registration allows
