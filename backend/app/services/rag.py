@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.observability import metrics
 from app.core.rate_limit import SlidingWindowLimiter
+from app.core.redis_client import redis_time_budget
 from app.schemas.document import SearchHit, SearchResponse
 from app.services.embeddings import embed_query
 from app.services.hybrid_search import hybrid_search
@@ -164,7 +165,11 @@ def _generate(messages: list[dict[str, str]]) -> str:
         metrics.count_llm_error("not_configured")
         raise LLMUnavailableError("AI answers are not configured on this server.")
 
-    wait = llm_limiter.hit("llm")
+    # The global LLM cap is outside the search's Redis time budget (T-D4-5): it runs once per
+    # miss, right before a paid LLM call, and a skipped call would count per API process (N times
+    # the cap). Its Redis call is still bounded by REDIS_TIMEOUT_SECONDS.
+    with redis_time_budget(0):
+        wait = llm_limiter.hit("llm")
     if wait is not None:
         metrics.count_llm_error("local_rate_limit")
         raise LLMUnavailableError(

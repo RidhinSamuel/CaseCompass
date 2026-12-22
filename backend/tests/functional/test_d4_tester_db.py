@@ -105,7 +105,9 @@ ODD = [
     "\u2066", "\u2069", "\u00ad", "\u180e", "\u061c", "\u00a0", "\u1680", "\u2000", "\u3000",
     "\u001c", "\u001f", "\t\n\r\x0b\x0c", " \u200b\ufeff ", "\U0001d173", "\U000e0001",
 ]
-VISIBLE = ["a", "0", "\u3164", "\u2800", "e\u0301", "\u0300", "-", "\u200bx", "x\u200b", "\U0001f600"]
+# U+3164, U+2800 and a lone U+0300 were listed as visible before T-D4-3; they show nothing, so
+# they are blank now (see ODD_FILLERS).
+VISIBLE = ["a", "0", "e\u0301", "-", "\u200bx", "x\u200b", "\U0001f600"]
 
 
 def test_case_list_skips_blank_ids_and_keeps_visible_ones_on_odd_unicode(client, users, session_factory):
@@ -120,3 +122,19 @@ def test_case_list_skips_blank_ids_and_keeps_visible_ones_on_odd_unicode(client,
             db.commit()
     listed = {c["case_id"] for c in client.get("/api/cases", headers=_auth(uid)).json()}
     assert listed == set(VISIBLE)
+
+
+ODD_FILLERS = ["\u3164", "\u2800", "\u0300", "\ufe0f"]
+
+
+def test_fillers_and_lone_combining_marks_are_no_cases(client, users, session_factory):
+    uid = users()
+    for cid in ODD_FILLERS:
+        with session_factory() as db:
+            db.execute(
+                text("INSERT INTO documents (id, user_id, case_id, title, raw_text, status, chunk_count, "
+                     "doc_metadata) VALUES (:d, :u, :c, 't', 'x', 'ready', 0, '{}'::jsonb)"),
+                {"d": uuid.uuid4(), "u": uid, "c": cid},
+            )
+            db.commit()
+    assert client.get("/api/cases", headers=_auth(uid)).json() == []

@@ -15,8 +15,10 @@ from app.schemas.document import (
 pytestmark = pytest.mark.unit
 
 BLANKS = ["", " ", "\t", "\n", "\u00a0", "\u2003", "\u3000", "\u200b", "\u200d", "\ufeff",
-          "\u2060", "\u00ad", "\u200e", " \u200b\t\ufeff ", "\U000e0020"]
-REAL = ["C-1", " a ", "a\u200b", "\u200bA", "\u00e9", "0", "-", "\u200b1", "\u0301"]
+          "\u2060", "\u00ad", "\u200e", " \u200b\t\ufeff ", "\U000e0020",
+          "\u0301", "\u3164", "\u115f", "\u1160", "\uffa0", "\u2800", "\u034f", "\ufe0f",
+          "\u17b4", "\u17b5", "\u180b", "\U000e0100"]
+REAL = ["C-1", " a ", "a\u200b", "\u200bA", "\u00e9", "0", "-", "\u200b1", "e\u0301"]
 
 
 @pytest.mark.parametrize("blank", BLANKS)
@@ -44,10 +46,11 @@ def test_the_sql_pattern_matches_exactly_what_python_calls_blank():
         if 0xD800 <= cp <= 0xDFFF:
             continue
         ch = chr(cp)
-        expected = ch.isspace() or unicodedata.category(ch) == "Cf"
+        expected = (ch.isspace() or unicodedata.category(ch) in ("Cf", "Mn")
+                    or cp in (0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0))
         assert bool(pattern.search(ch)) is expected, hex(cp)
 
 
 def test_the_pattern_is_ascii_and_short_enough_to_send_as_a_parameter():
     pattern = blank_case_id_pattern()
-    assert pattern.isascii() and len(pattern) < 2000
+    assert pattern.isascii() and len(pattern) < 20000

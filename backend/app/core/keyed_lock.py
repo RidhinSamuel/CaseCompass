@@ -91,41 +91,76 @@ class KeyedLock:
             self._local_done(key)
 
 
-# KEYS[1] = counter. ARGV[1] = ttl ms. Adds one and returns the new value; the TTL frees the
-# count of a process that crashed while attempts were in flight.
-_ENTER = "local n = redis.call('INCR', KEYS[1]); redis.call('PEXPIRE', KEYS[1], ARGV[1]); return n"
-_LEAVE = (
-    "local n = redis.call('DECR', KEYS[1]); "
-    "if n <= 0 then redis.call('DEL', KEYS[1]) end; return n"
-)
+# KEYS[1] = sorted set of running attempts, scored by their own expiry time (ms, Redis clock).
+# ARGV[1] = attempt id, ARGV[2] = how long an attempt may run (ms). Drops expired attempts, adds
+# this one and returns how many are running.
+_ENTER = """
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+redis.call('ZADD', KEYS[1], now + tonumber(ARGV[2]), ARGV[1])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return redis.call('ZCARD', KEYS[1])
+"""
 
 
 class InflightCounter:
     """How many attempts for one key are running right now (T-R1-2), in this process and, when
-    Redis answers, across processes. Login uses it per client IP: failures are only counted
-    after the slow password check, so a parallel spray at many different accounts would all pass
-    the per-IP check before any failure was recorded."""
+    Redis answers, across processes. Login uses it per client IP: failures are only known after
+    the slow password check, so a parallel spray at many different accounts would all pass the
+    per-IP check before any failure was recorded.
 
-    def __init__(self, name: str, *, ttl_seconds: float = 60.0, gate: RedisGate | None = None):
+    Every attempt is its own member of a sorted set with its own expiry time (T-D4-1), so an
+    attempt whose `leave()` was lost (a killed worker, a Redis blip) stops counting after
+    `ttl_seconds` whatever else the key does; later attempts never extend it. A `leave()` that
+    Redis refused is retried on the next call of this process."""
+
+    def __init__(self, name: str, *, ttl_seconds: float = 20.0, gate: RedisGate | None = None):
         self._name = name
         self._ttl_ms = int(ttl_seconds * 1000)
         self._gate = gate if gate is not None else redis_gate
         self._guard = threading.Lock()
-        self._local: dict[str, int] = {}
+        # key -> {attempt id: expiry on this process's monotonic clock}
+        self._local: dict[str, dict[str, float]] = {}
+        self._mine: dict[str, list[str]] = {}  # key -> ids entered here and not left yet
+        self._pending: list[tuple[str, str]] = []  # (key, id) whose Redis ZREM failed
 
     def _redis_key(self, key: str) -> str:
         digest = hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()[:32]
         return f"{key_prefix()}inflight:{self._name}:{digest}"
 
+    def _flush_pending(self) -> None:
+        with self._guard:
+            pending, self._pending = self._pending, []
+        for key, member in pending:
+            if not self._zrem(key, member):
+                with self._guard:
+                    self._pending.append((key, member))
+
+    def _zrem(self, key: str, member: str) -> bool:
+        redis_key = self._redis_key(key)
+        try:
+            self._gate.call(lambda c: c.zrem(redis_key, member))
+        except RedisUnavailableError:
+            return False
+        return True
+
     def enter(self, key: str) -> int:
         """Count this attempt in; return how many are running including it."""
+        self._flush_pending()
+        member = uuid.uuid4().hex
+        now = time.monotonic()
         with self._guard:
-            self._local[key] = self._local.get(key, 0) + 1
-            local = self._local[key]
+            table = self._local.setdefault(key, {})
+            for old in [m for m, exp in table.items() if exp <= now]:
+                del table[old]
+            table[member] = now + self._ttl_ms / 1000.0
+            self._mine.setdefault(key, []).append(member)
+            local = len(table)
         redis_key = self._redis_key(key)
         try:
             shared = int(self._gate.call(
-                lambda c: c.eval(_ENTER, 1, redis_key, self._ttl_ms)
+                lambda c: c.eval(_ENTER, 1, redis_key, member, self._ttl_ms)
             ))
         except RedisUnavailableError:
             return local
@@ -133,14 +168,18 @@ class InflightCounter:
 
     def leave(self, key: str) -> None:
         with self._guard:
-            left = self._local.get(key, 1) - 1
-            if left > 0:
-                self._local[key] = left
-            else:
-                self._local.pop(key, None)
-        redis_key = self._redis_key(key)
-        with suppress(RedisUnavailableError):
-            self._gate.call(lambda c: c.eval(_LEAVE, 1, redis_key))
+            mine = self._mine.get(key)
+            member = mine.pop() if mine else None
+            if mine is not None and not mine:
+                del self._mine[key]
+            if member is not None:
+                table = self._local.get(key, {})
+                table.pop(member, None)
+                if not table:
+                    self._local.pop(key, None)
+        if member is not None and not self._zrem(key, member):
+            with self._guard:
+                self._pending.append((key, member))
 
     @contextmanager
     def running(self, key: str) -> Iterator[int]:

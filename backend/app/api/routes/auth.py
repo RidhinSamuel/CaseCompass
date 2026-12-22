@@ -140,9 +140,11 @@ def login(
     # before any failure was recorded. Other accounts are not delayed, and parallel correct
     # logins are never refused, they only wait their turn.
     try:
-        with login_ip_inflight.running(ip_key) as running, login_lock.hold(email_key, timeout=10):
+        with login_lock.hold(email_key, timeout=10), login_ip_inflight.running(ip_key) as running:
             # Attempts of this IP running right now count as failures that are not recorded yet
             # (up to a margin), so a parallel spray at many accounts cannot all pass (T-R1-2).
+            # Counted only once the attempt holds its account's lock: an attempt that is just
+            # waiting for the lock is not guessing (T-D4-4).
             limit = login_ip_limiter.limit
             if limit > 0 and (
                 login_ip_limiter.count(ip_key) + running - 1

@@ -18,8 +18,6 @@ def _counter(ttl: float = 1.0):
 
 # --- T-D4-1: the shared in-flight count of an IP never heals while that IP keeps trying -------
 
-@pytest.mark.xfail(strict=True, reason="T-D4-1: every enter() refreshes the key's TTL, so the "
-                   "count of a crashed attempt never expires while the IP keeps logging in")
 def test_a_leaked_inflight_count_expires_even_while_the_ip_keeps_trying():
     counter, _gate = _counter(ttl=1.0)
     counter.enter("ip")  # an attempt whose process was killed: never left
@@ -32,8 +30,6 @@ def test_a_leaked_inflight_count_expires_even_while_the_ip_keeps_trying():
         assert running == 1, f"the dead attempt is still counted: {running} running"
 
 
-@pytest.mark.xfail(strict=True, reason="T-D4-1: a leave() lost to a Redis blip leaves the shared "
-                   "count raised for a whole TTL, refreshed by every later attempt")
 def test_a_leave_lost_to_a_redis_blip_does_not_leave_the_ip_one_attempt_heavier():
     counter, gate = _counter(ttl=60.0)
     counter.enter("ip")
@@ -67,8 +63,6 @@ BYPASS_PAIRS = [
 
 
 @pytest.mark.parametrize("why,first,second", BYPASS_PAIRS, ids=[p[0] for p in BYPASS_PAIRS])
-@pytest.mark.xfail(strict=True, reason="T-D4-2: the guard compares tokens after NFKC and drops "
-                   "a minus that is not directly before a digit")
 def test_guard_refuses_pairs_that_need_different_answers(why, first, second):
     assert may_share_answer(first, second) is False
 
@@ -77,7 +71,5 @@ def test_guard_refuses_pairs_that_need_different_answers(why, first, second):
 
 @pytest.mark.parametrize("ch", ["\u3164", "\u115f", "\u1160", "\u2800", "\u034f", "\ufe0f",
                                 "\u17b4", "\u17b5", "\u180b", "\uffa0"])
-@pytest.mark.xfail(strict=True, reason="T-D4-3: fillers and variation selectors show nothing but "
-                   "are neither whitespace nor Cf, so they become a case with an empty title")
 def test_a_case_id_of_one_filler_character_is_no_case(ch):
     assert clean_case_id(ch) is None

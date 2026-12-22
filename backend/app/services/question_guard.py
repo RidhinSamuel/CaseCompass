@@ -17,17 +17,18 @@ two questions also pass `may_share_answer`, which compares the WHOLE token seque
    their capitals.
 
 Only the following may differ: capitalisation of ordinary words, punctuation (including
-hyphens between words), whitespace, the articles "a", "an", "the" and "please", and regular plural
-endings (-s, -es, -ies). Everything else is a different question, so a reused answer needs the
+hyphens between words), whitespace, the articles "a", "an", "the" and "please", and ONE regular plural
+ending (-s, -es, -ies) per question pair; NFC folding only (a superscript is its own `^n` token). Everything else is a different question, so a reused answer needs the
 same words, which makes the guard much stricter than a stop-word list: a synonym, an extra
 word or "tell me ..." / "explain ..." in front is a miss, which is the safe direction.
 
 What remains (T-B1-10): this is still a heuristic over spelling, not understanding. It cannot
 tell two questions apart that use the same words in the same order but mean different things, and
 it cannot join two questions that mean the same thing with different words ("5" / "five",
-"damages" / "compensation": a miss, the safe direction). Regular plural endings are treated as
-the same word (claims / claim), so a question that depends on singular against plural is not
-separated. It was
+"damages" / "compensation": a miss, the safe direction). One regular plural ending per
+pair is ignored (claims / claim), so a question that depends on singular against plural is not
+separated; two or more plural differences make the pair different. The articles stay free
+("Can a court" / "Can the court" passes). It was
 tested on the 40 pairs of the first tester, the 54 of the retester (`test_b1_retest.py`) and the
 bypass classes in `test_d4_question_guard.py`. Semantic matching stays OFF by default
 (`QUERY_CACHE_SEMANTIC_THRESHOLD=1.0`).
@@ -50,9 +51,16 @@ _KEPT_PUNCTUATION = frozenset("%/&@#\u00b0")
 _FREE_WORDS = frozenset({"a", "an", "the", "please"})
 
 
+_SUPERSCRIPTS = {ord(c): f"^{d}" for d, c in enumerate("\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079")}
+# After a minus sign these mean it is a sign, not a hyphen between words.
+_SIGN_FOLLOWERS = "([."
+
+
 def _tokens(text: str) -> list[str]:
-    """The comparable tokens of a question, in order (see the module docstring)."""
-    text = unicodedata.normalize("NFKC", text).replace("\u2019", "'")
+    """The comparable tokens of a question, in order (see the module docstring). Folded with NFC,
+    not NFKC (T-D4-2): compatibility folding would turn `10²` into `102`; superscripts become an
+    explicit `^n` token instead."""
+    text = unicodedata.normalize("NFC", text).replace("\u2019", "'").translate(_SUPERSCRIPTS)
     out: list[str] = []
     for m in _TOKEN.finditer(text):
         tok = m.group()
@@ -65,27 +73,49 @@ def _tokens(text: str) -> list[str]:
         elif first.isalpha():
             low = tok.casefold()
             if low not in _FREE_WORDS:
-                out.append(_stem(low))
+                out.append(low)
         elif first in "-\u2212\u2013\u2014":
-            if len(tok) == 1 and m.end() < len(text) and text[m.end()].isdigit():
-                out.append("-")  # a minus or range sign before a digit
+            nxt = text[m.end()] if m.end() < len(text) else ""
+            if len(tok) == 1 and nxt and (
+                nxt.isdigit() or nxt in _SIGN_FOLLOWERS or unicodedata.category(nxt) == "Sc"
+            ):
+                out.append("-")  # a minus or range sign before a number, currency sign or bracket
         elif first in _KEPT_PUNCTUATION or unicodedata.category(first)[0] in "SN":
             out.append(tok)  # comparison and currency signs, fractions, superscripts, %, ...
     return out
 
 
-def _stem(word: str) -> str:
-    """Regular plural endings are the same word: claims / claim, parties / party."""
-    for suffix in ("ies", "es", "s"):
-        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
-            return word[: -len(suffix)] + ("y" if suffix == "ies" else "")
-    return word
+def _plural_of(short: str, long: str) -> bool:
+    """`long` is `short` with a regular plural (or verb -s) ending: claim / claims, party / parties."""
+    return long in (short + "s", short + "es") or (
+        short.endswith("y") and long == short[:-1] + "ies"
+    )
+
+
+def _same_tokens(t1: list[str], t2: list[str]) -> bool:
+    """Equal token lists, except that ONE word may differ by a regular plural ending. One plural
+    difference is harmless (claim / claims); several (`party owes debts` / `parties owe debt`)
+    are a different sentence (T-D4-2)."""
+    if len(t1) != len(t2):
+        return False
+    plural_diffs = 0
+    for x, y in zip(t1, t2, strict=True):
+        if x == y:
+            continue
+        short, long = sorted((x, y), key=len)
+        if len(short) >= 3 and short.isalpha() and _plural_of(short, long):
+            plural_diffs += 1
+            if plural_diffs > 1:
+                return False
+        else:
+            return False
+    return True
 
 
 def _capitalised(text: str) -> list[str]:
     """Capitalised words after the first word (the first one is capitalised anyway); words
     written entirely in capitals count too (acronyms such as RERA)."""
-    words = re.findall(r"[^\W\d_]+", unicodedata.normalize("NFKC", text))
+    words = re.findall(r"[^\W\d_]+", unicodedata.normalize("NFC", text))
     return [w for w in words[1:] if w[0].isupper()]
 
 
@@ -94,6 +124,6 @@ def may_share_answer(first: str, second: str) -> bool:
     docstring), so that one cached answer may serve both. The caller also requires the
     embedding similarity."""
     t1, t2 = _tokens(first), _tokens(second)
-    if not t1 or not t2 or t1 != t2:
+    if not t1 or not t2 or not _same_tokens(t1, t2):
         return False
     return _capitalised(first) == _capitalised(second)

@@ -48,10 +48,17 @@ def _depth(value: Any) -> int:
     return deepest
 
 
+# Characters that show nothing although they are not whitespace, Cf or Mn (T-D4-3): the Hangul
+# and Braille fillers.
+_FILLERS = frozenset({0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0})
+
+
 def _is_invisible(ch: str) -> bool:
-    """Whitespace of any kind, or a format character (Unicode category Cf: zero-width space,
-    joiner, BOM, soft hyphen, bidi marks, ...): nothing a person can see."""
-    return ch.isspace() or unicodedata.category(ch) == "Cf"
+    """Whitespace of any kind, a format character (Unicode category Cf: zero-width space,
+    joiner, BOM, soft hyphen, bidi marks, ...), a combining mark on its own (Mn: variation
+    selectors, the combining grapheme joiner, Khmer inherent vowels, ...) or a filler character:
+    nothing a person can see."""
+    return ch.isspace() or unicodedata.category(ch) in ("Cf", "Mn") or ord(ch) in _FILLERS
 
 
 def is_blank_case_id(value: str) -> bool:
