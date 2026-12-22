@@ -1,0 +1,8 @@
+INFO  [alembic.runtime.migration] Running upgrade 0003_bm25_columns -> 0004_unique_chunk_index, unique (document_id, chunk_index) on document_chunks
+INFO  [alembic.runtime.migration] Running upgrade 0004_unique_chunk_index -> 0005_refresh_tokens, refresh_tokens table
+INFO  [alembic.runtime.migration] Running upgrade 0005_refresh_tokens -> 0006_users_docs_version, users.docs_version: the per-user documents version used by the query cache
+cap_34: 25 chunks
+cap_44: 28 chunks
+cap_52: 35 chunks
+meera_raghavan: 4 chunks
+ingested 376 chunks

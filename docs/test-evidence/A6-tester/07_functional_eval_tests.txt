@@ -1,0 +1,8 @@
+SKIPPED [1] tests/functional/test_redis_cache_db.py:446: REDIS_URL is not set
+SKIPPED [1] tests/functional/test_redis_cache_db.py:470: REDIS_URL is not set
+SKIPPED [1] tests/functional/test_redis_cache_db.py:477: REDIS_URL is not set
+SKIPPED [1] tests/functional/test_redis_cache_db.py:494: REDIS_URL is not set
+SKIPPED [1] tests/functional/test_redis_cache_db.py:541: REDIS_URL is not set
+SKIPPED [1] tests/functional/test_redis_cache_db.py:555: REDIS_URL is not set
+SKIPPED [1] tests/functional/test_redis_cache_db.py:568: REDIS_URL is not set
+=== 90 passed, 50 skipped, 782 deselected, 4 xfailed, 123 warnings in 49.24s ===

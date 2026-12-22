@@ -1,0 +1,2 @@
+trial name 'baseline' is already in the ledger (trials are never replaced)
+unknown setting 'bogus'; choose from ['b', 'candidates', 'k1', 'min_score', 'per_doc_cap', 'rerank_n', 'rrf_k', 'top_k']
