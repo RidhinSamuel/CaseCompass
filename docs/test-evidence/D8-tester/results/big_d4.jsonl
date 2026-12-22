@@ -1,0 +1,7 @@
+# bigold-d4 redis=redis://localhost:6379/7
+{"series":"bigold-d4","scenario":"big3","run":1,"result":{"label": "big3", "n": 3, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 67, "503": 64, "201": 4}, "readers_after": [0, 0], "readers_peak": [2, 0], "elapsed_s": 26.3, "big": [[503, 1.0, 0.0], [503, 1.0, 6.0], [503, 1.0, 12.1], [201, 3.3, 18.1]], "big_time_to_success_s": 21.400000000000002, "big_attempts": 4}
+}
+{"series":"bigold-d4","scenario":"big8","run":1,"result":{"label": "big8", "n": 8, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 366, "503": 360, "201": 6}, "readers_after": [0, 0], "readers_peak": [2, 0], "elapsed_s": 42.2, "big": [[503, 1.0, 0.0], [503, 1.0, 6.0], [503, 1.0, 12.1], [503, 1.0, 18.1], [503, 1.0, 24.2], [201, 3.2, 30.2]], "big_time_to_success_s": 33.4, "big_attempts": 6}
+}
+{"series":"bigold-d4","scenario":"big16","run":1,"result":{"label": "big16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 1058, "503": 1245, "201": 10}, "readers_after": [0, 0], "readers_peak": [3, 0], "elapsed_s": 73.5, "big": [[503, 1.1, 0.0], [503, 1.2, 6.1], [503, 1.0, 12.3], [503, 1.1, 18.3], [503, 1.0, 24.4], [503, 1.1, 30.5], [503, 1.1, 36.6], [503, 1.0, 42.7], [503, 1.1, 48.7], [201, 4.1, 54.8]], "big_time_to_success_s": 58.9, "big_attempts": 10}
+}

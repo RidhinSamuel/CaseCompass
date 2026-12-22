@@ -1,0 +1,5 @@
+# big2-redis redis=redis://localhost:6379/7
+{"series":"big2-redis","scenario":"big3","run":1,"result":{"label": "big3", "n": 3, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 14, "503": 17, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 29.8, "big": [[503, 1.4, 0.0], [201, 4.3, 6.5]], "big_time_to_success_s": 10.8, "big_attempts": 2}
+}
+{"series":"big2-redis","scenario":"big8","run":1,"result":{"label": "big8", "n": 8, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 61, "503": 65, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 51.9, "big": [[503, 7.0, 0.0], [503, 1.4, 12.0], [503, 2.3, 18.4], [201, 3.5, 25.7]], "big_time_to_success_s": 29.2, "big_attempts": 4}
+}

@@ -1017,3 +1017,9 @@ Production compose over HTTPS (self-signed certificate, nginx terminating TLS), 
 **05-logged-out.jpg**
 
 ![05-logged-out.jpg](D9/05-logged-out.jpg)
+
+## D8-tester
+
+Independent test of the global fair share of PDF reader time (T-A3-14, D8). No UI is touched, so there are no screenshots: the evidence is load runs against real services (uvicorn with 2 workers, Postgres, Redis, a reduced nginx, the 610,929-byte hostile PDF and a 100-page honest PDF) and 160 runs of a flaky test with and without added Redis latency. Defects T-D8-1 to T-D8-5 in `docs/REQUIREMENTS.md`.
+
+[Full notes and tables](D8-tester/README.md) · [summary of all runs](D8-tester/results/summary.txt) · [flake loops](D8-tester/results/flake.txt) · [limiter race histogram](D8-tester/results/flake_limiter.txt) · [kill -9](D8-tester/results/kill9.txt) · [nginx spoofing](D8-tester/results/nginx_spoof.txt)
