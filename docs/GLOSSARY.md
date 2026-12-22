@@ -30,7 +30,7 @@ How the names in this repository work, and what common phrases mean in precise t
 
 ## Decisions recorded in this phase
 
-- P11: cache hits still count against the per-user search limit (default 7 searches per minute).
+- P11: cache hits still count against the per-user search limit (default 6 searches per minute, `SEARCH_RATE_LIMIT_PER_MINUTE`).
 - P12: semantic cache matching stays off (exact repeats only).
 - P13: the per-user documents version is stored in Postgres, not Redis.
 - P14: login sessions are not stored in Redis.
