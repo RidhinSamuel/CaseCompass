@@ -384,7 +384,8 @@ def test_redis_killed_mid_run_still_serves_searches(env, monkeypatch, tmp_path):
             r = env.search(me)
             assert r.status_code == 200 and "nine percent" in r.json()["answer"]
             assert r.headers["X-Cache"] == "bypass"
-        assert env.client.get("/ready").json() == {"status": "ready", "redis": "down"}
+        ready = env.client.get("/ready").json()
+        assert ready["status"] == "ready" and ready["redis"] == "down"
         # uploads and deletes still work with Redis dead
         extra = env.add_document(me, "Another passage about delay in handing possession.")
         assert env.client.delete(f"/api/documents/{extra}", headers=me).status_code == 204

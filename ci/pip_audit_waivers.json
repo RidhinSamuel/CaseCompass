@@ -2,6 +2,12 @@
   "comment": "Waivers for ci/pip_audit_gate.py. Each needs a reason and an expiry; after the date the finding fails CI again. Triaged 2026-12-20, reachability reasoned from code, not tested. Pillow waiver added 2026-12-22, expires 2027-01-22.",
   "waivers": [
     {
+      "id": "PYSEC-2026-2447",
+      "package": "diskcache",
+      "reason": "Only in the `eval` extra (ragas -> diskcache); the API and worker image never install it. CVE-2025-69872 is unsafe pickle deserialization of cache files, which needs write access to the cache directory the harness itself creates; the eval harness reads no cache directory supplied by anyone else. No fixed version exists yet (T-A8-1, triaged 2026-12-22); re-triage when one is released.",
+      "expires": "2027-03-20"
+    },
+    {
       "id": "CVE-2026-114605",
       "package": "dnspython",
       "reason": "Transitive via email-validator (pydantic EmailStr), used for address syntax validation; DNS deliverability checks are not requested by the app.",

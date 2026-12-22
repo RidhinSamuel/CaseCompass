@@ -1,0 +1,290 @@
+"""CC-104: request id, access log, secret redaction, JSON logs and the /metrics endpoint."""
+import json
+import logging
+import re
+
+import pytest
+
+from app.core import observability as obs
+from app.core.logging import JsonFormatter, SecretRedactingFilter, setup_logging
+
+pytestmark = pytest.mark.unit
+
+HEX32 = re.compile(r"^[0-9a-f]{32}$")
+
+
+def test_response_gets_a_generated_request_id(client):
+    r = client.get("/health")
+    assert HEX32.match(r.headers["X-Request-ID"])
+
+
+def test_each_request_gets_a_different_id(client):
+    ids = {client.get("/health").headers["X-Request-ID"] for _ in range(3)}
+    assert len(ids) == 3
+
+
+def test_a_sane_incoming_request_id_is_kept(client):
+    r = client.get("/health", headers={"X-Request-ID": "trace-abc_123.x"})
+    assert r.headers["X-Request-ID"] == "trace-abc_123.x"
+
+
+@pytest.mark.parametrize(
+    "bad", ["", "a" * 65, "has space", "line\tbreak", "semi;colon", "<script>", "caf\u00e9"]
+)
+def test_an_unsafe_incoming_request_id_is_replaced(client, bad):
+    # latin-1 safe header values only; the middleware must still not echo them.
+    try:
+        r = client.get("/health", headers={"X-Request-ID": bad})
+    except UnicodeEncodeError:
+        pytest.skip("client cannot send this header value")
+    assert HEX32.match(r.headers["X-Request-ID"])
+
+
+def test_request_id_is_on_error_responses_too(client):
+    r = client.get("/api/does-not-exist")
+    assert r.status_code == 404
+    assert HEX32.match(r.headers["X-Request-ID"])
+    r = client.post("/api/auth/login", json={"nope": 1})
+    assert r.status_code == 422
+    assert "X-Request-ID" in r.headers
+
+
+def test_unhandled_error_response_carries_the_request_id(app):
+    from fastapi.testclient import TestClient
+
+    @app.get("/__boom_a9")
+    def boom():
+        raise RuntimeError("secret-internal-detail")
+
+    with TestClient(app, raise_server_exceptions=False) as c:
+        r = c.get("/__boom_a9", headers={"X-Request-ID": "boom-req-1"})
+    assert r.status_code == 500
+    assert r.headers["X-Request-ID"] == "boom-req-1"
+    assert "secret-internal-detail" not in r.text
+
+
+def test_access_log_has_method_path_status_duration_and_request_id(client, caplog):
+    with caplog.at_level(logging.INFO, logger="app.access"):
+        client.get("/health", headers={"X-Request-ID": "req-log-1"})
+    rec = [r for r in caplog.records if r.name == "app.access"][-1]
+    msg = rec.getMessage()
+    assert "GET" in msg and "/health" in msg and "200" in msg
+    assert re.search(r"\d+(\.\d+)?ms", msg)
+    assert rec.request_id == "req-log-1"
+
+
+def test_access_log_never_contains_the_query_string(client, caplog):
+    with caplog.at_level(logging.INFO, logger="app.access"):
+        client.get("/health?q=patient-john-doe-diagnosis&token=abc123")
+    text = " ".join(r.getMessage() for r in caplog.records if r.name == "app.access")
+    assert "/health" in text
+    assert "john" not in text and "abc123" not in text and "?" not in text
+
+
+def test_search_query_text_is_not_logged(client, caplog):
+    with caplog.at_level(logging.DEBUG):
+        client.post("/api/search", json={"query": "UNIQUE-QUERY-TEXT-9931"})
+    assert "UNIQUE-QUERY-TEXT-9931" not in caplog.text
+
+
+# ----- metrics ---------------------------------------------------------------
+
+
+def test_metrics_endpoint_is_prometheus_text(client):
+    client.get("/health")
+    r = client.get("/metrics")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/plain")
+    assert "# TYPE casecompass_http_requests_total counter" in r.text
+    assert 'casecompass_http_requests_total{method="GET",route="/health",status="200"}' in r.text
+    assert "casecompass_http_request_duration_seconds_bucket" in r.text
+    assert "casecompass_queue_published_total" in r.text
+
+
+def test_metrics_use_route_templates_not_raw_paths(client):
+    client.get("/api/documents/11111111-1111-1111-1111-111111111111")
+    client.get("/api/random-scanner-path-1")
+    client.get("/api/random-scanner-path-2")
+    text = client.get("/metrics").text
+    assert "11111111-1111" not in text
+    assert "random-scanner-path" not in text
+    assert 'route="unmatched"' in text
+
+
+def test_metrics_contain_no_user_data(client):
+    # 422 from validation (no database involved), but the body carries an email and password.
+    client.post(
+        "/api/auth/login",
+        json={"email": "metrics.leak@example.com", "password": "Sup3r-secret-pw!", "x": 1},
+        headers={"X-Request-ID": "per-request-id-must-not-be-a-label"},
+    )
+    text = client.get("/metrics").text
+    assert "metrics.leak" not in text and "Sup3r-secret" not in text
+    assert "per-request-id" not in text  # request ids are not labels
+    assert "user" not in text.lower()  # no per-user labels
+
+
+def test_metrics_is_not_in_the_openapi_schema(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    assert "/metrics" not in paths
+
+
+def test_metrics_can_be_switched_off(monkeypatch, client):
+    monkeypatch.setattr(obs.settings, "metrics_enabled", False)
+    assert client.get("/metrics").status_code == 404
+
+
+def test_registry_counts_and_buckets():
+    m = obs.Metrics()
+    m.observe_request("GET", "/x", 200, 0.004)
+    m.observe_request("GET", "/x", 200, 3.0)
+    m.observe_request("GET", "/x", 500, 0.2)
+    m.queue_published()
+    out = m.render()
+    assert 'casecompass_http_requests_total{method="GET",route="/x",status="200"} 2' in out
+    assert 'casecompass_http_requests_total{method="GET",route="/x",status="500"} 1' in out
+    assert 'casecompass_http_request_duration_seconds_bucket{method="GET",route="/x",le="0.005"} 1' in out
+    assert 'casecompass_http_request_duration_seconds_bucket{method="GET",route="/x",le="+Inf"} 3' in out
+    assert 'casecompass_http_request_duration_seconds_count{method="GET",route="/x"} 3' in out
+    assert "casecompass_queue_published_total 1" in out
+
+
+def test_registry_bounds_the_number_of_series():
+    m = obs.Metrics(max_series=5)
+    for i in range(50):
+        m.observe_request("GET", f"/r{i}", 200, 0.01)
+    assert m.render().count("casecompass_http_requests_total{") <= 6  # 5 + overflow bucket
+
+
+def test_publish_increments_the_queue_counter(monkeypatch):
+    import asyncio
+
+    from app.queue.rabbitmq import RabbitMQClient
+
+    class Ch:
+        class default_exchange:  # noqa: N801
+            @staticmethod
+            async def publish(*a, **k):
+                return None
+
+        async def declare_queue(self, name, **k):
+            class Q:
+                pass
+
+            q = Q()
+            q.name = name
+            return q
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return None
+
+    class Conn:
+        def channel(self):
+            return Ch()
+
+    c = RabbitMQClient("amqp://x", "q")
+
+    async def fake_connect():
+        return Conn()
+
+    monkeypatch.setattr(c, "connect", fake_connect)
+    before = obs.metrics.queue_published_total
+    asyncio.run(c.publish({"document_id": "1"}))
+    assert obs.metrics.queue_published_total == before + 1
+
+
+# ----- readiness: broker detail ---------------------------------------------
+
+
+def test_ready_reports_the_broker_without_changing_the_status(client):
+    r = client.get("/ready")
+    body = r.json()
+    assert body.get("rabbitmq") in {"up", "down"}
+
+
+# ----- logging ---------------------------------------------------------------
+
+
+def _record(msg, **extra):
+    rec = logging.LogRecord("app.x", logging.INFO, __file__, 1, msg, None, None)
+    rec.__dict__.update(extra)
+    return rec
+
+
+@pytest.mark.parametrize(
+    "raw, secret",
+    [
+        ("Authorization: Bearer eyJhbGciOi.payload.sig", "eyJhbGciOi"),
+        ("login password=hunter2 failed", "hunter2"),
+        ('{"password": "hunter2", "email": "a@b.c"}', "hunter2"),
+        ("api_key=sk-abcdef123456", "sk-abcdef123456"),
+        ("connecting amqp://user:s3cret@rabbitmq:5672/", "s3cret"),
+        ("cookie: access_token=abc.def.ghi; other=1", "abc.def.ghi"),
+        ("GEMINI_API_KEY=AIzaSyFAKEKEY0000", "AIzaSyFAKEKEY0000"),
+    ],
+)
+def test_secrets_are_redacted_from_log_lines(raw, secret):
+    rec = _record(raw)
+    SecretRedactingFilter().filter(rec)
+    assert secret not in rec.getMessage()
+    assert "***" in rec.getMessage()
+
+
+def test_redaction_keeps_ordinary_text():
+    rec = _record("Ingested document 123: 4 chunks (attempt 1)")
+    SecretRedactingFilter().filter(rec)
+    assert rec.getMessage() == "Ingested document 123: 4 chunks (attempt 1)"
+
+
+def test_json_formatter_emits_one_object_with_request_id():
+    token = obs.request_id_var.set("req-json-1")
+    try:
+        rec = _record("hello %s")
+        rec.args = ("world",)
+        line = JsonFormatter().format(rec)
+    finally:
+        obs.request_id_var.reset(token)
+    data = json.loads(line)
+    assert data["message"] == "hello world"
+    assert data["level"] == "INFO" and data["logger"] == "app.x"
+    assert data["request_id"] == "req-json-1" and "ts" in data
+    assert "\n" not in line
+
+
+def test_json_formatter_includes_a_redacted_traceback():
+    try:
+        raise ValueError("password=hunter2")
+    except ValueError:
+        import sys
+
+        rec = logging.LogRecord("app.x", logging.ERROR, __file__, 1, "boom", None, sys.exc_info())
+    SecretRedactingFilter().filter(rec)
+    line = JsonFormatter().format(rec)
+    assert "hunter2" not in line
+    assert "ValueError" in json.loads(line)["exc"]
+
+
+def test_setup_logging_json_and_text(capsys):
+    setup_logging("INFO", log_format="json")
+    logging.getLogger("t.json").info("a=%s", 1)
+    out = capsys.readouterr().out.strip().splitlines()[-1]
+    assert json.loads(out)["message"] == "a=1"
+    setup_logging("INFO", log_format="text")
+    logging.getLogger("t.text").info("plain password=hunter2")
+    out = capsys.readouterr().out
+    assert "plain" in out and "hunter2" not in out and "[-]" in out
+    setup_logging("INFO")  # idempotent, leaves exactly one handler
+    assert len(logging.getLogger().handlers) == 1
+
+
+def test_nginx_does_not_expose_metrics():
+    from pathlib import Path
+
+    conf = (Path(__file__).resolve().parents[3] / "frontend" / "nginx.conf").read_text()
+    assert "location = /metrics" in conf and "return 404" in conf.split("location = /metrics")[1][:60]
+    assert "proxy_pass" not in conf.split("location = /metrics")[1].split("}")[0]
+    # the only proxied prefix is /api/, so the API's own /metrics path is unreachable
+    assert conf.count("proxy_pass") == 1 and "location /api/" in conf

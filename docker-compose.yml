@@ -13,6 +13,14 @@ x-backend-build: &backend-build
   # One image tag shared by backend, migrate and worker.
   image: case-compass-backend:local
 
+# Container logs are kept on the host by Docker's json-file driver; without a limit they grow
+# without bound. 3 files of 10 MB per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -92,6 +100,7 @@ services:
   backend:
     <<: *backend-build
     container_name: case_compass_backend
+    logging: *default-logging
     mem_limit: 2g    # about 580 MB per process; default WEB_CONCURRENCY=2 (README section 12)
     ports:
       - "8000:8000"   # DEV ONLY: API also exposed directly (the web app uses nginx /api)
@@ -123,6 +132,7 @@ services:
   worker:
     <<: *backend-build
     container_name: case_compass_worker
+    logging: *default-logging
     mem_limit: 1g    # about 580 MB per process (README section 12)
     command: ["python", "-m", "app.workers.ingest_worker"]
     # The worker retries the broker connection itself (RABBITMQ_CONNECT_TIMEOUT_SECONDS);
@@ -137,10 +147,11 @@ services:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       JWT_SECRET_KEY: docker-dev-secret-key-change-me   # DEV ONLY
       EMBEDDING_CACHE_DIR: /app/models   # model baked into the image; overrides backend/.env
-    # Process liveness only: PID 1 must be the ingest worker. (The worker has no heartbeat
-    # or broker probe yet, so this does not detect a hung consumer.)
+    # The worker's event loop touches a heartbeat file every 15 s (app/workers/heartbeat.py);
+    # unhealthy when it is older than 90 s (hung loop or consumer). A broker outage is not
+    # detected here: the robust connection reconnects by itself and the worker logs it.
     healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0 if b'ingest_worker' in open('/proc/1/cmdline','rb').read() else 1)"]
+      test: ["CMD", "python", "-m", "app.workers.heartbeat", "--max-age", "90"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -158,6 +169,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: case_compass_frontend
+    logging: *default-logging
     mem_limit: 128m
     ports:
       - "5173:80"   # nginx listens on 80 inside the container

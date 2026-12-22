@@ -7,6 +7,11 @@ on:
     branches: ["**"]
   pull_request:
     branches: [main]
+  # Weekly (Monday 05:17 UTC) so new advisories fail the dependency audits even when nobody
+  # pushes (CC-100, CC-127). GitHub runs schedules on the default branch only.
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 # Least privilege: CI only reads the repository.
 permissions:
@@ -21,7 +26,52 @@ jobs:
   # Backend: lint + smoke + unit tests (fast, no external services)
   # ------------------------------------------------------------------
   backend-fast:
-    name: Backend • lint + smoke + unit
+    name: Backend • lint + smoke + unit (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Supported range (CC-100): requires-python >= 3.11; the lowest and the newest are tested.
+        python-version: ["3.11", "3.13"]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Install dependencies (with dev extras)
+        run: uv sync --extra dev --python ${{ matrix.python-version }}
+
+      - name: Lint (ruff)
+        run: uv run ruff check app tests eval
+
+      - name: Smoke tests
+        run: uv run pytest -m smoke --maxfail=1
+
+      - name: Unit tests
+        run: uv run pytest -m unit --cov=app --cov-report=term-missing --cov-fail-under=89
+
+      - name: Security tests (mock LLM, no network)
+        run: uv run pytest -m security
+
+      - name: Dependency audit (pip-audit; fails on findings not waived in ci/pip_audit_waivers.json)
+        if: matrix.python-version == '3.11'
+        run: uv run --with pip-audit python ../ci/pip_audit_gate.py
+
+  # ------------------------------------------------------------------
+  # Dependency audit of the `eval` extra (ragas, rapidfuzz and their dependencies), which the
+  # job above does not install (T-A8-1). Same gate and the same waiver file.
+  # ------------------------------------------------------------------
+  dependency-audit-eval:
+    name: Backend • dependency audit (eval extra)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -37,23 +87,8 @@ jobs:
       - name: Set up Python
         run: uv python install 3.11
 
-      - name: Install dependencies (with dev extras)
-        run: uv sync --extra dev
-
-      - name: Lint (ruff)
-        run: uv run ruff check app tests eval
-
-      - name: Smoke tests
-        run: uv run pytest -m smoke --maxfail=1
-
-      - name: Unit tests
-        run: uv run pytest -m unit --cov=app --cov-report=term-missing --cov-fail-under=89
-
-      - name: Security tests (mock LLM, no network)
-        run: uv run pytest -m security
-
-      - name: Dependency audit (pip-audit; fails on findings not waived in ci/pip_audit_waivers.json)
-        run: uv run --with pip-audit python ../ci/pip_audit_gate.py
+      - name: pip-audit with the eval extra (ragas must be in the audited set)
+        run: uv run --python 3.11 --extra eval --with pip-audit python ../ci/pip_audit_gate.py --require fastapi fastembed ragas
 
   # ------------------------------------------------------------------
   # Backend: functional tests against real Postgres (+ pgvector)
@@ -117,11 +152,56 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends redis-server
           which redis-server
 
-      - name: Run Alembic migrations
-        run: uv run alembic upgrade head
+      # Migration round trip (CC-100): up, all the way down, up again. A downgrade that is
+      # missing or broken fails here, and the second upgrade proves the schema can be rebuilt.
+      - name: Alembic upgrade, downgrade to base, upgrade again
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+          uv run alembic current
 
       - name: Functional tests
         run: uv run pytest -m functional
+
+  # ------------------------------------------------------------------
+  # RabbitMQ: the real client against a real broker (CC-024 criterion 4, worker contract)
+  # ------------------------------------------------------------------
+  rabbitmq-integration:
+    name: Backend • RabbitMQ integration (real broker)
+    runs-on: ubuntu-latest
+    needs: backend-fast
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      rabbitmq:
+        image: rabbitmq:3.13-alpine
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd="rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval=5s
+          --health-timeout=10s
+          --health-retries=20
+          --health-start-period=15s
+    env:
+      RABBITMQ_TEST_URL: amqp://guest:guest@localhost:5672/
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: RabbitMQ integration tests (durable queue, persistence, retry, DLQ, shutdown redelivery)
+        run: uv run pytest tests/integration/test_rabbitmq_real.py -m rabbitmq -v
 
   # ------------------------------------------------------------------
   # Frontend: lint, unit tests, and production build

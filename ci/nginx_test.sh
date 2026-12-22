@@ -49,6 +49,15 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @/tmp/big.bi
 echo "11 MB upload -> $CODE"
 check test "$CODE" = 413
 
+# CC-104: the backend's /metrics is never reachable through nginx (explicit 404, not the SPA
+# page), also under /api/ where requests would be proxied to the backend.
+CODE=$(curl -s -o /tmp/metrics.out -w '%{http_code}' http://localhost:8081/metrics)
+check test "$CODE" = 404
+check test -z "$(grep -i 'casecompass_' /tmp/metrics.out || true)"
+check test -z "$(grep -i '<div id="root"' /tmp/metrics.out || true)"
+SEEN=$(curl -s http://localhost:8081/api/metrics)   # the header-echo stub answers; the point is
+check test -z "$(grep -i 'casecompass_http' <<<"$SEEN" || true)"   # that no metrics text leaks
+
 # T-A3-12: nginx must replace the client's own X-Forwarded-For, not append to it, so the API
 # (which trusts only this proxy) can never take a client-written address as the client IP.
 for _ in $(seq 1 20); do curl -fsS http://localhost:8000/ >/dev/null 2>&1 && break; sleep 0.5; done

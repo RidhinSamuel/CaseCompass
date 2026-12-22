@@ -1,0 +1,21 @@
+$ curl -si -H "X-Request-ID: demo-trace-42" http://127.0.0.1:8000/health | head
+HTTP/1.1 200 OK
+date: Tue, 22 Dec 2026 10:05:19 GMT
+server: uvicorn
+content-length: 15
+content-type: application/json
+x-content-type-options: nosniff
+x-frame-options: DENY
+referrer-policy: no-referrer
+content-security-policy: default-src 'none'; frame-ancestors 'none'
+x-request-id: demo-trace-42
+
+{"status":"ok"}
+$ curl -si http://127.0.0.1:8000/health   (no id sent: one is generated)
+x-request-id: 65d1b524c2fd4a849e44a0ee2eaadce8
+
+$ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5199/metrics   (through nginx)
+404
+
+$ curl -s http://127.0.0.1:8000/ready
+{"status":"ready","redis":"disabled","rabbitmq":"up"}

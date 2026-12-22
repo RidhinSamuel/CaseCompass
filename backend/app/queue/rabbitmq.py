@@ -15,6 +15,7 @@ from aio_pika.abc import AbstractRobustConnection
 
 from app.core.config import settings
 from app.core.logging import redact_url
+from app.core.observability import metrics
 
 log = logging.getLogger(__name__)
 
@@ -78,6 +79,11 @@ class RabbitMQClient:
                 )
                 await asyncio.sleep(delay)
 
+    @property
+    def is_connected(self) -> bool:
+        """True if a connection object exists and is open. Local state only, no network call."""
+        return self._connection is not None and not self._connection.is_closed
+
     async def close(self) -> None:
         if self._connection and not self._connection.is_closed:
             await self._connection.close()
@@ -101,6 +107,7 @@ class RabbitMQClient:
                 _message(json.dumps(payload).encode("utf-8")),
                 routing_key=queue.name,
             )
+            metrics.queue_published()
             log.debug("Published message to %s: %s", self.queue_name, payload)
 
     async def _declare_queues(self, channel: Any) -> Any:
