@@ -11,6 +11,9 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:5173',
     browserName: 'chromium',
+    // The production-compose test (tests/tls.spec.ts) uses a self-signed certificate.
+    ignoreHTTPSErrors: process.env.E2E_IGNORE_HTTPS_ERRORS === '1',
+    launchOptions: process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {},
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },

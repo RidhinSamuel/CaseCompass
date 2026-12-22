@@ -35,7 +35,8 @@ def _listed_vars() -> set[str]:
 
 def test_env_example_has_no_nonexistent_deployment_references():
     text = ENV_EXAMPLE.read_text()
-    for stale in ("docker-compose.prod.yml", "Caddy", "WORKER_REPLICAS", "DOMAIN"):
+    # The production compose variables (DOMAIN, ...) live in prod.env.example, not here.
+    for stale in ("Caddy", "WORKER_REPLICAS", "DOMAIN"):
         assert stale not in text
 
 

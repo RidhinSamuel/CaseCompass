@@ -1,0 +1,104 @@
+# Production nginx config for docker-compose.prod.yml (CC-103): nginx itself terminates TLS.
+# The official nginx image runs envsubst over /etc/nginx/templates/*.template at start and writes
+# the result to /etc/nginx/conf.d/, so ${DOMAIN} below comes from the container environment (only
+# variables that are set in the environment are replaced; nginx's own $variables are untouched).
+# The dev/CI config (nginx.conf, plain HTTP on port 80) is unchanged and is NOT used here.
+# Keep the /api, /metrics, /healthz, /assets and SPA locations in step with nginx.conf
+# (backend/tests/unit/test_prod_compose.py compares them).
+
+# HSTS is sent when nginx itself served the request over TLS ($scheme is https). The header line
+# lives in security-headers.conf, which uses $hsts_value; an empty value is not sent.
+map $scheme $hsts_value {
+    default "";
+    https   "max-age=31536000; includeSubDomains";
+}
+
+# Port 80: ACME http-01 challenge files, the container healthcheck, and a redirect to HTTPS for
+# everything else. The redirect target is the configured domain, never the request's Host header.
+server {
+    listen 80;
+    server_name _;
+    server_tokens off;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location = /healthz {
+        access_log off;
+        return 200 "ok\n";
+    }
+
+    location / {
+        return 301 https://${DOMAIN}$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Certificates: Let's Encrypt layout (certbot) or the self-signed one written by
+    # scripts/make_dev_cert.sh. Both live under /etc/letsencrypt/live/<DOMAIN>/.
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    server_tokens off;
+    absolute_redirect off;
+    client_max_body_size 10m;
+
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript image/svg+xml;
+    gzip_min_length 1024;
+
+    include /etc/nginx/snippets/security-headers.conf;
+
+    location /api/ {
+        proxy_pass http://backend:8000;
+        proxy_http_version 1.1;
+        proxy_hide_header Content-Security-Policy;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        # Replace, never append (T-A3-12). The API trusts only this nginx (FORWARDED_ALLOW_IPS).
+        proxy_set_header X-Forwarded-For $remote_addr;
+        # `https` here: the API then sets Secure cookies (APP_ENV=production) and knows the scheme.
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 180s;
+    }
+
+    # The API's Prometheus endpoint is for the operator's scraper on the internal network only.
+    location = /metrics {
+        return 404;
+    }
+
+    location = /healthz {
+        access_log off;
+        return 200 "ok\n";
+    }
+
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri =404;
+    }
+
+    location / {
+        add_header Cache-Control "no-cache";
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri $uri/ /index.html;
+    }
+}

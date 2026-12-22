@@ -94,3 +94,6 @@ backend/eval/results/tune_*.json
 .coverage
 
 .claude/worktrees/
+
+# TLS material for docker-compose.prod.yml (CC-103)
+certs/
