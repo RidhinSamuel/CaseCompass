@@ -14,10 +14,17 @@ ROOT = Path(__file__).resolve().parents[3]
 WARN_DAYS = 14
 
 # A Windows drive path into a user profile (C:/Users/x, C:\Users\x) or a macOS home.
-USER_PATH = re.compile(r"[A-Za-z]:[/\\]+Users[/\\]|/Users/[A-Za-z0-9_.-]+/")
+# Case-insensitive for the Windows form; /Users/<name> (macOS) is case-sensitive so that a
+# route such as `/api/users/me` is not flagged; /home/<name>/ is a Linux home (`/home/app/`
+# is the Docker image's own user and is allowed).
+USER_PATH = re.compile(
+    r"(?i:[a-z]:[/\\]+users(?:[/\\]|\b))|(?-i:/Users/[A-Za-z0-9_.-]+)"
+    r"|(?-i:/home/(?!app/)[a-z][a-z0-9_-]*/)")
 # Files that mention such a path on purpose: a filename-sanitiser fixture, the ticket text
 # that describes the old problem, and this test.
+SKIP_PREFIXES = ("docs/test-evidence/",)  # captured tool output from test runs
 ALLOWED = {
+    "backend/tests/unit/test_d5_tester.py",
     "backend/tests/security/test_a5_tester.py",
     "backend/tests/unit/test_d5_hygiene.py",
     "docs/REQUIREMENTS.md",
@@ -33,7 +40,7 @@ def _tracked_files() -> list[str]:
 def user_path_hits(files: list[str], root: Path = ROOT) -> list[str]:
     hits = []
     for rel in files:
-        if rel in ALLOWED:
+        if rel in ALLOWED or rel.startswith(SKIP_PREFIXES):
             continue
         try:
             text = (root / rel).read_text(encoding="utf-8")
