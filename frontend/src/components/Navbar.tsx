@@ -1,11 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { logout } from '../features/authSlice';
 import { saveTheme, toggleTheme } from '../features/themeSlice';
 import { apiSlice, useLogoutUserMutation } from '../api/apiSlice';
-import { Compass, FileText, Search, LayoutDashboard, LogOut, User, Settings, Menu, X, Sun, Moon } from 'lucide-react';
+import { LogOut, Menu, X, Sun, Moon } from 'lucide-react';
 
+// Compass mark from the design mockups; drawn in currentColor so the CSS sets its colour.
+export const Logo: React.FC = () => (
+  <svg width="28" height="28" viewBox="0 0 28 28" role="img" aria-label="Case Compass logo" className="logo-mark">
+    <circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" strokeWidth="2" />
+    <path d="M14 5l3.5 9-3.5 9-3.5-9z" fill="currentColor" />
+  </svg>
+);
+
+// Left sidebar when signed in (a top bar with a menu button at <= 800px); a plain top bar
+// with Login / Register links when signed out.
 export const Navbar: React.FC = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -20,6 +30,8 @@ export const Navbar: React.FC = () => {
   };
 
   const [logoutUser] = useLogoutUserMutation();
+  const [open, setOpen] = useState(false);
+  const closeMenu = () => setOpen(false);
 
   const handleLogout = async () => {
     closeMenu();
@@ -31,73 +43,84 @@ export const Navbar: React.FC = () => {
     navigate('/login');
   };
 
-  const [open, setOpen] = useState(false);
-  const closeMenu = () => setOpen(false);
+  // "Cases" is the cases section of the dashboard (there is no separate list page), so
+  // the link carries a hash and the page scrolls to it once it has rendered.
+  useEffect(() => {
+    if (!location.hash) return;
+    const t = setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView?.(), 50);
+    return () => clearTimeout(t);
+  }, [location.pathname, location.hash]);
 
-  const isActive = (path: string) => location.pathname === path;
+  // Escape closes the open mobile menu.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  const path = location.pathname;
+  const onCases = path.startsWith('/cases/') || (path === '/dashboard' && location.hash === '#cases');
+  const items: { to: string; label: string; active: boolean }[] = [
+    { to: '/dashboard', label: 'Dashboard', active: path === '/dashboard' && !onCases },
+    { to: '/search', label: 'Search', active: path === '/search' },
+    { to: '/documents', label: 'Documents', active: path === '/documents' },
+    { to: '/dashboard#cases', label: 'Cases', active: onCases },
+    { to: '/settings', label: 'Settings', active: path === '/settings' },
+  ];
+
+  if (!isAuthenticated) {
+    return (
+      <header className="topbar">
+        <Link to="/" className="brand"><Logo /><span>Case Compass</span></Link>
+        <nav className="nav-auth" aria-label="Account">
+          <Link to="/login" className="btn-secondary">Login</Link>
+          <Link to="/register" className="btn-primary">Register</Link>
+        </nav>
+      </header>
+    );
+  }
 
   return (
-    <nav className="glass-panel navbar">
-      <div className="navbar-inner">
-        <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', textDecoration: 'none', color: 'var(--text-strong)' }}>
-          <div style={{ background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)', padding: '0.5rem', borderRadius: '10px', display: 'flex' }}>
-            <Compass size={24} color="#fff" />
-          </div>
-          <span style={{ fontFamily: 'var(--font-heading)', fontSize: '1.4rem', fontWeight: 700, letterSpacing: '-0.02em' }}>
-            Case<span style={{ color: 'var(--link)' }}>Compass</span>
-          </span>
-        </Link>
-
-        {isAuthenticated && (
-          <button
-            type="button"
-            className="btn-secondary nav-toggle"
-            aria-label="Menu"
-            aria-expanded={open}
-            aria-controls="nav-links"
-            onClick={() => setOpen((o) => !o)}
-          >
-            {open ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        )}
-
-        {isAuthenticated ? (
-          <div id="nav-links" data-testid="nav-links" className={`nav-links${open ? ' open' : ''}`}>
-            <div className="nav-link-list" onClick={closeMenu}>
-              <Link to="/dashboard" className={isActive('/dashboard') ? 'btn-primary' : 'btn-secondary'}>
-                <LayoutDashboard size={16} /> Dashboard
-              </Link>
-              <Link to="/documents" className={isActive('/documents') ? 'btn-primary' : 'btn-secondary'}>
-                <FileText size={16} /> Documents
-              </Link>
-              <Link to="/search" className={isActive('/search') ? 'btn-primary' : 'btn-secondary'}>
-                <Search size={16} /> AI Search
-              </Link>
-              <Link to="/settings" className={isActive('/settings') ? 'btn-primary' : 'btn-secondary'}>
-                <Settings size={16} /> Settings
-              </Link>
-            </div>
-
-            <div className="nav-user">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                <User size={16} color="#60a5fa" />
-                <span>{user?.full_name || user?.email || 'User'}</span>
-              </div>
-              <button type="button" onClick={handleTheme} className="btn-secondary" style={{ padding: '0.5rem 0.75rem' }} aria-label={`Switch to ${nextTheme} theme`} title={`Switch to ${nextTheme} theme`}>
-                {themeMode === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-              </button>
-              <button onClick={handleLogout} className="btn-secondary" style={{ padding: '0.5rem 0.75rem', fontSize: '0.85rem' }} title="Logout">
-                <LogOut size={16} />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="nav-auth">
-            <Link to="/login" className="btn-secondary">Login</Link>
-            <Link to="/register" className="btn-primary">Register</Link>
-          </div>
-        )}
+    <aside className="sidebar">
+      <div className="sidebar-head">
+        <Link to="/" className="brand"><Logo /><span>Case Compass</span></Link>
+        <button
+          type="button"
+          className="btn-secondary nav-toggle"
+          aria-label="Menu"
+          aria-expanded={open}
+          aria-controls="nav-links"
+          onClick={() => setOpen((o) => !o)}
+        >
+          {open ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+        </button>
       </div>
-    </nav>
+
+      <div id="nav-links" data-testid="nav-links" className={`nav-links${open ? ' open' : ''}`}>
+        <nav aria-label="Main" className="nav-link-list" onClick={closeMenu}>
+          {items.map((i) => (
+            <Link key={i.label} to={i.to} className="nav-item" aria-current={i.active ? 'page' : undefined}>
+              {i.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="nav-user">
+          <div className="signed-in">
+            Signed in as
+            <span className="signed-in-name">{user?.full_name || user?.email || 'User'}</span>
+          </div>
+          <div className="nav-user-actions">
+            <button type="button" onClick={handleTheme} className="btn-secondary btn-small" aria-label={`Switch to ${nextTheme} theme`} title={`Switch to ${nextTheme} theme`}>
+              {themeMode === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+            </button>
+            <button type="button" onClick={handleLogout} className="btn-secondary btn-small" title="Logout" aria-label="Logout">
+              <LogOut size={16} aria-hidden="true" /> <span>Log out</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
   );
 };

@@ -31,18 +31,18 @@ export const Register: React.FC = () => {
   };
 
   return (
-    <div style={{ maxWidth: '440px', margin: '3rem auto 0', padding: '0 1rem' }}>
-      <div className="glass-panel" style={{ padding: '2.5rem' }}>
-        <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-          <div style={{ display: 'inline-flex', padding: '0.75rem', borderRadius: '12px', background: 'rgba(139, 92, 246, 0.1)', marginBottom: '1rem' }}>
-            <UserPlus size={32} color="#c084fc" />
+    <div className="auth-wrap">
+      <div className="card auth-card">
+        <div className="auth-head">
+          <div className="icon-tile">
+            <UserPlus size={32} />
           </div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem' }}>Create Account</h1>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Join Case Compass for user-isolated AI legal research.</p>
+          <h1>Create Account</h1>
+          <p className="muted">Join Case Compass for user-isolated AI legal research.</p>
         </div>
 
         {errorMsg && (
-          <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: 'var(--danger-text)', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
+          <div role="alert" className="alert-error" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
             <AlertCircle size={18} />
             <span>{errorMsg}</span>
           </div>
@@ -50,8 +50,8 @@ export const Register: React.FC = () => {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div>
-            <label htmlFor="full-name" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Full Name</label>
-            <div style={{ position: 'relative' }}>
+            <label htmlFor="full-name" className="field-label">Full Name</label>
+            <div className="input-icon">
               <input
                 id="full-name"
                 type="text"
@@ -62,13 +62,13 @@ export const Register: React.FC = () => {
                 onChange={(e) => setFullName(e.target.value)}
                 style={{ paddingLeft: '2.5rem' }}
               />
-              <User size={18} color="#94a3b8" style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)' }} />
+              <User size={18} aria-hidden="true" />
             </div>
           </div>
 
           <div>
-            <label htmlFor="email" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Email Address</label>
-            <div style={{ position: 'relative' }}>
+            <label htmlFor="email" className="field-label">Email Address</label>
+            <div className="input-icon">
               <input
                 id="email"
                 type="email"
@@ -79,13 +79,13 @@ export const Register: React.FC = () => {
                 onChange={(e) => setEmail(e.target.value)}
                 style={{ paddingLeft: '2.5rem' }}
               />
-              <Mail size={18} color="#94a3b8" style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)' }} />
+              <Mail size={18} aria-hidden="true" />
             </div>
           </div>
 
           <div>
-            <label htmlFor="password" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Password</label>
-            <div style={{ position: 'relative' }}>
+            <label htmlFor="password" className="field-label">Password</label>
+            <div className="input-icon">
               <input
                 id="password"
                 type="password"
@@ -97,7 +97,7 @@ export const Register: React.FC = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 style={{ paddingLeft: '2.5rem' }}
               />
-              <Lock size={18} color="#94a3b8" style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)' }} />
+              <Lock size={18} aria-hidden="true" />
             </div>
           </div>
 
@@ -108,7 +108,7 @@ export const Register: React.FC = () => {
 
         <p style={{ marginTop: '2rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
           Already have an account?{' '}
-          <Link to="/login" style={{ color: 'var(--link)', textDecoration: 'none', fontWeight: 500 }}>
+          <Link to="/login" className="link strong">
             Sign in
           </Link>
         </p>

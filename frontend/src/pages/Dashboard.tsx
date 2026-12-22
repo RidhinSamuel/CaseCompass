@@ -35,10 +35,11 @@ export const Dashboard: React.FC = () => {
 
   return (
     <div className="page-wrap" style={{ maxWidth: '1200px' }}>
-      <div className="glass-panel page-header">
+      <div className="card page-header">
         <div>
-          <h1 style={{ fontSize: '1.8rem', fontWeight: 700 }}>Welcome back, {user?.full_name || 'Counsel'}</h1>
-          <p className="muted" style={{ marginTop: '0.4rem', fontSize: '0.95rem' }}>
+          <p className="eyebrow">Overview</p>
+          <h1>Welcome back, {user?.full_name || 'Counsel'}</h1>
+          <p className="muted lede">
             Your cases and documents. Everything shown here belongs to your account only.
           </p>
         </div>
@@ -56,20 +57,20 @@ export const Dashboard: React.FC = () => {
       )}
 
       <section aria-label="Document counts" className="stat-grid">
-        <div className="glass-panel stat-card">
+        <div className="card stat-card">
           <p className="stat-label"><FileText size={14} aria-hidden="true" /> Documents</p>
           <p className="stat-value" data-testid="count-total">{val(documents.length)}</p>
           <p className="muted" style={{ fontSize: '0.8rem' }}>{val(chunks)} searchable {chunks === 1 ? 'chunk' : 'chunks'}</p>
         </div>
-        <div className="glass-panel stat-card">
+        <div className="card stat-card stat-card-accent">
           <p className="stat-label"><CheckCircle2 size={14} aria-hidden="true" /> Ready</p>
           <p className="stat-value" data-testid="count-ready">{val(ready)}</p>
         </div>
-        <div className="glass-panel stat-card">
+        <div className="card stat-card">
           <p className="stat-label"><Clock size={14} aria-hidden="true" /> In progress</p>
           <p className="stat-value" data-testid="count-progress">{val(inProgress)}</p>
         </div>
-        <div className="glass-panel stat-card">
+        <div className="card stat-card">
           <p className="stat-label"><AlertTriangle size={14} aria-hidden="true" /> Failed</p>
           <p className="stat-value" data-testid="count-failed">{val(failed)}</p>
           {failed > 0 && (
@@ -78,7 +79,7 @@ export const Dashboard: React.FC = () => {
         </div>
       </section>
 
-      <section className="glass-panel" style={{ padding: '1.5rem', marginBottom: '2rem' }} aria-labelledby="cases-heading">
+      <section id="cases" className="card section-card" style={{ marginBottom: '1.5rem' }} aria-labelledby="cases-heading">
         <h2 id="cases-heading" style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '1rem' }}>
           <Briefcase size={18} aria-hidden="true" /> Cases
         </h2>
@@ -91,7 +92,7 @@ export const Dashboard: React.FC = () => {
         ) : (
           <div className="case-grid">
             {cases.map((c) => (
-              <Link key={c.case_id} to={`/cases/${encodeURIComponent(c.case_id)}`} className="glass-panel glass-panel-interactive case-card">
+              <Link key={c.case_id} to={`/cases/${encodeURIComponent(c.case_id)}`} className="card card-interactive case-card">
                 <strong style={{ fontSize: '1.05rem' }}>{c.case_id}</strong>
                 <p className="muted" style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}>
                   {c.document_count} {c.document_count === 1 ? 'document' : 'documents'} · {c.chunk_count} {c.chunk_count === 1 ? 'chunk' : 'chunks'}
@@ -107,7 +108,7 @@ export const Dashboard: React.FC = () => {
         )}
       </section>
 
-      <section className="glass-panel" style={{ padding: '1.5rem' }} aria-labelledby="recent-heading">
+      <section className="card section-card" aria-labelledby="recent-heading">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '1rem', flexWrap: 'wrap' }}>
           <h2 id="recent-heading" style={{ fontSize: '1.25rem', fontWeight: 600 }}>Recent documents</h2>
           <Link to="/documents" className="link" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>

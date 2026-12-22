@@ -79,7 +79,7 @@ export const CaseDetail: React.FC = () => {
       <div className="page-wrap" style={{ maxWidth: '1200px' }}>
         {back}
         {notFound ? (
-          <div role="alert" data-testid="case-not-found" className="glass-panel" style={{ padding: '2rem', textAlign: 'center' }}>
+          <div role="alert" data-testid="case-not-found" className="card" style={{ padding: '2rem', textAlign: 'center' }}>
             <h1 style={{ fontSize: '1.4rem' }}>Case not found</h1>
             <p className="muted" style={{ marginTop: '0.5rem' }}>There is no case with this ID in your account.</p>
           </div>
@@ -96,7 +96,7 @@ export const CaseDetail: React.FC = () => {
   return (
     <div className="page-wrap" style={{ maxWidth: '1200px' }}>
       {back}
-      <div className="glass-panel page-header">
+      <div className="card page-header">
         <div style={{ minWidth: 0 }}>
           <h1 style={{ fontSize: '1.8rem', fontWeight: 700, overflowWrap: 'anywhere' }}>{data.case_id}</h1>
           <p className="muted" style={{ marginTop: '0.4rem' }}>
@@ -111,7 +111,7 @@ export const CaseDetail: React.FC = () => {
       </div>
 
       <div className="case-layout">
-        <section className="glass-panel" style={{ padding: '1.5rem' }} aria-labelledby="case-docs-heading">
+        <section className="card" style={{ padding: '1.5rem' }} aria-labelledby="case-docs-heading">
           <h2 id="case-docs-heading" style={{ fontSize: '1.2rem', fontWeight: 600, marginBottom: '1rem' }}>Documents</h2>
           <div className="table-scroll">
             <table className="doc-table">
@@ -147,7 +147,7 @@ export const CaseDetail: React.FC = () => {
         </section>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', minWidth: 0 }}>
-          <section className="glass-panel" style={{ padding: '1.5rem' }} aria-labelledby="case-upload-heading">
+          <section className="card" style={{ padding: '1.5rem' }} aria-labelledby="case-upload-heading">
             <h2 id="case-upload-heading" style={{ fontSize: '1.2rem', fontWeight: 600, marginBottom: '1rem' }}>
               <Upload size={16} aria-hidden="true" /> Add a PDF to this case
             </h2>
@@ -168,7 +168,7 @@ export const CaseDetail: React.FC = () => {
             </form>
           </section>
 
-          <section className="glass-panel" style={{ padding: '1.5rem' }} aria-labelledby="case-search-heading">
+          <section className="card" style={{ padding: '1.5rem' }} aria-labelledby="case-search-heading">
             <h2 id="case-search-heading" style={{ fontSize: '1.2rem', fontWeight: 600, marginBottom: '1rem' }}>
               <SearchIcon size={16} aria-hidden="true" /> Search this case
             </h2>
@@ -189,7 +189,7 @@ export const CaseDetail: React.FC = () => {
                 <p style={{ lineHeight: 1.6, whiteSpace: 'pre-line' }}>{result.answer}</p>
                 <ul style={{ listStyle: 'none', marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   {result.hits.map((h, i) => (
-                    <li key={h.chunk_id} className="glass-panel" style={{ padding: '0.9rem', background: 'var(--surface-inset)' }}>
+                    <li key={h.chunk_id} className="card" style={{ padding: '0.9rem', background: 'var(--surface-inset)' }}>
                       <strong style={{ color: 'var(--link)' }}>[{i + 1}] {h.document_title}</strong>
                       <span className="muted" style={{ marginLeft: '0.5rem', fontSize: '0.8rem' }}>match {i + 1} of {result.hits.length}</span>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.4rem' }}>

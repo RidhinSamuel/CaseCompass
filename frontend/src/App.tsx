@@ -16,7 +16,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   const { isAuthenticated, checked } = useAppSelector((state) => state.auth);
   // Until the server has said whether our cookies are valid, show nothing rather
   // than bounce a signed-in user to /login on every page load.
-  if (!checked) return <p role="status" style={{ padding: '2rem', textAlign: 'center' }}>Loading...</p>;
+  if (!checked) return <p role="status" className="muted loading-note">Loading...</p>;
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />;
 };
 
@@ -47,9 +47,10 @@ export const App: React.FC = () => {
 
   return (
     <BrowserRouter>
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <div className="app-shell">
+        <a href="#main" className="skip-link">Skip to content</a>
         <Navbar />
-        <main style={{ flex: 1 }}>
+        <main id="main" className="app-main">
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
@@ -99,7 +100,7 @@ export const App: React.FC = () => {
                 checked ? (
                   <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />
                 ) : (
-                  <p role="status" style={{ padding: '2rem', textAlign: 'center' }}>Loading...</p>
+                  <p role="status" className="muted loading-note">Loading...</p>
                 )
               }
             />

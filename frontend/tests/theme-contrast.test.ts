@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// WCAG AA check (CC-075): text pairs of both themes read from index.css.
+// WCAG AA check (CC-075, extended for the D6 redesign): text pairs need 4.5:1, borders and
+// focus rings that identify a control need 3:1. Every token is read from index.css itself.
 const css = readFileSync(resolve(__dirname, '../src/index.css'), 'utf8');
 
 function block(selector: string): Record<string, string> {
@@ -11,8 +12,8 @@ function block(selector: string): Record<string, string> {
   for (const d of m![1].matchAll(/--([\w-]+):\s*([^;]+);/g)) out[d[1]] = d[2].trim();
   return out;
 }
-const dark = block(':root');
-const light = { ...dark, ...block(":root[data-theme='light']") };
+const light = block(':root');
+const dark = { ...light, ...block(":root[data-theme='dark']") };
 
 type RGB = [number, number, number];
 function parse(v: string): { rgb: RGB; a: number } {
@@ -38,39 +39,80 @@ const ratio = (a: RGB, b: RGB) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-describe.each([['dark', dark], ['light', light]] as const)('%s theme meets WCAG AA (4.5:1)', (_n, t) => {
-  const page = parse(t['bg-dark']).rgb;
+describe('the tokens exist in both themes', () => {
+  it('dark overrides define the same colour tokens that light defines', () => {
+    const darkOnly = block(":root[data-theme='dark']");
+    const colourTokens = Object.keys(light).filter((k) => /^#|^rgb/.test(light[k]));
+    const missing = colourTokens.filter((k) => !(k in darkOnly) && !['nav-outline'].includes(k));
+    // a handful are intentionally shared (palette blues that already work on both)
+    expect(missing, `not overridden for dark: ${missing.join(', ')}`).toEqual([]);
+  });
+});
+
+describe.each([['light', light], ['dark', dark]] as const)('%s theme meets WCAG AA', (_n, t) => {
+  const c = (name: string) => parse(t[name]).rgb;
+  const page = c('page-bg');
   const panel = over(t['panel-bg'], page);
   const inset = over(t['surface-inset'], panel);
-  const text = (name: string) => parse(t[name]).rgb;
+  const glow = over(t['glow-a'], page);
+  const AA = 4.5;
+  const UI = 3;
 
-  it('body, strong and muted text on page, panel and inset surfaces', () => {
-    for (const bg of [page, panel, inset]) {
+  it('body, strong, muted, link and status text on page, panel, inset and glow surfaces', () => {
+    for (const bg of [page, panel, inset, glow]) {
       for (const fg of ['text-main', 'text-strong', 'text-muted', 'link', 'danger-text', 'success-text', 'warn-text']) {
-        expect(ratio(text(fg), bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(c(fg), bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(AA);
       }
     }
   });
-  it('input text on input background', () => {
-    expect(ratio(text('input-text'), over(t['input-bg'], panel))).toBeGreaterThanOrEqual(4.5);
-  });
-  it('secondary button text on its background', () => {
-    expect(ratio(text('text-main'), over(t['btn-sec-bg'], panel))).toBeGreaterThanOrEqual(4.5);
-  });
-  it('primary button: white on both gradient stops', () => {
-    for (const k of ['primary-btn-from', 'primary-btn-to']) {
-      expect(ratio([255, 255, 255], text(k))).toBeGreaterThanOrEqual(4.5);
+  it('status text on its alert background', () => {
+    for (const k of ['danger', 'success', 'warn']) {
+      expect(ratio(c(`${k}-text`), c(`${k}-bg`)), k).toBeGreaterThanOrEqual(AA);
     }
   });
-  it('badge text on badge backgrounds', () => {
-    const tints: Record<string, string> = {
-      'badge-blue-fg': 'rgba(59, 130, 246, 0.2)',
-      'badge-green-fg': 'rgba(34, 197, 94, 0.2)',
-      'badge-amber-fg': 'rgba(245, 158, 11, 0.2)',
-      'badge-red-fg': 'rgba(239, 68, 68, 0.15)',
-    };
-    for (const [fg, tint] of Object.entries(tints)) {
-      expect(ratio(text(fg), over(tint, panel)), fg).toBeGreaterThanOrEqual(4.5);
+  it('input text and placeholder on the input background', () => {
+    expect(ratio(c('input-text'), c('input-bg'))).toBeGreaterThanOrEqual(AA);
+    expect(ratio(c('placeholder'), c('input-bg'))).toBeGreaterThanOrEqual(AA);
+  });
+  it('secondary button text on its background and hover background', () => {
+    expect(ratio(c('text-main'), c('btn-sec-bg'))).toBeGreaterThanOrEqual(AA);
+    expect(ratio(c('text-main'), c('btn-sec-hover'))).toBeGreaterThanOrEqual(AA);
+  });
+  it('primary button text on the fill, also on hover', () => {
+    expect(ratio(c('on-primary'), c('primary'))).toBeGreaterThanOrEqual(AA);
+    expect(ratio(c('on-primary'), c('primary-hover'))).toBeGreaterThanOrEqual(AA);
+  });
+  it('sidebar: item text on the page, hover and active backgrounds', () => {
+    expect(ratio(c('text-muted'), page)).toBeGreaterThanOrEqual(AA);
+    expect(ratio(c('text-main'), c('nav-hover-bg'))).toBeGreaterThanOrEqual(AA);
+    expect(ratio(c('text-muted'), c('nav-hover-bg'))).toBeGreaterThanOrEqual(AA);
+    expect(ratio(c('nav-active-fg'), c('nav-active-bg'))).toBeGreaterThanOrEqual(AA);
+  });
+  it('highlighted stat card text on its fill', () => {
+    expect(ratio(c('accent-card-text'), c('accent-card-bg'))).toBeGreaterThanOrEqual(AA);
+  });
+  it('badge, source badge and tag chip text on their backgrounds', () => {
+    const pairs: [string, string][] = [
+      ['badge-ready-fg', 'badge-ready-bg'],
+      ['badge-info-fg', 'badge-info-bg'],
+      ['badge-pending-fg', 'badge-pending-bg'],
+      ['badge-fail-fg', 'badge-fail-bg'],
+      ['source-fg', 'source-bg'],
+    ];
+    for (const [fg, bg] of pairs) expect(ratio(c(fg), c(bg)), fg).toBeGreaterThanOrEqual(AA);
+    for (const bg of [page, panel, inset]) expect(ratio(c('chip-fg'), bg), 'chip-fg').toBeGreaterThanOrEqual(AA);
+    expect(ratio(c('link'), panel), 'case chip link text').toBeGreaterThanOrEqual(AA);
+  });
+  it('the logo, sidebar outline, control borders and focus ring are visible (3:1)', () => {
+    for (const bg of [page, panel]) {
+      expect(ratio(c('nav-outline'), bg), 'nav-outline').toBeGreaterThanOrEqual(UI);
+      expect(ratio(c('logo'), bg), 'logo').toBeGreaterThanOrEqual(UI);
+      expect(ratio(c('focus-ring'), bg), 'focus-ring').toBeGreaterThanOrEqual(UI);
+      expect(ratio(c('border-strong'), bg), 'border-strong').toBeGreaterThanOrEqual(UI);
     }
+    expect(ratio(c('border-strong'), c('input-bg'))).toBeGreaterThanOrEqual(UI);
+    expect(ratio(c('btn-sec-border'), c('btn-sec-bg'))).toBeGreaterThanOrEqual(UI);
+    expect(ratio(c('btn-sec-border'), page)).toBeGreaterThanOrEqual(UI);
+    expect(ratio(c('badge-info-border'), c('badge-info-bg'))).toBeGreaterThanOrEqual(UI);
   });
 });

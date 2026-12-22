@@ -11,26 +11,26 @@ export const Settings: React.FC = () => {
 
   return (
     <div className="page-wrap" style={{ maxWidth: '800px' }}>
-      <div className="glass-panel" style={{ padding: '2rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '2rem' }}>
-          <SettingsIcon size={22} aria-hidden="true" />
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 700 }}>Account & System Settings</h1>
-        </div>
+      <header className="page-title">
+        <p className="eyebrow"><SettingsIcon size={14} aria-hidden="true" /> Settings</p>
+        <h1>Account &amp; System Settings</h1>
+      </header>
+      <div className="card section-card">
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
           <section aria-labelledby="appearance-heading">
             <h2 id="appearance-heading" style={H3}><Palette size={18} aria-hidden="true" /> Appearance</h2>
-            <div className="glass-panel" style={{ padding: '1.25rem', background: 'var(--surface-inset)' }}>
+            <div className="card" style={{ padding: '1.25rem', background: 'var(--surface-inset)' }}>
               <ThemeToggle />
               <p className="muted" style={{ fontSize: '0.85rem', marginTop: '0.75rem' }}>
-                Saved in this browser only. Until you choose, the theme follows your system setting.
+                Saved in this browser only. Until you choose, the white (light) theme is used.
               </p>
             </div>
           </section>
 
           <section aria-labelledby="profile-heading">
             <h2 id="profile-heading" style={H3}><User size={18} aria-hidden="true" /> Profile Details</h2>
-            <div className="glass-panel" style={{ padding: '1.25rem', background: 'var(--surface-inset)' }}>
+            <div className="card" style={{ padding: '1.25rem', background: 'var(--surface-inset)' }}>
               <div className="settings-row">
                 <span className="muted">Name:</span>
                 <span style={{ fontWeight: 500 }}>{user?.full_name || 'N/A'}</span>
@@ -44,7 +44,7 @@ export const Settings: React.FC = () => {
 
           <section aria-labelledby="models-heading">
             <h2 id="models-heading" style={H3}><Cpu size={18} aria-hidden="true" /> Active RAG Models</h2>
-            <div className="glass-panel" style={{ padding: '1.25rem', background: 'var(--surface-inset)' }}>
+            <div className="card" style={{ padding: '1.25rem', background: 'var(--surface-inset)' }}>
               {info.isLoading ? (
                 <p role="status" className="muted">Loading...</p>
               ) : info.isError || !info.data ? (
@@ -64,7 +64,7 @@ export const Settings: React.FC = () => {
 
           <section aria-labelledby="isolation-heading">
             <h2 id="isolation-heading" style={H3}><Shield size={18} aria-hidden="true" /> Data Isolation</h2>
-            <div className="glass-panel muted" style={{ padding: '1.25rem', background: 'var(--surface-inset)', fontSize: '0.9rem', lineHeight: 1.6 }}>
+            <div className="card muted" style={{ padding: '1.25rem', background: 'var(--surface-inset)', fontSize: '0.9rem', lineHeight: 1.6 }}>
               Documents, chunks and search queries are filtered by your user ID{' '}
               <strong style={{ color: 'var(--text-strong)', overflowWrap: 'anywhere' }}>{user?.id}</strong> in every database query.
             </div>
