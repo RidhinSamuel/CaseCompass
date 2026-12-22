@@ -210,7 +210,7 @@ class SearchHit(BaseModel):
     document_id: uuid.UUID
     document_title: str
     content: str
-    # Relevance in [0, 1]: sigmoid of the cross-encoder logit when re-ranking
+    # Ordering score in [0, 1]: sigmoid of the cross-encoder logit when re-ranking
     # ran, otherwise the normalised RRF score.
     score: float
     case_id: str | None

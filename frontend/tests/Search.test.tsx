@@ -45,7 +45,9 @@ describe('Search page (CC-072)', () => {
     expect(screen.getByText(/Clause about <b>remedies<\/b>/)).toBeTruthy();
     expect(document.querySelector('b')).toBeNull();
     expect(screen.getByText('Doc One', { exact: false })).toBeTruthy();
-    expect(screen.getByText(/81\.2%/)).toBeTruthy();
+    expect(screen.getByText('Match 1 of 1')).toBeTruthy();
+    // T-D1-1: the raw score is not a probability, so no percentage is shown
+    expect(screen.queryByText(/81\.2%|Relevance/)).toBeNull();
     const body = JSON.parse(calls.find((c) => c.path === '/search')!.body);
     expect(body).toEqual({ query: 'what remedies?', top_k: 5 });
   });

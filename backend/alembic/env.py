@@ -1,9 +1,9 @@
 """Alembic environment — reads DB URL from Settings and uses our Base metadata."""
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from alembic import context
 from app.core.config import settings
 from app.db.base import Base
 from app.models import chunk, document, refresh_token, user  # noqa: F401  (register models)
