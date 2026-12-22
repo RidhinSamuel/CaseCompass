@@ -4,8 +4,8 @@ The LLM is Google Gemini, called through its OpenAI-compatible API.
 Requires `GEMINI_API_KEY`.
 """
 import logging
-import time
 import re
+import time
 import uuid
 from functools import lru_cache
 
