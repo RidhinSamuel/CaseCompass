@@ -130,7 +130,7 @@ def test_every_openapi_route_requires_a_login(duo):
     ("\u202egnp.pdf", "gnp.pdf"),               # right-to-left override dropped
     ("a\u200b\u200db.pdf", "ab.pdf"),             # zero-width characters dropped
     ("file.pdf\x00.exe", "file.pdf.exe"),         # no longer ends in .pdf, so the route refuses it
-    ("...", "..."),
+    ("...", ""),                                  # no stem: refused (T-A5-6 d)
     ("x.pdf/", ""),
     ("  spaced name.pdf  ", "spaced name.pdf"),
 ])
@@ -138,9 +138,10 @@ def test_clean_filename_more_cases(raw, expected):
     assert clean_filename(raw) == expected
 
 
-def test_clean_filename_very_long_is_returned_whole_and_cut_by_the_route(duo):
-    # The function does not truncate (the route cuts the stored value to 512 characters).
-    assert len(clean_filename("x" * 100_000 + ".pdf")) == 100_004
+def test_clean_filename_very_long_is_cut_to_512_and_keeps_the_pdf_ending(duo):
+    # T-A5-6 (d): the function itself cuts the stem, so the stored name still ends in .pdf.
+    out = clean_filename("x" * 100_000 + ".pdf")
+    assert len(out) == 512 and out.endswith(".pdf")
 
 
 def test_nul_extension_trick_is_refused_by_the_route(duo):
@@ -175,9 +176,6 @@ def test_login_slots_do_not_leak_after_parallel_correct_logins(world, monkeypatc
     assert not any(auth_route.login_ip_limiter._hits.values())
 
 
-@pytest.mark.xfail(strict=True, reason="T-A5-3: correct logins in flight hold limiter slots "
-                                       "while bcrypt runs, so a burst of legitimate logins "
-                                       "from one IP is refused")
 def test_parallel_correct_logins_from_one_ip_are_not_refused(world, monkeypatch):
     emails = []
     for i in range(8):

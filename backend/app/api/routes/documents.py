@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import re
+import unicodedata
 import uuid
 from typing import Any
 
@@ -34,6 +35,7 @@ router = APIRouter(prefix="/api/documents", tags=["documents"])
 
 # Matches `client_max_body_size 10m` in frontend/nginx.conf.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_FILENAME_CHARS = 512
 
 
 def _check_quota(db: Session, user: User, new_chars: int) -> None:
@@ -133,14 +135,29 @@ async def _queue(document_id: uuid.UUID) -> None:
 
 
 def clean_filename(raw: str | None) -> str:
-    """The client's file name reduced to a plain, display-safe base name (T-A5-2).
+    """The client's file name reduced to a plain, display-safe base name (T-A5-2, T-A5-6).
 
     Directory parts (`/` or `\\`, so `../../etc/x.pdf` becomes `x.pdf`) and control
-    characters (NUL, newlines, ...) are dropped. The name is only ever stored and shown; the
-    server never opens a path built from it.
+    characters (NUL, newlines, tabs, ...) are dropped; Unicode spaces such as the no-break
+    space are replaced by a plain space. A name with no stem (`.pdf`, `..pdf`) becomes "" and is
+    refused by the caller. A name over 512 characters is cut in the stem so it still ends in
+    its extension. The name is only ever stored and shown; the server never opens a path built
+    from it.
     """
     name = re.split(r"[\\/]", raw or "")[-1]
-    return "".join(ch for ch in name if ch.isprintable()).strip()
+    name = "".join(
+        " " if unicodedata.category(ch) == "Zs" else ch for ch in name
+    )
+    name = "".join(ch for ch in name if ch.isprintable()).strip()
+    stem, dot, ext = name.rpartition(".")
+    if not dot:
+        stem, ext = name, ""
+    if not stem.strip(" ."):
+        return ""
+    if len(name) > MAX_FILENAME_CHARS:
+        keep = MAX_FILENAME_CHARS - (len(ext) + 1 if dot else 0)
+        name = stem[:keep] + (("." + ext) if dot else "")
+    return name
 
 
 def _get_owned(db: Session, user: User, document_id: uuid.UUID) -> Document:
@@ -256,7 +273,7 @@ async def upload_document(
         # The extraction report is returned to the client so the user can see
         # which pages were not read, instead of assuming the whole file was.
         metadata={"page_count": report.page_count, "extraction": report.to_dict()},
-        source_filename=filename[:512],
+        source_filename=filename,
         mime_type="application/pdf",
     )
 

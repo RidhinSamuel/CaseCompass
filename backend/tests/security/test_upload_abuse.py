@@ -256,6 +256,7 @@ def test_crafted_pdf_bombs_finish_in_time(up):
 
 
 def test_failed_uploads_store_nothing(up):
+    """Refused uploads leave no row behind (T-A5-5: this used to assert `<= 3` after at most 3)."""
     client, headers, user_id, upload, _ok = up
 
     def count():
@@ -263,9 +264,10 @@ def test_failed_uploads_store_nothing(up):
             return len(db.execute(select(Document.id).where(Document.user_id == user_id)).all())
 
     before = count()
-    for body in (b"not pdf", b"%PDF-1.4\n" + b"\x00" * 100, b"%PDF-"):
-        upload(body)
+    for body in (b"not pdf", b"%PDF-1.4\n" + b"A" * (10 * 1024 * 1024 + 10), b"%PDF-"):
+        assert upload(body).status_code in (413, 415, 422)
     assert upload(_pdf(), filename="evil.exe").status_code == 415
-    # Anything accepted above would have been stored; refused ones must not be.
-    refused_only = count() - before
-    assert refused_only <= 3
+    assert upload(_pdf(), filename=".pdf").status_code in (415, 422)
+    assert count() == before
+    assert upload(_pdf()).status_code == 201  # and a good upload is stored
+    assert count() == before + 1

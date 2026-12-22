@@ -13,6 +13,9 @@ pytestmark = pytest.mark.security
 
 ROOT = Path(__file__).resolve().parents[3]
 
+# `.env`, `prod.env`, `.env.local` and the like (the caller then allows `.env.example`).
+ENV_NAME = re.compile(r"(^|/)(\.env|[^/]+\.env|\.env\.[^/]+)$")
+
 PATTERNS = {
     "private key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----"),
     "AWS access key id": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
@@ -33,9 +36,17 @@ def _tracked() -> list[str]:
 
 
 def test_no_env_file_is_tracked():
-    bad = [f for f in _tracked()
-           if re.search(r"(^|/)\.env(\.|$)", f) and not f.endswith(".env.example")]
+    bad = [f for f in _tracked() if ENV_NAME.search(f) and not f.endswith(".env.example")]
     assert bad == []
+
+
+@pytest.mark.parametrize("name,expected", [
+    (".env", True), ("backend/.env", True), ("prod.env", True), ("a/b/staging.env", True),
+    (".env.local", True), (".env.example", True), ("env.py", False), ("docs/environment.md", False),
+    ("backend/app/core/env_utils.py", False),
+])
+def test_env_name_pattern(name, expected):
+    assert bool(ENV_NAME.search(name)) is expected
 
 
 def test_env_example_has_no_real_secret_values():

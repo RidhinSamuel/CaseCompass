@@ -1,10 +1,11 @@
-"""Fast, database-free tests for the two A5 fixes (T-A5-1 limiter reservation, T-A5-2 file names)."""
+"""Fast, database-free tests for the A5 fixes (T-A5-1/-3 per-account login lock, T-A5-2/-6 file names)."""
 import threading
+import time
 
 import pytest
 
 from app.api.routes.documents import clean_filename
-from app.core.rate_limit import SlidingWindowLimiter
+from app.core.keyed_lock import KeyedLock, LockTimeoutError
 
 pytestmark = pytest.mark.security
 
@@ -25,36 +26,50 @@ def test_clean_filename(raw, expected):
     assert clean_filename(raw) == expected
 
 
-def test_reserve_is_atomic_under_threads():
-    lim = SlidingWindowLimiter(5, 60)
-    results = []
-    barrier = threading.Barrier(20)
+def test_keyed_lock_runs_one_holder_per_key_and_lets_other_keys_through():
+    lock = KeyedLock("t-unit")
+    inside = []
+    peak = {"same": 0, "now": 0}
+    guard = threading.Lock()
 
-    def go():
-        barrier.wait()
-        results.append(lim.reserve("k")[0])
+    def same_key():
+        with lock.hold("a", timeout=5):
+            with guard:
+                peak["now"] += 1
+                peak["same"] = max(peak["same"], peak["now"])
+            time.sleep(0.02)
+            with guard:
+                peak["now"] -= 1
 
-    threads = [threading.Thread(target=go) for _ in range(20)]
+    threads = [threading.Thread(target=same_key) for _ in range(8)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
-    assert results.count(None) == 5 and len(results) == 20
+    assert peak["same"] == 1  # never two holders of one key
+    with lock.hold("a"), lock.hold("b", timeout=0.5):  # another key is not blocked
+        inside.append(True)
+    assert inside and not lock._locks  # nothing left behind
 
 
-def test_release_gives_back_only_that_hit():
-    lim = SlidingWindowLimiter(2, 60)
-    _, first = lim.reserve("k")
-    _, second = lim.reserve("k")
-    assert lim.reserve("k")[0] is not None  # full
-    lim.release("k", first)
-    assert lim.reserve("k")[0] is None  # one slot is back
-    assert lim.reserve("k")[0] is not None
-    lim.release("k", None)  # nothing to release
-    lim.release("k", "no-such-ticket")
-    assert lim.reserve("k")[0] is not None
-    assert second is not None
+def test_keyed_lock_times_out():
+    lock = KeyedLock("t-unit-timeout")
+    with lock.hold("k"), pytest.raises(LockTimeoutError), lock.hold("k", timeout=0.1):
+        pass
+    with lock.hold("k", timeout=0.1):  # free again
+        pass
 
 
-def test_limit_zero_reserves_nothing():
-    assert SlidingWindowLimiter(0, 60).reserve("k") == (None, None)
+@pytest.mark.parametrize("raw,expected", [
+    ("report\u00a0final.pdf", "report final.pdf"),       # NBSP becomes a space
+    ("a\u202fb.pdf", "a b.pdf"),                         # narrow NBSP (macOS screenshots)
+    (".pdf", ""), ("..pdf", ""), ("  .pdf", ""),         # no stem: refused
+    ("tab\there.pdf", "tabhere.pdf"),
+])
+def test_clean_filename_unicode_spaces_and_empty_stem(raw, expected):
+    assert clean_filename(raw) == expected
+
+
+def test_clean_filename_keeps_pdf_ending_when_truncated():
+    out = clean_filename("x" * 600 + ".pdf")
+    assert len(out) == 512 and out.endswith(".pdf")

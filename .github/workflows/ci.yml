@@ -68,7 +68,7 @@ jobs:
 
       - name: No .env file is tracked (only .env.example)
         run: |
-          tracked="$(git ls-files | grep -E '(^|/)\.env(\.|$)' | grep -v -E '\.env\.example$' || true)"
+          tracked="$(git ls-files | grep -E '(^|/)(\.env|[^/]+\.env|\.env\.[^/]+)$' | grep -v -E '(^|/)\.env\.example$' || true)"
           if [ -n "$tracked" ]; then echo "Tracked env files:"; echo "$tracked"; exit 1; fi
 
       - name: Install gitleaks 8.18.4 (checksum pinned)

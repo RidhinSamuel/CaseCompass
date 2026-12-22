@@ -1,0 +1,42 @@
+[
+  {
+    "name": "8 different users log in correctly at the same instant from one IP: all 200",
+    "ok": true,
+    "extra": "[200,200,200,200,200,200,200,200] in 715 ms"
+  },
+  {
+    "name": "20 parallel correct logins of ONE account: all 200",
+    "ok": true,
+    "extra": "[200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200] in 6561 ms"
+  },
+  {
+    "name": "a correct login from the login page works (dashboard)",
+    "ok": true,
+    "extra": "http://127.0.0.1:5173/dashboard"
+  },
+  {
+    "name": "upload with a no-break-space name is accepted",
+    "ok": true,
+    "extra": "Document uploaded: text read from all 2 pages. It will be chunked and embedded shortly."
+  },
+  {
+    "name": "stored name has the no-break spaces replaced by plain spaces",
+    "ok": true,
+    "extra": "[\"sale agreement copy.pdf\"]"
+  },
+  {
+    "name": "5th wrong password still answers \"Invalid credentials\"",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "6th wrong password: lock-out message with a wait time",
+    "ok": true,
+    "extra": "Try again in 52 seconds"
+  },
+  {
+    "name": "30 parallel WRONG guesses at one account (after the window passed): at most 5 get 401, the rest 429",
+    "ok": true,
+    "extra": "401 x5, 429 x25"
+  }
+]

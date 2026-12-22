@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.csrf import verify_csrf
+from app.core.keyed_lock import KeyedLock, LockTimeoutError
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security import (
     ACCESS_COOKIE,
@@ -44,6 +45,7 @@ login_email_limiter = SlidingWindowLimiter(
     settings.login_rate_limit_per_minute, 60, name="login-email"
 )
 login_ip_limiter = SlidingWindowLimiter(settings.login_rate_limit_per_minute, 60, name="login-ip")
+login_lock = KeyedLock("login")
 register_limiter = SlidingWindowLimiter(
     settings.register_rate_limit_per_minute, 60, name="register"
 )
@@ -132,34 +134,34 @@ def login(
     # decomposed form could register but never log in (T-A3-5).
     email_key = normalise_email(form.username)
     ip_key = _client_ip(request)
-    # Each attempt reserves a slot BEFORE the password is checked (check and record are one
-    # atomic step), so parallel guesses cannot all slip past a check made before any of them
-    # was counted (T-A5-1). A successful login gives its slots back: only failures count.
-    reserved: list[tuple[SlidingWindowLimiter, str, str | None]] = []
-    for limiter, key in ((login_email_limiter, email_key), (login_ip_limiter, ip_key)):
-        wait, ticket = limiter.reserve(key)
-        if wait is not None:
-            for lim, k, t in reserved:
-                lim.release(k, t)
-            raise _too_many(wait, "failed login attempts")
-        reserved.append((limiter, key, ticket))
+    # Attempts for ONE account are checked one at a time (T-A5-1, T-A5-3): failures are counted
+    # after the password check, so parallel guesses would otherwise all pass the lock-out check
+    # before any failure was recorded. Other accounts are not delayed, and parallel correct
+    # logins are never refused, they only wait their turn.
+    try:
+        with login_lock.hold(email_key, timeout=10):
+            for limiter, key in ((login_email_limiter, email_key), (login_ip_limiter, ip_key)):
+                wait = limiter.check(key)
+                if wait is not None:
+                    raise _too_many(wait, "failed login attempts")
+            # Compared lower-cased on both sides: accounts created before email normalisation
+            # may still be stored with capitals, and they must keep working without a migration.
+            # A NUL character cannot be in any stored email and would make the database raise,
+            # so such a username is treated as an unknown account (same 401 and timing).
+            user = None if has_nul(email_key) else db.execute(
+                select(User).where(func.lower(User.email) == email_key)
+            ).scalars().first()
+            # Always run one bcrypt verify, so unknown emails take as long as wrong passwords.
+            password_ok = verify_password(
+                form.password, user.hashed_password if user is not None else _DUMMY_HASH
+            )
+            if user is None or not password_ok or not user.is_active:
+                login_email_limiter.hit(email_key)
+                login_ip_limiter.hit(ip_key)
+                raise HTTPException(status_code=401, detail="Invalid credentials")
+    except LockTimeoutError:
+        raise _too_many(1, "login attempts for this account") from None
 
-    # Compared lower-cased on both sides: accounts created before email normalisation may
-    # still be stored with capitals, and they must keep working without a migration.
-    # A NUL character cannot be in any stored email and would make the database raise, so such
-    # a username is treated as an unknown account (same 401 and timing as any wrong login).
-    user = None if has_nul(email_key) else db.execute(
-        select(User).where(func.lower(User.email) == email_key)
-    ).scalars().first()
-    # Always run one bcrypt verify, so unknown emails take as long as wrong passwords.
-    password_ok = verify_password(
-        form.password, user.hashed_password if user is not None else _DUMMY_HASH
-    )
-    if user is None or not password_ok or not user.is_active:
-        raise HTTPException(status_code=401, detail="Invalid credentials")
-
-    for lim, k, t in reserved:
-        lim.release(k, t)
     login_email_limiter.clear(email_key)
     access = create_access_token(subject=str(user.id))
     _set_auth_cookies(response, access, issue_refresh_token(db, user))

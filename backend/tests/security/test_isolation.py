@@ -146,9 +146,8 @@ def test_cache_entries_are_per_user(duo, monkeypatch):
 def test_system_cache_stats_do_not_expose_other_users_data(duo):
     world, _a, (b, bh, _), _ = duo
     r = b.get("/api/system/cache", headers=bh)
-    assert r.status_code in (200, 404)
-    if r.status_code == 200:
-        assert "CASE-1" not in r.text and "compensation" not in r.text
+    assert r.status_code == 200, r.text  # T-A5-5: strict, the route exists
+    assert "CASE-1" not in r.text and "compensation" not in r.text
 
 
 def test_delete_removes_chunks_from_search_immediately(duo):
