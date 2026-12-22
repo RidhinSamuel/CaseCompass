@@ -91,6 +91,36 @@ jobs:
         run: uv run --python 3.11 --extra eval --with pip-audit python ../ci/pip_audit_gate.py --require fastapi fastembed ragas
 
   # ------------------------------------------------------------------
+  # Secret scanning (CC-126): gitleaks over the whole git history and the working tree
+  # ------------------------------------------------------------------
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the full history is scanned, not just the tip
+
+      - name: No .env file is tracked (only .env.example)
+        run: |
+          tracked="$(git ls-files | grep -E '(^|/)(\.env|[^/]+\.env|\.env\.[^/]+)$' | grep -v -E '(^|/)\.env\.example$' || true)"
+          if [ -n "$tracked" ]; then echo "Tracked env files:"; echo "$tracked"; exit 1; fi
+
+      - name: Install gitleaks 8.18.4 (checksum pinned)
+        run: |
+          curl -sSfL -o gitleaks.tgz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.18.4/gitleaks_8.18.4_linux_x64.tar.gz
+          echo "ba6dbb656933921c775ee5a2d1c13a91046e7952e9d919f9bac4cec61d628e7d  gitleaks.tgz" | sha256sum -c -
+          tar xzf gitleaks.tgz gitleaks
+          ./gitleaks version
+
+      - name: Scan git history
+        run: ./gitleaks detect --source . --config .gitleaks.toml --redact --no-banner --log-opts=HEAD
+
+      - name: Scan working tree
+        run: ./gitleaks detect --source . --no-git --config .gitleaks.toml --redact --no-banner
+
+  # ------------------------------------------------------------------
   # Backend: functional tests against real Postgres (+ pgvector)
   # ------------------------------------------------------------------
   backend-functional:

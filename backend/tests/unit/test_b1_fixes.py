@@ -69,6 +69,9 @@ def test_the_guard_refuses_what_could_change_the_answer(a, b):
 
 def test_cosine_alone_is_never_enough_even_when_semantic_matching_is_on(monkeypatch):
     monkeypatch.setattr(settings, "query_cache_semantic_threshold", 0.95)
+    # T-A5-4: this test is about wording, not time. With the real 150 ms budget one slow Redis
+    # call on a loaded machine opened the breaker and made `begin` return None (flaky).
+    monkeypatch.setattr(settings, "query_cache_budget_ms", 60_000)
     cache = QueryCache(gate_with(fake_client()))
     stored = cache.begin(USER, None, "Is the builder liable for the delay in possession?", 5, 1)
     cache.store(stored, make_response(answer="Yes [1]."), axis())
