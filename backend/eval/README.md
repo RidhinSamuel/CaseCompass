@@ -98,7 +98,7 @@ uv run python -m eval.run --variant v4 --out dev_baseline.json            # the 
 uv run python -m eval.report v0_dev v1_dev v2_dev v3_dev dev_baseline v5_dev --split dev --baseline v0_dev
 ```
 
-`--out` takes a plain file name in `results/` and refuses to replace an existing result whose `split` differs from the run's (a dev run named `v4.json` would otherwise overwrite the committed final run; T-U1-3). `eval.report` has no split guard: it prints whatever the named result files hold, by design for the committed final run (the split filter only selects rows).
+`--out` takes a plain file name in `results/` and refuses to replace an existing result whose `split` or `variant` differs from the run's (a dev run named `v4.json` would otherwise overwrite the committed final run; T-U1-3). `eval.report` has no split guard: it prints whatever the named result files hold, by design for the committed final run (the split filter only selects rows).
 
 The committed `results/v0..v5.json` and `summary_test.md` are the earlier test-split
 run. A new test-split run is the single final measurement (CC-115):

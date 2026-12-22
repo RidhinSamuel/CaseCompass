@@ -7,6 +7,11 @@ Reports written before D12 refer to "the README" and its section numbers; that f
 Open each folder's README for the steps and the pass/fail table. The images below are the same files, grouped by folder.
 
 
+## D13
+Batch D13 (T-R3-1..5, 7). T-R3-4 touches the UI: the Search case filter at 320 px with two long case ids that differ only in the middle. Real Chromium (Playwright) on the Vite dev server with the `/api` calls answered by route stubs (rendering only).
+
+[Notes](D13/README.md) · [screenshot](D13/T-R3-4-search-320-middle-differs.jpg)
+
 ## D11
 Batch D11 (T-U1-1..7, T-R2-1..5). Only T-R2-5 touches the UI: the Search page's case filter at 320 px with two case ids that share their first 40 characters. The check is a real Chromium (Playwright) run against the Vite dev server with the `/api` calls answered by route stubs (no backend), so it shows the rendering only.
 

@@ -5,7 +5,8 @@ line with the request id) or `json` (one object per line: ts, level, logger, mes
 request_id, job_id when a worker job runs, exc). Every line goes through `SecretRedactingFilter`, which masks bearer tokens,
 the value of an `Authorization:` header, `password=`/`token=`/`api_key=`-style values (quoted
 or not, also in a Python dict repr), JSON secret fields, `?key=` query parameters, cookie
-tokens and the password in connection URLs (also with an empty user). The request id comes from `app.core.observability`.
+tokens (the app's own `cc_access` and `cc_refresh` included), `private_key=`, a
+`Digest` Authorization line, tuple reprs such as `('password', 'x')` and the password in connection URLs (also with an empty user). The request id comes from `app.core.observability`.
 """
 import json
 import logging
@@ -16,16 +17,22 @@ from urllib.parse import urlsplit, urlunsplit
 from app.core.observability import escape_control, job_id_var, request_id_var
 
 _MASK = "***"
-_SECRET_WORDS = r"(?:password|passwd|secret|token|api[_-]?key|access_token|refresh_token|authorization)"
+_SECRET_WORDS = (r"(?:password|passwd|secret|token|api[_-]?key|private[_-]?key|access_token|refresh_token"
+                 r"|cc_access|cc_refresh|authorization)")
 _PATTERNS = [
     # Authorization: Bearer xxx / Basic xxx
     (re.compile(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+"), rf"\1 {_MASK}"),
+    # Authorization: Digest username="..", response=".." : everything to the end of the line
+    (re.compile(r"(?i)(\bauthorization\s*:\s*digest\s+)[^\r\n]*"), rf"\1{_MASK}"),
     # Authorization: <any scheme> xxx (Token, Digest, ...): the whole value is masked
     (re.compile(r"(?i)(\bauthorization\s*:\s*)(?:[A-Za-z]+\s+)?[^\s;,\"']+"), rf"\1{_MASK}"),
     # "password": "xxx"  (JSON)
     (re.compile(rf'(?i)("[A-Za-z0-9_]*{_SECRET_WORDS}[A-Za-z0-9_]*"\s*:\s*")[^"]*(")'), rf"\1{_MASK}\2"),
     # password="xxx", password='xxx', {'password': 'xxx'}: a quoted value, spaces included
     (re.compile(rf"""(?i)(\b[A-Za-z0-9_]*{_SECRET_WORDS}[A-Za-z0-9_]*["']?\s*[=:]\s*)(["']).*?\2"""),
+     rf"\1\2{_MASK}\2"),
+    # tuple / pair repr: ('password', 'xxx')
+    (re.compile(rf"""(?i)(["'][A-Za-z0-9_]*{_SECRET_WORDS}[A-Za-z0-9_]*["']\s*,\s*)(["']).*?\2"""),
      rf"\1\2{_MASK}\2"),
     # ?key=xxx / &key=xxx (Gemini sends its API key as a query parameter)
     (re.compile(r"(?i)([?&]key=)[^\s&#\"']+"), rf"\1{_MASK}"),

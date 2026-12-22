@@ -47,6 +47,7 @@ from app.db.session import SessionLocal
 from app.models.chunk import DocumentChunk
 from app.models.document import Document
 from app.queue.rabbitmq import TransientError, rabbitmq
+from app.schemas.document import is_blank_case_id
 from app.services.chunker import chunk_text
 from app.services.docs_version import bump_docs_version
 from app.services.embeddings import embed_texts
@@ -343,8 +344,8 @@ def _process_document(
 
     try:
         chunks = chunk_text(claim.raw_text)
-        if not chunks:
-            # Nothing searchable (blank text stored before the API rejected it): fail with a
+        if not chunks or is_blank_case_id(claim.raw_text):
+            # Nothing searchable (blank or invisible-only text stored before the API rejected it, T-R3-3): fail with a
             # reason rather than ending `ready` with 0 chunks (T-U1-6).
             raise ValueError("document has no text to index")
         vectors = _embed_with_heartbeat(session_factory, document_id, chunks)  # slow, no lock held

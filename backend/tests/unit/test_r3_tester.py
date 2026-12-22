@@ -20,14 +20,12 @@ ROOT = Path(__file__).resolve().parents[3]
 
 # --- T-R3-1: the user-path scan treats any file with a NUL byte as binary --------------------
 
-@pytest.mark.xfail(strict=True, reason="T-R3-1: UTF-16 without a BOM contains NUL bytes and is skipped as binary")
 @pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
 def test_user_path_scan_sees_utf16_without_bom(tmp_path, encoding):
     (tmp_path / "x.txt").write_bytes("see C:/Users/bob/x.exe".encode(encoding))
     assert user_path_hits(["x.txt"], tmp_path) == ["x.txt:1"]
 
 
-@pytest.mark.xfail(strict=True, reason="T-R3-1: one stray NUL byte hides a text file from the scan")
 def test_user_path_scan_sees_a_path_in_a_text_file_with_a_stray_nul(tmp_path):
     (tmp_path / "x.txt").write_bytes(b"line one\0\nsee C:/Users/bob/x.exe\n")
     assert user_path_hits(["x.txt"], tmp_path) == ["x.txt:2"]
@@ -35,7 +33,6 @@ def test_user_path_scan_sees_a_path_in_a_text_file_with_a_stray_nul(tmp_path):
 
 # --- T-R3-2: the app's own cookies are not masked, although the docs say cookie tokens are ----
 
-@pytest.mark.xfail(strict=True, reason="T-R3-2: cc_access / cc_refresh values are written as they are")
 @pytest.mark.parametrize("line", [
     "Cookie: cc_access=eyJhbGciOi.eyJzdWIiOiIx.sigpart; cc_refresh=S3cr3tVALUE9",
     "Set-Cookie: cc_refresh=S3cr3tVALUE9; Path=/api/auth; HttpOnly",
@@ -47,7 +44,6 @@ def test_redaction_masks_the_apps_session_cookies(line):
 
 # --- T-R3-3: raw_text of zero-width characters only is accepted ------------------------------
 
-@pytest.mark.xfail(strict=True, reason="T-R3-3: str.strip() does not remove zero-width characters")
 @pytest.mark.parametrize("text", ["\u200b", "\ufeff", "\u200d\u200d", "\u00ad"])
 def test_invisible_only_raw_text_is_refused(text):
     with pytest.raises(ValueError):
@@ -56,7 +52,6 @@ def test_invisible_only_raw_text_is_refused(text):
 
 # --- T-R3-5: Ctrl-C / SIGTERM during certbot leaves the placeholder aside --------------------
 
-@pytest.mark.xfail(strict=True, reason="T-R3-5: only an ERR trap restores the placeholder, not INT or TERM")
 def test_bootstrap_restores_the_placeholder_when_interrupted(tmp_path):
     certs = tmp_path / "certs"
     bin_dir = tmp_path / "bin"
@@ -154,3 +149,51 @@ def test_one_page_upload_is_served_while_16_addresses_send_a_many_cheap_pages_fi
         redis_gate.reset()
     # with the one-page flood the victim is served about every 0.25 s; demand at least 10 turns in 10 s
     assert len(served) >= 10, f"served {len(served)} times in 10 s"
+
+
+@pytest.mark.parametrize("text", [
+    'Authorization: Digest username="bob", response="S3cr3tVALUE9"',
+    "private_key=S3cr3tVALUE9",
+    "('password', 'S3cr3tVALUE9')",
+    "Cookie: cc_access=S3cr3tVALUE9",
+])
+def test_more_secret_forms_are_masked(text):
+    assert "S3cr3tVALUE9" not in redact_secrets(text)
+
+
+def test_out_path_refuses_to_replace_a_result_of_another_variant(tmp_path, monkeypatch):
+    """T-R3-7 (c): same split, different variant: `--variant v6 --split all --out v4.json`."""
+    import json
+
+    from eval import run
+    monkeypatch.setattr(run, "RESULTS", tmp_path)
+    (tmp_path / "v4.json").write_text(json.dumps({"variant": "v4", "split": "all"}))
+    with pytest.raises(SystemExit, match="variant"):
+        run.check_out_path("v4.json", "all", "v6")
+    assert run.check_out_path("v4.json", "all", "v4") == tmp_path / "v4.json"
+
+
+@pytest.mark.parametrize("name", ["mykey.PEM", "deploy.key.bak", "server.crt", "id_rsa", "id_rsa.pub", "x.P12"])
+def test_secret_file_names_are_git_ignored_in_any_case(name):
+    r = subprocess.run(["git", "check-ignore", "-q", name], cwd=ROOT)
+    assert r.returncode == 0
+
+
+def test_bootstrap_refuses_a_live_dir_with_only_a_private_key(tmp_path):
+    live = tmp_path / "certs" / "live" / "example.org"
+    live.mkdir(parents=True)
+    (live / "privkey.pem").write_text("KEY")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text("#!/bin/sh\nexit 0\n")
+    (bin_dir / "docker").chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "DOMAIN": "example.org",
+           "ACME_EMAIL": "a@example.org", "CERTS_DIR": str(tmp_path / "certs"), "ENV_FILE": "/dev/null"}
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "tls_bootstrap.sh")], env=env, capture_output=True, text=True)
+    assert r.returncode == 1 and (live / "privkey.pem").read_text() == "KEY"
+
+
+def test_user_path_pattern_flags_app_prefixed_home_names():
+    from tests.unit.test_d5_hygiene import USER_PATH
+    assert USER_PATH.search("/home/app-bob/x") and USER_PATH.search("/home/app.smith/x")
+    assert not USER_PATH.search("/home/app/x") and not USER_PATH.search("cd /home/app")

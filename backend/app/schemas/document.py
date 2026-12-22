@@ -131,8 +131,8 @@ class DocumentCreate(BaseModel):
     def _raw_text_cap(cls, value: str) -> str:
         if len(value) > settings.max_raw_text_chars:
             raise limit_error(f"raw_text is longer than {settings.max_raw_text_chars} characters")
-        if not value.strip():
-            raise ValueError("raw_text must contain text, not only whitespace")  # T-U1-6
+        if is_blank_case_id(value):  # whitespace and invisible format characters (T-U1-6, T-R3-3)
+            raise ValueError("raw_text must contain visible text, not only whitespace or invisible characters")
         return reject_nul(value, "raw_text")
 
     @field_validator("metadata")

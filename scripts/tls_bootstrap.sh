@@ -10,7 +10,7 @@
 # start nginx, move the placeholder aside, ask certbot for the real one, reload nginx. An existing
 # certificate is never touched: if live/DOMAIN/fullchain.pem exists and is not our placeholder
 # the script stops (renew with `certbot renew`, see docs/deployment.md). The placeholder is removed only after
-# certbot succeeded; if certbot fails it is put back so nginx keeps starting. (T-D9-3)
+# certbot succeeded; if certbot fails or the script gets Ctrl-C / SIGTERM it is put back so nginx keeps starting. (T-D9-3, T-R3-5)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${DOMAIN:?set DOMAIN}"
@@ -26,6 +26,12 @@ if [ -e "$LIVE/fullchain.pem" ] && [ ! -e "$LIVE/.placeholder" ]; then
   exit 1
 fi
 
+# Any other file in live/<DOMAIN> (for example only a privkey.pem) is not ours to overwrite (T-R3-5).
+if [ -d "$LIVE" ] && [ -n "$(ls -A "$LIVE" 2>/dev/null)" ] && [ ! -e "$LIVE/.placeholder" ]; then
+  echo "$LIVE holds files that are not the placeholder certificate; not touching them." >&2
+  exit 1
+fi
+
 if [ ! -e "$LIVE/fullchain.pem" ]; then
   scripts/make_dev_cert.sh "$DOMAIN" "$CERTS"
   touch "$LIVE/.placeholder"
@@ -36,11 +42,13 @@ fi
 # keeps the copy it loaded), and put it back if issuing fails.
 rm -rf "$ASIDE"
 mv "$LIVE" "$ASIDE"
-restore() { [ -d "$ASIDE" ] && { rm -rf "$LIVE"; mkdir -p "$(dirname "$LIVE")"; mv "$ASIDE" "$LIVE"; echo "certbot failed; placeholder certificate restored" >&2; }; }
+restore() { [ -d "$ASIDE" ] && { rm -rf "$LIVE"; mkdir -p "$(dirname "$LIVE")"; mv "$ASIDE" "$LIVE"; echo "certbot failed or was interrupted; placeholder certificate restored" >&2; }; return 0; }
 trap restore ERR
+trap 'restore; exit 130' INT
+trap 'restore; exit 143' TERM
 "${COMPOSE[@]}" run --rm --no-deps --entrypoint certbot certbot certonly --webroot -w /var/www/certbot \
   -d "$DOMAIN" --email "$ACME_EMAIL" --agree-tos --no-eff-email --non-interactive
-trap - ERR
+trap - ERR INT TERM
 rm -rf "$ASIDE"
 "${COMPOSE[@]}" exec frontend nginx -s reload
 echo "certificate installed for $DOMAIN"

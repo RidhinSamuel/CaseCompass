@@ -19,7 +19,8 @@ WARN_DAYS = 14
 # is the Docker image's own user and is allowed).
 USER_PATH = re.compile(
     r"(?i:[a-z]:[/\\]+users(?:[/\\]|\b))|(?-i:/Users/[A-Za-z0-9_.-]+)"
-    r"|(?i:/home/(?!app(?:/|\b))[^/\s]+)"
+    r"|(?i:/home/(?!app(?:/|\s|$))[^/\s]+)"
+    r"|(?i:[a-z]%3a(?:%5c|%2f)+users)"
     r"|(?i:%USERPROFILE%)|(?i:[a-z]:[/\\]+documents and settings\b)")
 # Files that mention such a path on purpose: a filename-sanitiser fixture, the ticket text
 # that describes the old problem, and this test.
@@ -41,16 +42,32 @@ def _tracked_files() -> list[str]:
     return [p for p in out.decode().split("\0") if p]
 
 
-def decode_text(data: bytes) -> str | None:
-    """Text of a tracked file, or None for a binary one. A UTF-8 / UTF-16 BOM is honoured
-    (PowerShell `>` writes UTF-16); otherwise UTF-8, then latin-1 (decodes any byte string).
-    A NUL byte in a file without a BOM means binary (images, PDFs, archives)."""
+_BINARY_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip", ".gz", ".woff",
+               ".woff2", ".ttf", ".otf", ".eot", ".pyc", ".sqlite", ".db", ".onnx", ".bin")
+_BINARY_MAGIC = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"%PDF-", b"PK\x03\x04", b"\x1f\x8b",
+                 b"wOFF", b"wOF2", b"RIFF", b"\x00\x00\x01\x00")
+
+
+def decode_text(data: bytes, name: str = "") -> str | None:
+    """Text of a tracked file, or None for a truly binary one (known extension or magic number).
+    A UTF-8 / UTF-16 BOM is honoured (PowerShell `>` writes UTF-16); UTF-16 without a BOM is
+    recognised by its NUL pattern (NULs at the odd or even positions); otherwise UTF-8, then
+    latin-1 (decodes any byte string). A file with stray NUL bytes that is not known binary is
+    still scanned, with the NULs dropped (T-R3-1)."""
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", errors="replace")
     if data.startswith(b"\xef\xbb\xbf"):
         return data.decode("utf-8-sig", errors="replace")
-    if b"\0" in data:
+    if name.lower().endswith(_BINARY_EXT) or data.startswith(_BINARY_MAGIC):
         return None
+    if b"\0" in data:
+        odd, even = data[1::2].count(0), data[0::2].count(0)
+        half = max(len(data) // 2, 1)
+        if odd > half * 0.3 and odd > 3 * even:
+            return data.decode("utf-16-le", errors="replace")
+        if even > half * 0.3 and even > 3 * odd:
+            return data.decode("utf-16-be", errors="replace")
+        return data.decode("latin-1").replace("\0", "")
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError:
@@ -66,7 +83,7 @@ def user_path_hits(files: list[str], root: Path = ROOT) -> list[str]:
             data = (root / rel).read_bytes()
         except (FileNotFoundError, IsADirectoryError):
             continue  # removed
-        text = decode_text(data)
+        text = decode_text(data, rel)
         if text is None:
             continue  # binary
         for n, line in enumerate(text.splitlines(), 1):

@@ -118,6 +118,14 @@ def test_blank_text_that_reaches_the_worker_fails_with_a_reason(env):
     assert "no text to index" in doc.doc_metadata["ingest"]["error"]
 
 
+def test_invisible_only_text_that_reaches_the_worker_fails(env):
+    """T-R3-3: zero-width characters chunk into one chunk, but nothing can match it."""
+    doc = _doc("\u200b\ufeff")
+    store = Store(doc)
+    assert env.run(store, doc) == "failed"
+    assert doc.status == "failed" and store.chunks == []
+
+
 def test_unknown_document_is_skipped_without_raising(env):
     store = Store()
     assert w.process_document(uuid.uuid4(), session_factory=lambda: FakeSession(store)) == "not_found"

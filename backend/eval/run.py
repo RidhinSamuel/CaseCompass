@@ -63,7 +63,7 @@ def chunk_index(db: Session) -> dict[str, list[tuple[str, int, int]]]:
     return out
 
 
-def check_out_path(name: str | None, split: str) -> Path | None:
+def check_out_path(name: str | None, split: str, variant: str | None = None) -> Path | None:
     """`--out <name>` must be a plain file name in the results directory and must not replace an
     existing result of another split: a dev run would otherwise overwrite a committed final run
     (T-U1-3). Refuses with SystemExit before any work is done."""
@@ -74,9 +74,14 @@ def check_out_path(name: str | None, split: str) -> Path | None:
         raise SystemExit(f"--out must be a plain file name in {RESULTS.name}/, not a path: {name}")
     if target.exists():
         try:
-            existing = json.loads(target.read_text()).get("split")
-        except (ValueError, OSError):
-            existing = None
+            data = json.loads(target.read_text())
+            existing, existing_variant = data.get("split"), data.get("variant")
+        except (ValueError, OSError, AttributeError):
+            existing = existing_variant = None
+        if variant is not None and existing_variant not in (None, variant):
+            raise SystemExit(
+                f"--out {name}: refusing to overwrite the result of variant {existing_variant!r} "
+                f"with a run of variant {variant!r} (T-R3-7).")
         if existing != split:
             raise SystemExit(
                 f"--out {name}: refusing to overwrite an existing result of split "
@@ -95,7 +100,7 @@ def main(argv: list[str] | None = None) -> dict[str, float]:
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
     check_split_allowed(args.split, args.final, args.variant)
-    out_path = check_out_path(args.out, args.split)
+    out_path = check_out_path(args.out, args.split, args.variant)
     docs = args.docs.split(",") if args.docs else None
 
     engine = create_engine(database_url())
