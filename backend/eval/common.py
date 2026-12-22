@@ -55,20 +55,35 @@ def load_corpus() -> list[dict]:
     return json.loads((DATASET / "corpus.json").read_text())
 
 
+_QID_RE = re.compile(r'"qid"\s*:\s*"([^"]+)"')
+
+
 def load_questions(split: str | None = None, docs: list[str] | None = None) -> list[Question]:
-    """All questions, optionally only one split ("dev"/"test") or some documents."""
+    """All questions, optionally only one split ("dev"/"test") or some documents.
+
+    The split is a hash of the question id (`split_of`), so it is decided from the
+    raw line before anything is parsed: a line of another split is skipped without
+    being JSON-decoded or turned into a `Question`. Loading "dev" therefore never
+    parses a test-split question (T-A6-4). The ids of those lines are still read
+    from the file text, which is unavoidable, but no question or answer text of the
+    test split is decoded.
+    """
     out = []
     for f in sorted((DATASET / "questions").glob("*.jsonl")):
         if docs is not None and f.stem not in docs:
             continue
         for line in f.read_text().splitlines():
-            if line.strip():
-                d = json.loads(line)
-                q = Question(**{k: d[k] for k in (
-                    "qid", "doc_id", "question", "reference_answer", "evidence", "type")})
-                q.split = split_of(q.qid)
-                if split in (None, "all") or q.split == split:
-                    out.append(q)
+            if not line.strip():
+                continue
+            m = _QID_RE.search(line)
+            qid = m.group(1) if m else json.loads(line)["qid"]
+            if split not in (None, "all") and split_of(qid) != split:
+                continue
+            d = json.loads(line)
+            q = Question(**{k: d[k] for k in (
+                "qid", "doc_id", "question", "reference_answer", "evidence", "type")})
+            q.split = split_of(q.qid)
+            out.append(q)
     return out
 
 
