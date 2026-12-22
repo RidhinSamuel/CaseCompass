@@ -1,0 +1,10 @@
+Guard attack results (tester, commit 22dbeea). CLI runs refused before any DB access:
+  eval.run --variant v4 --split test        -> refused (needs --final)
+  eval.run --variant v4 --split all         -> refused (needs --final)
+  eval.run --variant v4 --split TEST        -> argparse invalid choice
+  eval.run --variant v4 --split dev --final -> refused ("--final only applies to test or all")
+Python-level checks on eval.guard with a temporary lock path (no real final run was made):
+  test/all without final -> refused; test with final -> allowed; after write_lock, test and all for the same variant -> refused
+  variant "V4" or "v4 " passes the guard but eval.run's get_variant refuses it (no run happens)
+  lock deleted -> allowed again; lock entry {"v4": {}} -> allowed (falsy); corrupt lock -> JSONDecodeError (fails closed)
+No final_run.lock.json was created in the repo. The test split was not run.
