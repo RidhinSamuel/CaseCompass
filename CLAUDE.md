@@ -32,3 +32,7 @@ Every ticket that touches the UI or an API the UI uses needs a real-browser test
 ## Order of work
 
 Finish the whole project first (open tickets, defects, docs, deployment readiness). Retrieval-accuracy experiments from `docs/RETRIEVAL_IMPROVEMENT_PLAN.md` start only after the owner says the project is complete.
+
+## Usage budget
+
+The owner has a weekly usage allowance and wants about 20% left for the rest of the week. At 80% weekly usage: start no new tickets; let work already in progress finish. The coordinator cannot see the usage percentage, so it asks the owner for the current figure before starting each new batch, and treats the figure as unknown (ask, do not assume) otherwise. Token use per agent is tracked in `docs/metrics/` (rebuild with `scripts/build_metrics.py`); refresh the dashboard at the end of each batch.
