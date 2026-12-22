@@ -13,6 +13,18 @@ map $scheme $hsts_value {
     https   "max-age=31536000; includeSubDomains";
 }
 
+# Docker's embedded DNS (T-D9-1). `proxy_pass` with a variable makes nginx resolve `backend` again
+# at request time (cached 10 s), so an API container that was recreated (new address) is found
+# without reloading nginx. With a literal name nginx would resolve it once at start.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+# ":port" appended to links nginx builds itself, empty for the default port 443 (T-D9-7). The
+# compose file passes the published port as PUBLIC_HTTPS_PORT.
+map "${PUBLIC_HTTPS_PORT}" $port_suffix {
+    "443"   "";
+    default ":${PUBLIC_HTTPS_PORT}";
+}
+
 # Port 80: ACME http-01 challenge files, the container healthcheck, and a redirect to HTTPS for
 # everything else. The redirect target is the configured domain, never the request's Host header.
 server {
@@ -22,6 +34,7 @@ server {
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
+        disable_symlinks on;   # a link inside the webroot must not serve other files (T-D9-10c)
     }
 
     location = /healthz {
@@ -30,8 +43,19 @@ server {
     }
 
     location / {
-        return 301 https://${DOMAIN}$request_uri;
+        # 308 keeps the method and body of a POST (T-D9-10d).
+        return 308 https://${DOMAIN}$port_suffix$request_uri;
     }
+}
+
+# Any other name (a request by IP, a forged Host or SNI) is refused: no TLS handshake without a
+# known server name, and 444 (connection closed) if one gets through (T-D9-5).
+server {
+    listen 443 ssl default_server;
+    server_name _;
+    server_tokens off;
+    ssl_reject_handshake on;
+    return 444;
 }
 
 server {
@@ -40,6 +64,13 @@ server {
     server_name ${DOMAIN};
     root /usr/share/nginx/html;
     index index.html;
+
+    # Optional trusted proxy or load balancer in front of this nginx (T-D9 open question): set
+    # TRUSTED_PROXY_CIDR in .env.prod to its address or network and nginx takes the client address
+    # from X-Forwarded-For sent by that peer only. Default 127.0.0.1 (nobody): the TCP peer is the client.
+    set_real_ip_from ${TRUSTED_PROXY_CIDR};
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
 
     # Certificates: Let's Encrypt layout (certbot) or the self-signed one written by
     # scripts/make_dev_cert.sh. Both live under /etc/letsencrypt/live/<DOMAIN>/.
@@ -63,14 +94,18 @@ server {
     include /etc/nginx/snippets/security-headers.conf;
 
     location /api/ {
-        proxy_pass http://backend:8000;
+        # Variable on purpose, see `resolver` above. The request URI (/api/...) is passed unchanged.
+        set $api_upstream backend:8000;
+        proxy_pass http://$api_upstream;
         proxy_http_version 1.1;
         proxy_hide_header Content-Security-Policy;
         proxy_hide_header Referrer-Policy;
         proxy_hide_header X-Frame-Options;
         proxy_hide_header X-Content-Type-Options;
         proxy_hide_header Strict-Transport-Security;
-        proxy_set_header Host $host;
+        # Pinned to the configured name: a forged Host header never reaches the API, whose
+        # redirects would otherwise point at it (T-D9-5).
+        proxy_set_header Host ${DOMAIN}$port_suffix;
         proxy_set_header X-Real-IP $remote_addr;
         # Replace, never append (T-A3-12). The API trusts only this nginx (FORWARDED_ALLOW_IPS).
         proxy_set_header X-Forwarded-For $remote_addr;

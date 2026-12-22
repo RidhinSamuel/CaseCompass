@@ -567,10 +567,12 @@ One compose file that runs the whole stack with TLS terminated by the **same ngi
 
 What differs from the dev compose:
 
-- Only nginx publishes ports: **80** (redirects everything to `https://$DOMAIN` and serves the ACME http-01 path `/.well-known/acme-challenge/`) and **443** (TLS 1.2 and 1.3, AEAD ECDHE ciphers only, HTTP/2). Postgres, Redis, RabbitMQ (no management UI), the API (`:8000`, so its unauthenticated `/metrics` too) and the worker metrics port are on the compose network only. nginx answers `/metrics` and `/api/metrics` with 404.
+- Only nginx publishes ports: **80** (redirects everything with `308` to `https://$DOMAIN` (plus `:HTTPS_PORT` when it is not 443) and serves the ACME http-01 path `/.well-known/acme-challenge/`) and **443** (TLS 1.2 and 1.3, AEAD ECDHE ciphers only, HTTP/2). Postgres, Redis, RabbitMQ (no management UI), the API (`:8000`, so its unauthenticated `/metrics` too) and the worker metrics port are on the compose network only. nginx answers `/metrics` and `/api/metrics` with 404. Redis has a password (`REDIS_PASSWORD`, in `REDIS_URL`); the API and worker `/metrics` are still open to other containers on the compose network (no auth; they hold no user data), which is why nothing else may be attached to that network.
 - `APP_ENV=production`, `DEBUG=false`, `LOG_FORMAT=json`; `CORS_ORIGINS` is `["https://$DOMAIN"]`; `FORWARDED_ALLOW_IPS` is nginx's fixed address, so the API sees the scheme `https` and sets `Secure` cookies.
-- Secrets come from the environment (`--env-file .env.prod`, template `prod.env.example`). `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD` and `DOMAIN` are required (`${VAR:?}`): compose refuses to start without them; no default `guest` or `postgres` credentials.
-- HSTS (`max-age=31536000; includeSubDomains`) is sent when nginx itself served the request over TLS (`map $scheme $hsts_value` in `frontend/nginx.tls.conf.template`); it is never sent on port 80. The template is mounted into the stock nginx image (`/etc/nginx/templates`, `envsubst` fills in `DOMAIN`) and keeps the `/api` proxy, `X-Forwarded-For` replacement, security headers, 10 MB body limit and `/healthz` of `nginx.conf`.
+- Secrets come from the environment (`--env-file .env.prod`, template `prod.env.example`). `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `REDIS_PASSWORD` and `DOMAIN` are required (`${VAR:?}`): compose refuses to start without them; no default `guest` or `postgres` credentials. **The three passwords go into connection URLs unencoded, so they must be URL-safe** (`openssl rand -hex 24`); `@ / : # ? %` break the URL. `docker compose config` prints the secrets in clear text: do not paste its output (CI uses `config -q`).
+- HSTS (`max-age=31536000; includeSubDomains`) is sent when nginx itself served the request over TLS (`map $scheme $hsts_value` in `frontend/nginx.tls.conf.template`); it is never sent on port 80. The template is mounted into the stock nginx image (`/etc/nginx/templates`, `envsubst` fills in `DOMAIN`) and keeps the `/api` proxy (the backend address is re-resolved through Docker's DNS every 10 s, so recreating the API container with `up -d --build` needs no nginx reload; a forged `Host` is answered `421` or refused, and `Host` sent to the API is pinned to `DOMAIN`), `X-Forwarded-For` replacement, security headers, 10 MB body limit and `/healthz` of `nginx.conf`.
+
+All services restart with `unless-stopped` (also after a Docker daemon or host restart; the one-shot `migrate` does not). nginx's fixed address is outside the network's `ip_range`, so scaled workers cannot take it. To put another trusted load balancer in front of nginx set `TRUSTED_PROXY_CIDR` (default off). Git ignores `*.pem`, `*.key`, `privkey*`, `fullchain*` and `certs/`; CI fails if a key or certificate file is tracked.
 
 Two ways to get a certificate (both write `certs/live/<DOMAIN>/fullchain.pem` and `privkey.pem`; `certs/` is git-ignored and mounted into nginx read-only):
 
@@ -581,7 +583,9 @@ cp prod.env.example .env.prod           # set DOMAIN, ACME_EMAIL, JWT_SECRET_KEY
 set -a; . ./.env.prod; set +a
 scripts/tls_bootstrap.sh                 # temporary self-signed cert -> nginx up -> certbot certonly -> reload
 docker compose --env-file .env.prod -f docker-compose.prod.yml --profile letsencrypt up -d --build
-#     the certbot service then runs `certbot renew` every 12 h; nginx reloads every 12 h to pick up a renewed certificate
+#     the certbot service then runs `certbot renew` every 12 h; nginx reloads every 12 h to pick up a renewed
+#     certificate (failures are logged) and the certbot container turns unhealthy when the certificate nginx serves
+#     expires within 14 days (`docker compose ps`). `tls_bootstrap.sh` never touches an existing real certificate.
 
 # (b) Local or CI test, self-signed certificate (browsers will warn; trust certs/live/localhost/fullchain.pem for curl)
 scripts/make_dev_cert.sh localhost ./certs

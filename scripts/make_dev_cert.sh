@@ -15,5 +15,5 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 30 -sha256 \
   -keyout "$OUT/privkey.pem" -out "$OUT/fullchain.pem" \
   -subj "/CN=$DOMAIN" \
   -addext "subjectAltName=DNS:$DOMAIN,DNS:localhost,IP:127.0.0.1" 2>/dev/null
-chmod 644 "$OUT/privkey.pem"   # read by the nginx container's non-root worker; test certificate only
+chmod 644 "$OUT/privkey.pem"   # read by the nginx container (non-root worker); test certificate only
 echo "wrote $OUT/fullchain.pem and $OUT/privkey.pem"
