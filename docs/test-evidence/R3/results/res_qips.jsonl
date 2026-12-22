@@ -1,0 +1,13 @@
+# quietips redis=redis://localhost:16393/7
+{"series":"quietips","scenario":"ips16","run":1,"result":{"label": "ips16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 11, "total": 11, "rate": 1.0, "codes": {"201": 11}, "lat_201_median": 0.85, "lat_201_max": 14.12, "lat_all_max": 14.12}, "slow_open": 0, "attacker_codes": {"429": 89, "503": 91, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 48.6}
+}
+{"series":"quietips","scenario":"ips16","run":2,"result":{"label": "ips16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 12, "total": 12, "rate": 1.0, "codes": {"201": 12}, "lat_201_median": 0.715, "lat_201_max": 14.3, "lat_all_max": 14.3}, "slow_open": 0, "attacker_codes": {"429": 75, "503": 88, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 57.3}
+}
+{"series":"quietips","scenario":"ips16","run":3,"result":{"label": "ips16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 12, "total": 12, "rate": 1.0, "codes": {"201": 12}, "lat_201_median": 0.81, "lat_201_max": 13.85, "lat_all_max": 13.85}, "slow_open": 0, "attacker_codes": {"429": 88, "503": 94, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 55.8}
+}
+{"series":"quietips","scenario":"mp16","run":1,"result":{"label": "mp16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 1, "total": 2, "rate": 0.5, "codes": {"503": 1, "201": 1}, "lat_201_median": 14.94, "lat_201_max": 14.94, "lat_all_max": 15.04}, "slow_open": 0, "attacker_codes": {"429": 73, "503": 85, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 59.9}
+}
+{"series":"quietips","scenario":"mp16","run":2,"result":{"label": "mp16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 0, "total": 2, "rate": 0.0, "codes": {"503": 2}, "lat_201_median": null, "lat_201_max": null, "lat_all_max": 15.05}, "slow_open": 0, "attacker_codes": {"429": 68, "503": 81, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 58.1}
+}
+{"series":"quietips","scenario":"mp16","run":3,"result":{"label": "mp16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 0, "total": 2, "rate": 0.0, "codes": {"503": 2}, "lat_201_median": null, "lat_201_max": null, "lat_all_max": 15.04}, "slow_open": 0, "attacker_codes": {"429": 73, "503": 82, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 61.4}
+}

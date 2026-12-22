@@ -823,6 +823,32 @@ UI redesign (sidebar layout, blue/lavender palette, dark theme, mobile): every p
 **mobile-settings.jpg**
 
 ![mobile-settings.jpg](D6/mobile-settings.jpg)
+## R3
+
+Independent retest of D8 (PDF fair share), D9 (production compose, real Docker) and D11 (U1 and R2 fixes), 2026-12-22. Real uvicorn with 2 workers, Postgres, Redis with added latency, a real Docker stack over HTTPS, Chromium at 320 px and 1100 px. 27 rows retested (all verified, with the limits listed), 7 new defects T-R3-1 to T-R3-7 (T-R3-6, a hostile many-cheap-pages PDF that starves a one-page upload, is Medium).
+
+[Full notes and steps](R3/README.md)
+
+**T-R2-5-search-320-case-filter.jpg**
+
+![T-R2-5-search-320-case-filter.jpg](R3/T-R2-5-search-320-case-filter.jpg)
+
+**T-U1-6-ui-whitespace-paste-rejected.jpg**
+
+![T-U1-6-ui-whitespace-paste-rejected.jpg](R3/T-U1-6-ui-whitespace-paste-rejected.jpg)
+
+**D8-ui-pdf-upload-after-rollback.jpg**
+
+![D8-ui-pdf-upload-after-rollback.jpg](R3/D8-ui-pdf-upload-after-rollback.jpg)
+
+**D9-https-document-ready-after-restart.jpg**
+
+![D9-https-document-ready-after-restart.jpg](R3/D9-https-document-ready-after-restart.jpg)
+
+**D9-https-search-result.jpg**
+
+![D9-https-search-result.jpg](R3/D9-https-search-result.jpg)
+
 ## R2
 
 Independent retest of the D4, D5, D6 and D7 fixes (real Postgres, Redis, uvicorn with 2 workers, worker, nginx and Chromium at 320 and 1360 px in both themes with axe), 2026-12-22. 0 overflow and 0 axe violations on 48 page states; the main flow (register, log in, paste, PDF upload, search) works.

@@ -1,0 +1,2 @@
+pile100|--n 100 --loops 1 --monitor --dur 40
+pile70|--n 70 --loops 1 --monitor --dur 40

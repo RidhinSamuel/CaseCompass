@@ -1,0 +1,3 @@
+ips3|--n 3 --loops 2 --dur 30
+ips16|--n 16 --loops 2 --dur 30
+ips32|--n 32 --loops 2 --dur 30

@@ -1,0 +1,28 @@
+utf8             FLAGGED
+utf8bom          FLAGGED
+utf16bom         FLAGGED
+utf16le_nobom    not flagged
+utf16be_nobom    not flagged
+latin1           FLAGGED
+cp1252           FLAGGED
+userprofile      FLAGGED
+userprofile_lc   FLAGGED
+docsettings      FLAGGED
+home_upper       FLAGGED
+home_dot         FLAGGED
+home_eol         FLAGGED
+home_app         not flagged
+home_app2        FLAGGED
+home_app_dash    not flagged
+mac              FLAGGED
+api_users        not flagged
+root             not flagged
+tilde            not flagged
+json_esc         FLAGGED
+unc              FLAGGED
+urlenc           not flagged
+file_url         FLAGGED
+forward_mixed    FLAGGED
+nul_in_text      not flagged
+wsl              FLAGGED
+var              not flagged

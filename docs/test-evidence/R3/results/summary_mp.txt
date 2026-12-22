@@ -1,0 +1,16 @@
+## res_mp.jsonl
+mp16 1 victim 201/total 0 / 2 codes {'503': 2} max answer s 15.14 | attackers {'429': 83, '503': 81, '201': 8}
+mp16 2 victim 201/total 2 / 2 codes {'201': 2} max answer s 15.09 | attackers {'429': 63, '503': 85, '201': 7}
+mp16qq 1 victim 201/total 0 / 2 codes {'503': 2} max answer s 15.02 | attackers {'429': 75, '503': 84, '422': 6}
+mp16qq 2 victim 201/total 0 / 2 codes {'503': 2} max answer s 15.02 | attackers {'429': 70, '503': 84, '422': 6}
+mp32 1 victim 201/total 0 / 2 codes {'503': 2} max answer s 15.31 | attackers {'429': 185, '503': 163, '201': 8}
+mp32 2 victim 201/total 0 / 2 codes {'503': 2} max answer s 15.37 | attackers {'429': 145, '503': 168, '201': 8}
+bigmp16 1 honest100 victim: "big"
+bigmp16 2 honest100 victim: "big"
+## res_qips.jsonl
+ips16 1 victim 201/total 11 / 11 codes {'201': 11} max answer s 14.12 | attackers {'429': 89, '503': 91, '201': 6}
+ips16 2 victim 201/total 12 / 12 codes {'201': 12} max answer s 14.3 | attackers {'429': 75, '503': 88, '201': 8}
+ips16 3 victim 201/total 12 / 12 codes {'201': 12} max answer s 13.85 | attackers {'429': 88, '503': 94, '201': 8}
+mp16 1 victim 201/total 1 / 2 codes {'503': 1, '201': 1} max answer s 15.04 | attackers {'429': 73, '503': 85, '201': 8}
+mp16 2 victim 201/total 0 / 2 codes {'503': 2} max answer s 15.05 | attackers {'429': 68, '503': 81, '201': 8}
+mp16 3 victim 201/total 0 / 2 codes {'503': 2} max answer s 15.04 | attackers {'429': 73, '503': 82, '201': 8}
