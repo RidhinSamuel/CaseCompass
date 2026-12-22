@@ -1,0 +1,12 @@
+# gitleaks configuration (CC-126). Uses the default rule set plus the allowlist below.
+title = "CaseCompass gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Reviewed false positives"
+# Commit e36e342 once committed graphify's cache index (graphify-out/cache/stat-index.json, now
+# git-ignored). It maps source file paths to mtimes/hashes; the "generic-api-key" hits are file
+# names such as "backend/app/api/routes/auth.py", not credentials. Reviewed by hand.
+paths = ['''graphify-out/cache/stat-index\.json''']
