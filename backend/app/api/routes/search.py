@@ -106,7 +106,8 @@ def search(
     # read before anything is retrieved, so an answer is never filed under a newer version than
     # the documents it was computed from.
     ctx = query_cache.begin(
-        current_user.id, payload.case_id, payload.query, payload.top_k, current_user.docs_version
+        current_user.id, payload.case_id, payload.query, payload.top_k, current_user.docs_version,
+        tags=payload.tags, source=payload.source,
     )
     query_vec: list[float] | None = None
     if ctx is not None:
@@ -125,6 +126,8 @@ def search(
     else:
         background.add_task(query_cache.record_events, current_user.id, [BYPASS])
 
+    # The optional filters are passed only when the caller set them.
+    filters: dict = {k: v for k, v in (("tags", payload.tags), ("source", payload.source)) if v}
     try:
         result = answer_question(
             db,
@@ -133,6 +136,7 @@ def search(
             case_id=payload.case_id,
             top_k=payload.top_k,
             query_vec=query_vec,
+            **filters,
         )
     except LLMUnavailableError as exc:
         if ctx is not None:

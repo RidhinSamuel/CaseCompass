@@ -7,8 +7,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.chunk_meta import SourceName
 from app.core.config import settings
-from app.core.text_safety import limit_error, reject_nul, reject_nul_deep
+from app.core.text_safety import clean_tags, limit_error, reject_nul, reject_nul_deep
 
 # Metadata keys the server writes itself; a client-supplied value is dropped.
 RESERVED_METADATA_KEYS = frozenset({"ingest", "extraction", "page_count"})
@@ -60,6 +61,15 @@ class DocumentCreate(BaseModel):
     case_id: str | None = Field(default=None, max_length=128)
     raw_text: str = Field(min_length=1)
     metadata: dict = Field(default_factory=dict)
+    # Free labels (CC-034): trimmed, case-folded and de-duplicated, at most MAX_TAGS of
+    # MAX_TAG_LENGTH characters (core/text_safety.py). `source` and `permissions` are set by the
+    # server (`paste` and `private`), not accepted from the client.
+    tags: list[str] = Field(default_factory=list)
+
+    @field_validator("tags")
+    @classmethod
+    def _clean_tags(cls, value: list[str]) -> list[str]:
+        return clean_tags(value, "tags")
 
     @field_validator("title")
     @classmethod
@@ -111,17 +121,40 @@ class DocumentRead(BaseModel):
     status: str
     chunk_count: int
     created_at: datetime
+    # `upload` (PDF) or `paste` (text), and the document's tags; copied onto its chunks.
+    source: SourceName = "paste"
+    tags: list[str] = Field(default_factory=list)
     extraction: ExtractionReport | None = None
     # Short fixed sentence, set only when status is "failed". Never the raw error.
     failure_reason: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
+    @field_validator("tags", mode="before")
+    @classmethod
+    def _tags_none_is_empty(cls, value: Any) -> Any:
+        """A row not yet flushed has no column defaults applied; None means no tags."""
+        return [] if value is None else value
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _source_none_is_paste(cls, value: Any) -> Any:
+        return "paste" if value is None else value
+
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=1024)
     case_id: str | None = Field(default=None, max_length=128)
     top_k: int = Field(default=5, ge=1, le=20)
+    # Optional filters (CC-034), applied inside both retrieval branches: only chunks that carry
+    # ANY of `tags` (normalised like document tags), and/or that came from `source`.
+    tags: list[str] | None = None
+    source: SourceName | None = None
+
+    @field_validator("tags")
+    @classmethod
+    def _clean_tags(cls, value: list[str] | None) -> list[str] | None:
+        return clean_tags(value, "tags") or None  # an empty filter is no filter
 
     @field_validator("query")
     @classmethod
@@ -149,6 +182,10 @@ class SearchHit(BaseModel):
     vector_rank: int | None = None
     bm25_rank: int | None = None
     rerank_score: float | None = None
+    # CC-034: how the chunk's document arrived (`upload` or `paste`) and its tags. `source` is
+    # None only for answers cached before these fields existed.
+    source: SourceName | None = None
+    tags: list[str] = Field(default_factory=list)
 
 
 class SearchResponse(BaseModel):

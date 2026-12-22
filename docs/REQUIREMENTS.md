@@ -81,7 +81,7 @@ Rules for parallel worktrees:
 
 - One worktree and branch per batch item. Merge order is the order below.
 - **Shared files** (`README.md`, `.env.example`, `docs/CaseCompass_Project_Overview.pdf`, `graphify-out/`) are touched by almost every ticket. To avoid conflicts: each branch edits only its own README section(s) and `.env.example` lines; the PDF and `graphify update .` are regenerated once per batch by the orchestrator after merging, never in a feature branch (binary conflict).
-- Alembic revisions are numbered by merge order: `0004` goes to CC-021, `0005` to CC-034. Do not create two heads.
+- Alembic revisions are numbered by merge order: `0004` went to CC-021, `0005` and `0006` were taken by refresh tokens and `users.docs_version`, so CC-034 is `0007`. Do not create two heads.
 - TDD inside every ticket: write the failing tests first (red), implement (green), then refactor.
 
 ### Batch 0 - hygiene (serial, small, do first)
@@ -120,7 +120,7 @@ B1 and B2 touch disjoint files and can run in parallel.
 
 | Item | Tickets | Files touched |
 |---|---|---|
-| C1 Chunk permissions, tags, source | CC-034 | `backend/app/models/chunk.py`, `backend/alembic/versions/0005_*.py`, `backend/app/workers/ingest_worker.py`, `backend/app/services/hybrid_search.py` (scope clause and SELECT only), `backend/app/schemas/document.py`, `backend/app/api/routes/documents.py`, `backend/app/api/routes/search.py`, `backend/eval/ingest.py` (so the eval DB still builds). Needs owner answers to Q4 and Q5 |
+| C1 Chunk permissions, tags, source | CC-034 | `backend/app/models/chunk.py`, `backend/alembic/versions/0007_chunk_metadata.py`, `backend/app/workers/ingest_worker.py`, `backend/app/services/hybrid_search.py` (scope clause and SELECT only), `backend/app/schemas/document.py`, `backend/app/api/routes/documents.py`, `backend/app/api/routes/search.py`, `backend/eval/ingest.py` (so the eval DB still builds). Needs owner answers to Q4 and Q5 |
 
 C1 is serial after A1 (shares `ingest_worker.py`, `chunk.py`) and after A3 (shares `documents.py`, `schemas/document.py`). If B1 is still open, C1 rebases on `search.py`.
 
@@ -436,17 +436,19 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** FR / Security. **Role:** Developer, Security tester.
 - **Source:** `planCaseCompass.prompt.md` step 4 (chosen item c).
-- **Status:** Not built
-- **Evidence:** `DocumentChunk.chunk_metadata` (JSONB) stores only `case_id` and `source_filename` (`ingest_worker.py`), and nothing reads it in retrieval. There are no `permissions` or `tags` columns or request fields. This is scoping (filtering), not score boosting; boosting is a proposal.
-- **Acceptance criteria:** (final shape depends on Q4, Q5; the criteria below assume the recommended answers)
-  1. Migration `0005` adds `chunks.permissions` (default private to owner), `chunks.tags text[]` (GIN index) and `chunks.source` (enum: `pdf_upload`, `text_upload`); backfill existing rows from document data; downgrade works.
-  2. Document create/upload accept optional `tags`; the worker copies `permissions`, `tags`, `source` onto every chunk.
-  3. `POST /api/search` accepts optional `tags` (any-of) and `source`; both filters are applied inside both SQL branches, not after retrieval.
-  4. A chunk whose `permissions` do not allow the caller is never returned, never counted in BM25 statistics, and never sent to the LLM (test with a crafted row).
-  5. Default behaviour with no filters is unchanged: the eval suite on the dev split gives the same numbers before and after (to 3 decimals).
-  6. Hit objects expose `tags` and `source`.
-- **Test plan:** functional tests first (red): two users, tagged chunks, permission denial, tag filter, parity of BM25 stats; migration test; eval dev-split parity run (CC-113).
-- **Dependencies:** CC-021 (worker and `0004`), CC-014, Q4, Q5.
+- **Status:** Done (developer, branch `ticket/C1-chunk-metadata`) - awaiting independent test
+- **Owner decisions (Q5):** `permissions` is private-only (default `private`, the only allowed value; stored and validated so a later multi-user model can extend it); `tags` are free labels; `source` is `upload` or `paste` (not the `pdf_upload` / `text_upload` of the first draft below).
+- **Evidence:** migration `backend/alembic/versions/0007_chunk_metadata.py` (the number 0005 was taken by `0005_refresh_tokens`) adds `permissions`, `tags text[]` and `source` to `documents` and `document_chunks`, `CHECK` constraints, GIN index `ix_chunks_tags`, backfill (`source` upload for PDF documents, paste otherwise; chunks take their document's value). `models/{document,chunk}.py`, `core/chunk_meta.py` (allowed values), `core/text_safety.py::clean_tags` (NFKC, spaces collapsed, case-folded, de-duplicated, at most 10 tags of 40 characters, NUL and control characters refused), `schemas/document.py`, `api/routes/documents.py` (create stores `source=paste`, upload stores `source=upload`, repeated `tags` form field), `workers/ingest_worker.py` (copies the three fields onto every chunk), `services/hybrid_search.py` (`_SCOPE` has `c.permissions = 'private'` plus the optional `source` and `tags &&` filters, used in the vector CTE, the BM25 statistics and the BM25 candidate CTE; SELECT adds `source`, `tags`), `services/rag.py`, `api/routes/search.py`, `services/cache.py` (filters are part of the cache key), `eval/ingest.py`. Frontend: `components/TagInput.tsx`, `components/DocMeta.tsx`, Documents, Case detail, Search pages. Tests: `tests/unit/test_c1_chunk_metadata.py` (36), `tests/functional/test_c1_chunk_metadata_db.py` (12), `frontend/tests/C1.tags.test.tsx` (10). Physical browser run with screenshots: `docs/test-evidence/C1/` (16 of 16 checks).
+- **Acceptance criteria** (as built; values per the owner decisions):
+  1. Migration adds the three columns (on chunks and, because the worker copies from the document, on documents), GIN index on `tags`, backfill from document data, downgrade works. **Met** (functional test on a database that already had chunks: data kept, downgrade and upgrade again). Deviation: `source` values are `upload` / `paste` and are a `CHECK`, not a Postgres enum.
+  2. Create and upload accept optional `tags`; the worker copies `permissions`, `tags`, `source` onto every chunk. **Met** (unit with fakes, functional on Postgres incl. redelivery).
+  3. `POST /api/search` accepts optional `tags` (any-of) and `source`, applied inside both SQL branches. **Met** (functional: vector branch with one candidate slot returns the nearest tagged chunk; BM25 branch likewise).
+  4. A chunk whose `permissions` is not `private` is never returned and never counted in BM25 statistics (crafted row, constraint dropped inside a rolled-back transaction; a flood of 40 such chunks leaves the ranks unchanged, and the test shows counting them would change the ranks). **Met at retrieval level.** "Never sent to the LLM" holds by construction (the prompt is built only from the retrieved chunks); there is no separate test that spies on the LLM call.
+  5. Default behaviour unchanged: V4 on the dev split before and after migration `0007` (copy of the evaluation database, 376 chunks, 46 answerable questions): precision 0.2000, recall 0.7609, hit@5 0.8261, MRR 0.6106, nDCG 0.6533 both times, equal to the recorded V4 dev numbers from `eval/results/v4.json`; the top-10 chunk ids were identical for all 50 dev questions. **Met** (test split not re-run: nothing in ranking or scoring changed).
+  6. Hits expose `tags` and `source`. **Met** (API, and badges in the UI).
+- **Test plan:** done as written (two users with tagged chunks, permission denial, tag filter, BM25 statistics parity, migration test, dev-split parity run).
+- **Not done / limits:** tags cannot be edited after creation (no endpoint; a future one must call `bump_docs_version`); the Search page has no tag or source filter control (API only); "private" is the only permission.
+- **Dependencies:** CC-021, CC-014, Q5 (answered).
 
 ### CC-040 Grounded answer generation with citations
 
@@ -595,7 +597,7 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
   5. Eval harness bypasses the cache (`CACHE_ENABLED=false` for `backend/eval`). **Met without a switch:** the cache lives in the route, and `backend/eval` does not call the route (it calls retrieval directly), so it never sees the cache. `QUERY_CACHE_ENABLED=false` turns the cache off for the API.
   6. Hit/miss counts logged. **Met:** each search logs `query cache hit|semantic-hit|miss|bypass` with this process's totals, and each user's own totals are in `GET /api/system/cache` (per-user hash in Redis with a 30 day TTL, written after the response; T-B1-9).
 - **Test plan:** unit tests with `fakeredis` first (key isolation, invalidation); functional test for delete-then-search.
-- **Dependencies:** CC-060, CC-034 (key must include permissions/tag filters). CC-034 is not built: when chunk permissions or tags exist, their filters must go into the settings fingerprint or the key.
+- **Dependencies:** CC-060, CC-034 (key must include permissions/tag filters). CC-034 is built (ticket C1): the search `tags` and `source` filters are part of the cache key (`services/cache.py::QueryCache.begin`); `permissions` is always `private`, so it needs no key part.
 
 ### CC-062 Sessions
 
@@ -1066,7 +1068,7 @@ Recommended order if the owner approves any: P1, then P3, then P4 (all measurabl
 | Q2 Cache policy | Evict least recently used (LRU) when full, plus a TTL. Track hits and misses and expose them. | Decided |
 | Q3 Redis optional? | Not answered. Recommendation: Redis is optional; if it is down, the cache is skipped (cache miss) and the app keeps working. | Awaiting owner OK |
 | Q4 What is a case | A "case" is a legal matter that groups documents (`case_id`). Recommendation: derive cases from `case_id`, no `cases` table. | Awaiting owner OK |
-| Q5 Chunk permissions, tags, source | Not answered. Recommendation: private-only scope. `permissions` defaults to `private`; `tags` are free labels filterable in search; `source` records upload or paste. | Awaiting owner answer |
+| Q5 Chunk permissions, tags, source | `permissions` is **private only** (default `private`, the only allowed value, stored and validated so a later multi-user model can extend it); `tags` are free labels; `source` is `upload` or `paste`. Built in ticket C1 (CC-034). | Decided (owner) |
 | Q6 Production compose / Caddy | Read as "no": remove the references to `docker-compose.prod.yml`, Caddy and `WORKER_REPLICAS` from `.env.example` and docs. | Decided (confirm) |
 | Q7 Chunk size | Keep 800 characters / 120 overlap for now. Hybrid chunking is a later step, after everything else is built, and needs the owner's approval first. Chunk size is not a tuning knob until then. | Decided |
 | Q8 Missed target | Record the result and continue. Never stop. Discuss next steps afterwards. | Decided |

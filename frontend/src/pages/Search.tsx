@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useSearchCasesMutation, useGetDocumentsQuery } from '../api/apiSlice';
 import { errorDetail } from '../utils/errors';
+import { SourceBadge, TagChips } from '../components/DocMeta';
 import { Search as SearchIcon, Bot, BookOpen, Filter, Sparkles } from 'lucide-react';
 
 export const Search: React.FC = () => {
@@ -137,6 +138,12 @@ export const Search: React.FC = () => {
                       Relevance: {(hit.score * 100).toFixed(1)}%
                     </span>
                   </div>
+                  {(hit.source || (hit.tags && hit.tags.length > 0)) && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.6rem' }}>
+                      <SourceBadge source={hit.source} />
+                      <TagChips tags={hit.tags} />
+                    </div>
+                  )}
                   <p style={{ fontSize: '0.92rem', color: 'var(--text-main)', lineHeight: 1.5, background: 'var(--surface-inset)', padding: '0.75rem', borderRadius: '6px' }}>
                     "{hit.content}"
                   </p>

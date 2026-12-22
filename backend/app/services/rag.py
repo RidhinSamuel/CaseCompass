@@ -159,6 +159,8 @@ def answer_question(
     case_id: str | None = None,
     top_k: int = 5,
     query_vec: list[float] | None = None,
+    tags: list[str] | None = None,
+    source: str | None = None,
 ) -> SearchResponse:
     """Run the full RAG pipeline for one user query.
 
@@ -172,7 +174,8 @@ def answer_question(
     4. Generate an answer with Gemini.
 
     `query_vec` is the query's embedding when the caller already computed it (the query
-    cache's semantic lookup does); otherwise it is computed here.
+    cache's semantic lookup does); otherwise it is computed here. `tags` (any-of) and `source`
+    are optional retrieval filters (CC-034).
 
     Raises LLMUnavailableError when the answer cannot be generated.
     """
@@ -185,6 +188,8 @@ def answer_question(
         query_embedding=query_vec,
         case_id=case_id,
         top_k=top_k,
+        tags=tags,
+        source=source,
     )
 
     if not chunks:
@@ -208,6 +213,8 @@ def answer_question(
             vector_rank=c.vector_rank,
             bm25_rank=c.bm25_rank,
             rerank_score=c.rerank_score,
+            source=c.source,
+            tags=c.tags,
         )
         for c in chunks
     ]

@@ -3,7 +3,8 @@
 Runs as its own process (or as many replicas as you want). Consumes
 ingestion events from RabbitMQ, chunks + embeds the document, and writes
 chunks to Postgres with the owner's user_id/case_id so retrieval is
-user-scoped by construction.
+user-scoped by construction. Every chunk also gets the document's `permissions`, `tags` and
+`source` (CC-034); a re-run replaces the chunks and writes the same values again.
 
 Reliability rules (all enforced here, see README "Ingestion reliability"):
 - Idempotent: only `pending`/`processing` documents are worked on; the chunk
@@ -259,6 +260,11 @@ def _write_chunks(db: Any, document_id: uuid.UUID, claim: _Claim, chunks: list[s
                     "case_id": doc.case_id,
                     "source_filename": doc.source_filename,
                 },
+                # CC-034: the document's access label, tags and origin go on every chunk
+                # (a fresh list per chunk, so no two rows share one mutable object).
+                permissions=doc.permissions,
+                tags=list(doc.tags or []),
+                source=doc.source,
             )
             for i, (text, vec) in enumerate(zip(chunks, vectors, strict=True))
         ]
