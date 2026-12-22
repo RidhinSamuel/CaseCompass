@@ -162,7 +162,6 @@ class Settings(BaseSettings):
     # Each branch (dense vector search, BM25 keyword search) returns this many
     # candidates; their union is fused with Reciprocal Rank Fusion.
     retrieval_candidates: int = Field(default=50, ge=1, le=500, alias="RETRIEVAL_CANDIDATES")
-    top_k_final: int = Field(default=5, alias="TOP_K_FINAL")
     rrf_k: int = Field(
         default=60, ge=1, alias="RRF_K",
         description="RRF constant: fused score = sum over branches of 1 / (RRF_K + rank)",

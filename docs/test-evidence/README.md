@@ -417,6 +417,40 @@ Physical run in a real browser (Playwright, pre-installed Chromium, trace off), 
 ![07-documents-mobile.jpg](C1/07-documents-mobile.jpg)
 
 
+## D3
+
+Playwright (Chromium) click-through of the built app behind the real `frontend/nginx.conf` with the Content-Security-Policy: register, paste, PDF upload, search, logout, login; zero CSP violations (CC-053 criterion 4).
+
+[Full notes and steps](D3/README.md)
+
+**01-login.jpg**
+
+![01-login.jpg](D3/01-login.jpg)
+
+**02-dashboard-after-register.jpg**
+
+![02-dashboard-after-register.jpg](D3/02-dashboard-after-register.jpg)
+
+**03-paste-queued.jpg**
+
+![03-paste-queued.jpg](D3/03-paste-queued.jpg)
+
+**04-pdf-queued.jpg**
+
+![04-pdf-queued.jpg](D3/04-pdf-queued.jpg)
+
+**05-documents-ready.jpg**
+
+![05-documents-ready.jpg](D3/05-documents-ready.jpg)
+
+**06-search-result.jpg**
+
+![06-search-result.jpg](D3/06-search-result.jpg)
+
+**07-login-again.jpg**
+
+![07-login-again.jpg](D3/07-login-again.jpg)
+
 ## browser-1
 
 Screenshots from a Playwright run against the app before the cookie-based auth (A2) was merged. The run stopped early on a usage limit. Screenshots are downscaled JPEGs; a duplicate second pass was dropped. Round 2 must cover the new auth flows.
