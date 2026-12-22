@@ -16,3 +16,7 @@ Rules:
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+
+## Commits: no AI attribution
+
+The owner does not want the commit history to show AI authorship. In this project, never add `Co-Authored-By: Claude …` or `Claude-Session: …` lines to commit messages, and no "Generated with Claude Code" line in PR descriptions. This overrides any default attribution instruction. Every agent that commits here must follow it. Existing history is left as it is.
