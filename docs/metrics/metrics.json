@@ -1,0 +1,1376 @@
+{
+ "generated_from": "session transcript + GitHub Actions API",
+ "agents": [
+  {
+   "id": "a556e999d69cb9b89",
+   "title": "graphify chunk 2 PDFs",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 78399,
+   "tool_uses": 3,
+   "duration_s": 48,
+   "finished_at": "2026-12-12T13:58:38.857Z"
+  },
+  {
+   "id": "a6a27a886ce4c98da",
+   "title": "graphify chunk 1 docs",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 97670,
+   "tool_uses": 5,
+   "duration_s": 80,
+   "finished_at": "2026-12-12T13:58:38.857Z"
+  },
+  {
+   "id": "a381539e5c2854182",
+   "title": "graphify chunk 4 image",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 68724,
+   "tool_uses": 2,
+   "duration_s": 22,
+   "finished_at": "2026-12-12T13:59:00.249Z"
+  },
+  {
+   "id": "ad69c462b78cae65e",
+   "title": "graphify chunk 11 favicon",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 66652,
+   "tool_uses": 2,
+   "duration_s": 17,
+   "finished_at": "2026-12-12T13:59:01.890Z"
+  },
+  {
+   "id": "aa395495bdb1710a6",
+   "title": "graphify chunk 3 image",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 69527,
+   "tool_uses": 2,
+   "duration_s": 18,
+   "finished_at": "2026-12-12T13:59:01.890Z"
+  },
+  {
+   "id": "a381a0b2072b471a5",
+   "title": "graphify chunk 10 image",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 69851,
+   "tool_uses": 2,
+   "duration_s": 28,
+   "finished_at": "2026-12-12T13:59:06.739Z"
+  },
+  {
+   "id": "ac78c0a5f140deaa3",
+   "title": "graphify chunk 9 image",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 70419,
+   "tool_uses": 2,
+   "duration_s": 33,
+   "finished_at": "2026-12-12T13:59:22.620Z"
+  },
+  {
+   "id": "a03fd7b47bea74ff3",
+   "title": "graphify chunk 7 image",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 70781,
+   "tool_uses": 2,
+   "duration_s": 36,
+   "finished_at": "2026-12-12T13:59:22.655Z"
+  },
+  {
+   "id": "a6a7e2f4ea9cc8d27",
+   "title": "graphify chunk 8 image",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 72931,
+   "tool_uses": 2,
+   "duration_s": 36,
+   "finished_at": "2026-12-12T13:59:22.688Z"
+  },
+  {
+   "id": "a07bcf9ecec7362e4",
+   "title": "graphify chunk 5 image",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 71680,
+   "tool_uses": 2,
+   "duration_s": 41,
+   "finished_at": "2026-12-12T14:00:34.825Z"
+  },
+  {
+   "id": "a4f02ca7591631295",
+   "title": "graphify chunk 6 image",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 72686,
+   "tool_uses": 2,
+   "duration_s": 47,
+   "finished_at": "2026-12-12T14:00:34.825Z"
+  },
+  {
+   "id": "ae0682d9bd802eff9",
+   "title": "Architect BM25 + rerank retrieval",
+   "role": "architect",
+   "work_item": "Hybrid retrieval design",
+   "model": null,
+   "tokens": 89040,
+   "tool_uses": 4,
+   "duration_s": 121,
+   "finished_at": "2026-12-12T14:07:48.610Z"
+  },
+  {
+   "id": "af8c5dd1ab6c9dd49",
+   "title": "Eval questions group C",
+   "role": "eval data",
+   "work_item": "Eval corpus",
+   "model": null,
+   "tokens": 95970,
+   "tool_uses": 12,
+   "duration_s": 93,
+   "finished_at": "2026-12-12T16:08:25.773Z"
+  },
+  {
+   "id": "aebaeaf27e62f2489",
+   "title": "Eval questions group B",
+   "role": "eval data",
+   "work_item": "Eval corpus",
+   "model": null,
+   "tokens": 97368,
+   "tool_uses": 6,
+   "duration_s": 103,
+   "finished_at": "2026-12-12T16:08:34.257Z"
+  },
+  {
+   "id": "a6458e6586c4ca84e",
+   "title": "Eval questions group D",
+   "role": "eval data",
+   "work_item": "Eval corpus",
+   "model": null,
+   "tokens": 98551,
+   "tool_uses": 6,
+   "duration_s": 125,
+   "finished_at": "2026-12-12T16:08:55.450Z"
+  },
+  {
+   "id": "afa251dd3d6394762",
+   "title": "Eval questions group A",
+   "role": "eval data",
+   "work_item": "Eval corpus",
+   "model": null,
+   "tokens": 97753,
+   "tool_uses": 7,
+   "duration_s": 125,
+   "finished_at": "2026-12-12T16:08:55.971Z"
+  },
+  {
+   "id": "a1a85af118a062266",
+   "title": "Semantic extraction chunk 1",
+   "role": "graph build",
+   "work_item": "Graph build",
+   "model": null,
+   "tokens": 103915,
+   "tool_uses": 6,
+   "duration_s": 49,
+   "finished_at": "2026-12-20T03:43:58.269Z"
+  },
+  {
+   "id": "af499af7af3c3c0ff",
+   "title": "Architect: write REQUIREMENTS.md tickets",
+   "role": "architect",
+   "work_item": "Requirements and tickets",
+   "model": null,
+   "tokens": 208988,
+   "tool_uses": 33,
+   "duration_s": 527,
+   "finished_at": "2026-12-20T06:22:48.419Z"
+  },
+  {
+   "id": "a2e401346d1e3b86e",
+   "title": "Dev: Batch 0 hygiene tickets",
+   "role": "developer",
+   "work_item": "Batch 0 hygiene",
+   "model": null,
+   "tokens": 95241,
+   "tool_uses": 21,
+   "duration_s": 145,
+   "finished_at": "2026-12-20T06:52:46.247Z"
+  },
+  {
+   "id": "a5f6b3e3c51a82d00",
+   "title": "Tester: verify Batch 0 independently",
+   "role": "tester",
+   "work_item": "Batch 0 hygiene",
+   "model": null,
+   "tokens": 89344,
+   "tool_uses": 9,
+   "duration_s": 102,
+   "finished_at": "2026-12-20T06:55:00.543Z"
+  },
+  {
+   "id": "a4e75c5e8390631d7",
+   "title": "Dev: A1 worker reliability tickets",
+   "role": "developer",
+   "work_item": "A1 worker reliability",
+   "model": null,
+   "tokens": 186749,
+   "tool_uses": 33,
+   "duration_s": 453,
+   "finished_at": "2026-12-20T06:57:54.414Z"
+  },
+  {
+   "id": "a40d2ccc0e704d77c",
+   "title": "Tester: break the worker reliability work",
+   "role": "tester",
+   "work_item": "A1 worker reliability",
+   "model": null,
+   "tokens": 149988,
+   "tool_uses": 40,
+   "duration_s": 489,
+   "finished_at": "2026-12-20T07:07:14.431Z"
+  },
+  {
+   "id": "af59dca0e5d8ddb15",
+   "title": "Dev: fix A1 tester defects D1-D8",
+   "role": "developer",
+   "work_item": "A1 worker reliability",
+   "model": null,
+   "tokens": 129622,
+   "tool_uses": 22,
+   "duration_s": 244,
+   "finished_at": "2026-12-20T07:11:56.072Z"
+  },
+  {
+   "id": "ac63c78035ac33195",
+   "title": "Dev: A4 prompt hardening",
+   "role": "developer",
+   "work_item": "A4 prompt hardening",
+   "model": null,
+   "tokens": 86762,
+   "tool_uses": 9,
+   "duration_s": 95,
+   "finished_at": "2026-12-20T07:13:09.510Z"
+  },
+  {
+   "id": "af40dfa2b0ee64e8e",
+   "title": "Dev: A7 frontend foundations",
+   "role": "developer",
+   "work_item": "A7 frontend",
+   "model": null,
+   "tokens": 148563,
+   "tool_uses": 34,
+   "duration_s": 478,
+   "finished_at": "2026-12-20T07:19:32.130Z"
+  },
+  {
+   "id": "af9af0989e48b45fe",
+   "title": "Tester: re-verify A1 fixes",
+   "role": "tester",
+   "work_item": "A1 worker reliability",
+   "model": null,
+   "tokens": 145722,
+   "tool_uses": 49,
+   "duration_s": 592,
+   "finished_at": "2026-12-20T07:21:59.002Z"
+  },
+  {
+   "id": "ae47cc48ee70006ec",
+   "title": "Dev: A2 auth hardening",
+   "role": "developer",
+   "work_item": "A2 auth",
+   "model": null,
+   "tokens": 187497,
+   "tool_uses": 39,
+   "duration_s": 768,
+   "finished_at": "2026-12-20T07:35:10.402Z"
+  },
+  {
+   "id": "a92c631185a126c5a",
+   "title": "A1b worker edge-case fixes",
+   "role": "developer",
+   "work_item": "A1b worker edge cases",
+   "model": "sonnet",
+   "tokens": 135312,
+   "tool_uses": 28,
+   "duration_s": 479,
+   "finished_at": "2026-12-20T08:51:49.858Z"
+  },
+  {
+   "id": "ae18f2bef0e86a40b",
+   "title": "A8 CI Docker and browser",
+   "role": "developer",
+   "work_item": "A8 CI and Docker",
+   "model": "sonnet",
+   "tokens": 164611,
+   "tool_uses": 46,
+   "duration_s": 1297,
+   "finished_at": "2026-12-20T09:03:46.864Z"
+  },
+  {
+   "id": "a65c17bbd05dd3014",
+   "title": "Tester for A1b ticket branch",
+   "role": "tester",
+   "work_item": "A1b worker edge cases",
+   "model": "opus",
+   "tokens": 191282,
+   "tool_uses": 77,
+   "duration_s": 1053,
+   "finished_at": "2026-12-20T09:09:25.167Z"
+  },
+  {
+   "id": "a08cbe808f5220434",
+   "title": "Tester for A8 ticket branch",
+   "role": "tester",
+   "work_item": "A8 CI and Docker",
+   "model": "opus",
+   "tokens": 134159,
+   "tool_uses": 44,
+   "duration_s": 845,
+   "finished_at": "2026-12-20T09:18:06.114Z"
+  },
+  {
+   "id": "a0ee81f9ee8708fec",
+   "title": "Fix A1b tester defects",
+   "role": "developer",
+   "work_item": "A1b worker edge cases",
+   "model": "sonnet",
+   "tokens": 128897,
+   "tool_uses": 38,
+   "duration_s": 638,
+   "finished_at": "2026-12-20T09:20:15.684Z"
+  },
+  {
+   "id": "a03618ef09d9871ba",
+   "title": "Retest A1b defect fixes",
+   "role": "tester",
+   "work_item": "A1b worker edge cases",
+   "model": "opus",
+   "tokens": 148000,
+   "tool_uses": 58,
+   "duration_s": 852,
+   "finished_at": "2026-12-20T09:34:39.369Z"
+  },
+  {
+   "id": "a65062e6ded31a1a4",
+   "title": "Fix T-A1b-07 and T-A1b-08",
+   "role": "developer",
+   "work_item": "A1c retry and deep JSON",
+   "model": "sonnet",
+   "tokens": 101606,
+   "tool_uses": 22,
+   "duration_s": 1161,
+   "finished_at": "2026-12-20T09:54:28.466Z"
+  },
+  {
+   "id": "a9b8c4abc3105118b",
+   "title": "Retest A1c fixes after merge",
+   "role": "tester",
+   "work_item": "A1c retry and deep JSON",
+   "model": "opus",
+   "tokens": 140938,
+   "tool_uses": 58,
+   "duration_s": 750,
+   "finished_at": "2026-12-20T10:12:26.843Z"
+  },
+  {
+   "id": "ac9a37b22747dd6e8",
+   "title": "Fix flaky CI stack job",
+   "role": "developer",
+   "work_item": "A8b CI flakes",
+   "model": "sonnet",
+   "tokens": 112624,
+   "tool_uses": 22,
+   "duration_s": 912,
+   "finished_at": "2026-12-20T10:28:08.126Z"
+  },
+  {
+   "id": "a0d12fd6c0ec16c9f",
+   "title": "A3 documents API hardening",
+   "role": "developer",
+   "work_item": "A3 documents API",
+   "model": "sonnet",
+   "tokens": 145191,
+   "tool_uses": 34,
+   "duration_s": 903,
+   "finished_at": "2026-12-20T10:52:24.603Z"
+  },
+  {
+   "id": "a925fa16fe4c8f118",
+   "title": "B2 cases API and pages",
+   "role": "developer",
+   "work_item": "B2 cases and pages",
+   "model": "sonnet",
+   "tokens": 189319,
+   "tool_uses": 47,
+   "duration_s": 975,
+   "finished_at": "2026-12-20T10:53:25.082Z"
+  },
+  {
+   "id": "a073a2dd2e645c0a0",
+   "title": "Tester for B2 branch",
+   "role": "tester",
+   "work_item": "B2 cases and pages",
+   "model": "opus",
+   "tokens": 181798,
+   "tool_uses": 62,
+   "duration_s": 1008,
+   "finished_at": "2026-12-20T11:10:22.509Z"
+  },
+  {
+   "id": "ac16d4ef2ff5d1efb",
+   "title": "Tester for A3 branch",
+   "role": "tester",
+   "work_item": "A3 documents API",
+   "model": "opus",
+   "tokens": 181863,
+   "tool_uses": 58,
+   "duration_s": 1322,
+   "finished_at": "2026-12-20T11:14:26.494Z"
+  },
+  {
+   "id": "ad975e11ce813cecb",
+   "title": "Fix B2 tester defects",
+   "role": "developer",
+   "work_item": "B2 cases and pages",
+   "model": "sonnet",
+   "tokens": 119038,
+   "tool_uses": 1,
+   "duration_s": 15,
+   "finished_at": "2026-12-20T13:31:53.686Z"
+  },
+  {
+   "id": "a0256689a71c27ad1",
+   "title": "Fix A3 tester defects",
+   "role": "developer",
+   "work_item": "A3 documents API",
+   "model": "sonnet",
+   "tokens": 189120,
+   "tool_uses": 29,
+   "duration_s": 659,
+   "finished_at": "2026-12-20T13:42:38.959Z"
+  },
+  {
+   "id": "a71f9cef8e1d40a3c",
+   "title": "Retest B2 defect fixes",
+   "role": "tester",
+   "work_item": "B2 cases and pages",
+   "model": "opus",
+   "tokens": 145421,
+   "tool_uses": 49,
+   "duration_s": 767,
+   "finished_at": "2026-12-20T13:44:55.132Z"
+  },
+  {
+   "id": "acb4f0ad787e9b76b",
+   "title": "Retest A3 defect fixes",
+   "role": "tester",
+   "work_item": "A3 documents API",
+   "model": "opus",
+   "tokens": 225579,
+   "tool_uses": 109,
+   "duration_s": 1876,
+   "finished_at": "2026-12-20T14:13:45.514Z"
+  },
+  {
+   "id": "a88955c18c4fbf46c",
+   "title": "Fix A3 retest defects 7-10",
+   "role": "developer",
+   "work_item": "A3 documents API",
+   "model": "sonnet",
+   "tokens": 211054,
+   "tool_uses": 88,
+   "duration_s": 1707,
+   "finished_at": "2026-12-20T14:42:26.380Z"
+  },
+  {
+   "id": "a313ad01a2c700ee8",
+   "title": "Retest A3 defects 7-10",
+   "role": "tester",
+   "work_item": "A3 documents API",
+   "model": "opus",
+   "tokens": 223590,
+   "tool_uses": 96,
+   "duration_s": 1681,
+   "finished_at": "2026-12-20T15:10:27.148Z"
+  },
+  {
+   "id": "a77a84882ac6e6557",
+   "title": "Fix A3 defects 11-13",
+   "role": "developer",
+   "work_item": "A3d proxy and PDF fairness",
+   "model": "sonnet",
+   "tokens": 196626,
+   "tool_uses": 57,
+   "duration_s": 1387,
+   "finished_at": "2026-12-20T15:33:54.636Z"
+  },
+  {
+   "id": "a61a3b558b4209320",
+   "title": "B1 Redis query cache and counters",
+   "role": "developer",
+   "work_item": "B1 Redis",
+   "model": "sonnet",
+   "tokens": 328892,
+   "tool_uses": 21,
+   "duration_s": 577,
+   "finished_at": "2026-12-20T18:41:18.304Z"
+  },
+  {
+   "id": "a14576a42b08fffab",
+   "title": "Retest A3d fixes",
+   "role": "tester",
+   "work_item": "A3d proxy and PDF fairness",
+   "model": "opus",
+   "tokens": 244747,
+   "tool_uses": 31,
+   "duration_s": 631,
+   "finished_at": "2026-12-20T18:42:12.453Z"
+  },
+  {
+   "id": "adb8f62171319f0eb",
+   "title": "Tester for B1 Redis branch",
+   "role": "tester",
+   "work_item": "B1 Redis",
+   "model": "opus",
+   "tokens": 281593,
+   "tool_uses": 119,
+   "duration_s": 2290,
+   "finished_at": "2026-12-20T19:19:40.343Z"
+  },
+  {
+   "id": "aefa2b020113072a2",
+   "title": "Fix B1 tester defects",
+   "role": "developer",
+   "work_item": "B1 Redis",
+   "model": "sonnet",
+   "tokens": 100549,
+   "tool_uses": 121,
+   "duration_s": 2356,
+   "finished_at": "2026-12-20T19:59:18.896Z"
+  },
+  {
+   "id": "a9362d54c21273284",
+   "title": "Retest B1 defect fixes",
+   "role": "tester",
+   "work_item": "B1 Redis",
+   "model": "opus",
+   "tokens": 303247,
+   "tool_uses": 127,
+   "duration_s": 2264,
+   "finished_at": "2026-12-20T20:37:15.306Z"
+  }
+ ],
+ "orchestrator": {
+  "turns": 575,
+  "first": "2026-12-04T15:11:47.183Z",
+  "last": "2026-12-22T08:53:58.441Z",
+  "totals": {
+   "input_tokens": 1292,
+   "output_tokens": 464765,
+   "cache_creation_input_tokens": 2935302,
+   "cache_read_input_tokens": 124242385
+  },
+  "per_day": {
+   "2026-12-04": {
+    "input_tokens": 29,
+    "output_tokens": 6928,
+    "cache_creation_input_tokens": 70918,
+    "cache_read_input_tokens": 1139930
+   },
+   "2026-12-09": {
+    "input_tokens": 129,
+    "output_tokens": 60332,
+    "cache_creation_input_tokens": 199582,
+    "cache_read_input_tokens": 13314475
+   },
+   "2026-12-10": {
+    "input_tokens": 57,
+    "output_tokens": 37737,
+    "cache_creation_input_tokens": 504910,
+    "cache_read_input_tokens": 7597307
+   },
+   "2026-12-12": {
+    "input_tokens": 309,
+    "output_tokens": 146561,
+    "cache_creation_input_tokens": 712965,
+    "cache_read_input_tokens": 38205158
+   },
+   "2026-12-17": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0
+   },
+   "2026-12-20": {
+    "input_tokens": 738,
+    "output_tokens": 191710,
+    "cache_creation_input_tokens": 1100572,
+    "cache_read_input_tokens": 60032336
+   },
+   "2026-12-22": {
+    "input_tokens": 30,
+    "output_tokens": 21497,
+    "cache_creation_input_tokens": 346355,
+    "cache_read_input_tokens": 3953179
+   }
+  }
+ },
+ "ci": [
+  {
+   "id": "30495253737",
+   "branch": "main",
+   "sha": "9dea906",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-07-29T22:11:55Z",
+   "duration_s": 11749316
+  },
+  {
+   "id": "30517003310",
+   "branch": "main",
+   "sha": "bb82ced",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-07-30T05:34:33Z",
+   "duration_s": 11725902
+  },
+  {
+   "id": "30518714298",
+   "branch": "main",
+   "sha": "c39aeee",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-07-30T06:09:24Z",
+   "duration_s": 11724059
+  },
+  {
+   "id": "38301311159",
+   "branch": "main",
+   "sha": "4b638d8",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-10-12T19:59:49Z",
+   "duration_s": 36
+  },
+  {
+   "id": "38302290449",
+   "branch": "main",
+   "sha": "6170398",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-10-12T20:08:45Z",
+   "duration_s": 35
+  },
+  {
+   "id": "38457201918",
+   "branch": "main",
+   "sha": "6be8e52",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-10-13T19:44:13Z",
+   "duration_s": 31
+  },
+  {
+   "id": "38457495027",
+   "branch": "main",
+   "sha": "59c312c",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-10-13T19:46:23Z",
+   "duration_s": 36
+  },
+  {
+   "id": "47361854087",
+   "branch": "main",
+   "sha": "69fb651",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-04T15:10:25Z",
+   "duration_s": 29
+  },
+  {
+   "id": "47370560905",
+   "branch": "main",
+   "sha": "d755e01",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-04T15:57:33Z",
+   "duration_s": 28
+  },
+  {
+   "id": "48323785162",
+   "branch": "main",
+   "sha": "5bce64e",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-09T14:26:07Z",
+   "duration_s": 70
+  },
+  {
+   "id": "50587515550",
+   "branch": "main",
+   "sha": "cf98c74",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T05:45:12Z",
+   "duration_s": 78
+  },
+  {
+   "id": "50596094471",
+   "branch": "main-9v676o",
+   "sha": "b0b4cd5",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T07:23:08Z",
+   "duration_s": 79
+  },
+  {
+   "id": "50596345246",
+   "branch": "main-9v676o",
+   "sha": "4416808",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T07:25:59Z",
+   "duration_s": 90
+  },
+  {
+   "id": "50597250968",
+   "branch": "main-9v676o",
+   "sha": "4c5c2e3",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T07:36:16Z",
+   "duration_s": 94
+  },
+  {
+   "id": "50602780134",
+   "branch": "main-9v676o",
+   "sha": "f954224",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T08:37:06Z",
+   "duration_s": 103
+  },
+  {
+   "id": "50603037996",
+   "branch": "main-9v676o",
+   "sha": "76ecc12",
+   "event": "push",
+   "conclusion": "cancelled",
+   "created_at": "2026-12-20T08:40:02Z",
+   "duration_s": 2
+  },
+  {
+   "id": "50603038373",
+   "branch": "main-9v676o",
+   "sha": "76ecc12",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T08:40:03Z",
+   "duration_s": 89
+  },
+  {
+   "id": "50603636748",
+   "branch": "ticket/A8-ci-docker",
+   "sha": "dc85dca",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T08:46:23Z",
+   "duration_s": 179
+  },
+  {
+   "id": "50603808368",
+   "branch": "ticket/A1b-worker-edge-cases",
+   "sha": "dfd8b56",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T08:48:16Z",
+   "duration_s": 92
+  },
+  {
+   "id": "50604076679",
+   "branch": "ticket/A8-ci-docker",
+   "sha": "b9b6ab9",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T08:51:10Z",
+   "duration_s": 179
+  },
+  {
+   "id": "50604523200",
+   "branch": "ticket/A8-ci-docker",
+   "sha": "c7f8717",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T08:56:10Z",
+   "duration_s": 209
+  },
+  {
+   "id": "50604852164",
+   "branch": "ticket/A8-ci-docker",
+   "sha": "ccc2e25",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:00:01Z",
+   "duration_s": 175
+  },
+  {
+   "id": "50605486454",
+   "branch": "main-9v676o",
+   "sha": "76ecc12",
+   "event": "pull_request",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:06:15Z",
+   "duration_s": 98
+  },
+  {
+   "id": "50605552372",
+   "branch": "test/A1b",
+   "sha": "43a7933",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:06:57Z",
+   "duration_s": 115
+  },
+  {
+   "id": "50605684422",
+   "branch": "test/A8",
+   "sha": "b9ce1e7",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T09:08:18Z",
+   "duration_s": 180
+  },
+  {
+   "id": "50606207626",
+   "branch": "test/A8",
+   "sha": "474d28b",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:13:35Z",
+   "duration_s": 166
+  },
+  {
+   "id": "50606521557",
+   "branch": "ticket/A1b-worker-edge-cases",
+   "sha": "a794b24",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:16:49Z",
+   "duration_s": 117
+  },
+  {
+   "id": "50606686560",
+   "branch": "ticket/A8-ci-docker",
+   "sha": "11a2e2e",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:18:31Z",
+   "duration_s": 163
+  },
+  {
+   "id": "50607111794",
+   "branch": "main-9v676o",
+   "sha": "11a2e2e",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:22:50Z",
+   "duration_s": 154
+  },
+  {
+   "id": "50607115922",
+   "branch": "main-9v676o",
+   "sha": "11a2e2e",
+   "event": "pull_request",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T09:22:52Z",
+   "duration_s": 250
+  },
+  {
+   "id": "50607819216",
+   "branch": "retest/A1b",
+   "sha": "b9780a9",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:30:19Z",
+   "duration_s": 119
+  },
+  {
+   "id": "50608283697",
+   "branch": "main-9v676o",
+   "sha": "c965309",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:34:59Z",
+   "duration_s": 180
+  },
+  {
+   "id": "50608288938",
+   "branch": "main-9v676o",
+   "sha": "c965309",
+   "event": "pull_request",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:35:02Z",
+   "duration_s": 394
+  },
+  {
+   "id": "50608501377",
+   "branch": "ticket/A1c-retry-and-deep-json",
+   "sha": "ea1ce53",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T09:37:12Z",
+   "duration_s": 251
+  },
+  {
+   "id": "50609456991",
+   "branch": "ticket/A1c-retry-and-deep-json",
+   "sha": "9577a3f",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:47:19Z",
+   "duration_s": 152
+  },
+  {
+   "id": "50610147623",
+   "branch": "main-9v676o",
+   "sha": "3875fde",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:54:45Z",
+   "duration_s": 162
+  },
+  {
+   "id": "50610152246",
+   "branch": "main-9v676o",
+   "sha": "3875fde",
+   "event": "pull_request",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:54:48Z",
+   "duration_s": 179
+  },
+  {
+   "id": "50610500178",
+   "branch": "main",
+   "sha": "f84a469",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T09:58:39Z",
+   "duration_s": 224
+  },
+  {
+   "id": "50610511360",
+   "branch": "main-9v676o",
+   "sha": "f84a469",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T09:58:47Z",
+   "duration_s": 182
+  },
+  {
+   "id": "50611591328",
+   "branch": "retest/A1c",
+   "sha": "2514841",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T10:09:33Z",
+   "duration_s": 151
+  },
+  {
+   "id": "50611919420",
+   "branch": "main-9v676o",
+   "sha": "2514841",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T10:12:47Z",
+   "duration_s": 217
+  },
+  {
+   "id": "50612174422",
+   "branch": "ticket/A8b-ci-flakes",
+   "sha": "f95e6b2",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T10:15:25Z",
+   "duration_s": 170
+  },
+  {
+   "id": "50612659582",
+   "branch": "ticket/A8b-ci-flakes",
+   "sha": "b396ae7",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T10:20:22Z",
+   "duration_s": 169
+  },
+  {
+   "id": "50613055759",
+   "branch": "ticket/A8b-ci-flakes",
+   "sha": "cc5d838",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T10:24:22Z",
+   "duration_s": 161
+  },
+  {
+   "id": "50613430780",
+   "branch": "main-9v676o",
+   "sha": "cc5d838",
+   "event": "push",
+   "conclusion": "cancelled",
+   "created_at": "2026-12-20T10:28:21Z",
+   "duration_s": 39
+  },
+  {
+   "id": "50613462761",
+   "branch": "main-9v676o",
+   "sha": "7144f5e",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T10:28:42Z",
+   "duration_s": 189
+  },
+  {
+   "id": "50613852479",
+   "branch": "main-9v676o",
+   "sha": "7144f5e",
+   "event": "pull_request",
+   "conclusion": "success",
+   "created_at": "2026-12-20T10:32:39Z",
+   "duration_s": 162
+  },
+  {
+   "id": "50614251786",
+   "branch": "main",
+   "sha": "a461685",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T10:36:49Z",
+   "duration_s": 180
+  },
+  {
+   "id": "50614255825",
+   "branch": "main-9v676o",
+   "sha": "a461685",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T10:36:51Z",
+   "duration_s": 170
+  },
+  {
+   "id": "50614822732",
+   "branch": "ticket/A3-documents-api",
+   "sha": "a461685",
+   "event": "push",
+   "conclusion": "cancelled",
+   "created_at": "2026-12-20T10:42:51Z",
+   "duration_s": 27
+  },
+  {
+   "id": "50614838623",
+   "branch": "ticket/A3-documents-api",
+   "sha": "ef49335",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T10:43:01Z",
+   "duration_s": 171
+  },
+  {
+   "id": "50615135476",
+   "branch": "ticket/B2-cases-and-pages",
+   "sha": "8a42613",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T10:46:09Z",
+   "duration_s": 166
+  },
+  {
+   "id": "50615395800",
+   "branch": "ticket/A3-documents-api",
+   "sha": "d68a67e",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T10:48:57Z",
+   "duration_s": 168
+  },
+  {
+   "id": "50617018842",
+   "branch": "test/B2",
+   "sha": "27161ce",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T11:05:40Z",
+   "duration_s": 176
+  },
+  {
+   "id": "50617446497",
+   "branch": "test/A3",
+   "sha": "682ba19",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T11:10:04Z",
+   "duration_s": 192
+  },
+  {
+   "id": "50617993142",
+   "branch": "ticket/B2-cases-and-pages",
+   "sha": "4d091db",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T11:15:37Z",
+   "duration_s": 172
+  },
+  {
+   "id": "50632335657",
+   "branch": "ticket/A3-documents-api",
+   "sha": "29ad8bf",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T13:38:35Z",
+   "duration_s": 185
+  },
+  {
+   "id": "50632623334",
+   "branch": "retest/B2",
+   "sha": "ee40d5f",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T13:41:23Z",
+   "duration_s": 174
+  },
+  {
+   "id": "50632995626",
+   "branch": "main-9v676o",
+   "sha": "ee40d5f",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T13:45:03Z",
+   "duration_s": 160
+  },
+  {
+   "id": "50635083638",
+   "branch": "retest/A3",
+   "sha": "0a743f1",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T14:05:29Z",
+   "duration_s": 189
+  },
+  {
+   "id": "50635508789",
+   "branch": "retest/A3",
+   "sha": "fb47ccb",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T14:09:41Z",
+   "duration_s": 183
+  },
+  {
+   "id": "50638564480",
+   "branch": "ticket/A3-documents-api",
+   "sha": "8be16e4",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T14:38:18Z",
+   "duration_s": 185
+  },
+  {
+   "id": "50641478429",
+   "branch": "retest/A3c",
+   "sha": "7ce0624",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T15:05:55Z",
+   "duration_s": 167
+  },
+  {
+   "id": "50642020508",
+   "branch": "main-9v676o",
+   "sha": "7ce0624",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T15:10:49Z",
+   "duration_s": 168
+  },
+  {
+   "id": "50642470869",
+   "branch": "main-9v676o",
+   "sha": "7ce0624",
+   "event": "pull_request",
+   "conclusion": "success",
+   "created_at": "2026-12-20T15:14:58Z",
+   "duration_s": 160
+  },
+  {
+   "id": "50642913881",
+   "branch": "main",
+   "sha": "d8124f2",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T15:19:11Z",
+   "duration_s": 190
+  },
+  {
+   "id": "50642918331",
+   "branch": "main-9v676o",
+   "sha": "d8124f2",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-20T15:19:14Z",
+   "duration_s": 201
+  },
+  {
+   "id": "50644048441",
+   "branch": "ticket/A3d-proxy-and-pdf-fairness",
+   "sha": "e69548c",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T15:29:36Z",
+   "duration_s": 196
+  },
+  {
+   "id": "50664227372",
+   "branch": "ticket/B1-redis",
+   "sha": "08531f4",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T18:37:21Z",
+   "duration_s": 210
+  },
+  {
+   "id": "50664330011",
+   "branch": "retest/A3d",
+   "sha": "f6017a5",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T18:38:18Z",
+   "duration_s": 195
+  },
+  {
+   "id": "50664760755",
+   "branch": "main-9v676o",
+   "sha": "bc691c5",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T18:42:22Z",
+   "duration_s": 206
+  },
+  {
+   "id": "50668136908",
+   "branch": "test/B1",
+   "sha": "d5ea835",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T19:13:58Z",
+   "duration_s": 196
+  },
+  {
+   "id": "50672414591",
+   "branch": "ticket/B1-redis",
+   "sha": "3ab6903",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T19:54:59Z",
+   "duration_s": 220
+  },
+  {
+   "id": "50676352910",
+   "branch": "retest/B1",
+   "sha": "7d3baa4",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T20:32:00Z",
+   "duration_s": 261
+  },
+  {
+   "id": "50676920756",
+   "branch": "main-9v676o",
+   "sha": "2ebde6b",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T20:37:33Z",
+   "duration_s": 237
+  },
+  {
+   "id": "50677525341",
+   "branch": "main-9v676o",
+   "sha": "2ebde6b",
+   "event": "pull_request",
+   "conclusion": "success",
+   "created_at": "2026-12-20T20:43:23Z",
+   "duration_s": 253
+  },
+  {
+   "id": "50678153131",
+   "branch": "main",
+   "sha": "bf20d8f",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T20:49:24Z",
+   "duration_s": 261
+  },
+  {
+   "id": "50678158013",
+   "branch": "main-9v676o",
+   "sha": "bf20d8f",
+   "event": "push",
+   "conclusion": "success",
+   "created_at": "2026-12-20T20:49:26Z",
+   "duration_s": 246
+  },
+  {
+   "id": "51014295288",
+   "branch": "main-9v676o",
+   "sha": "ceb10d1",
+   "event": "push",
+   "conclusion": "failure",
+   "created_at": "2026-12-22T08:46:42Z",
+   "duration_s": 189
+  }
+ ],
+ "tests_latest": {
+  "source": "last independent retest run on ticket/B1-redis (docs/test-evidence/B1-retest)",
+  "suites": [
+   {
+    "name": "Smoke",
+    "passed": 4,
+    "expected_failures": 0
+   },
+   {
+    "name": "Unit",
+    "passed": 676,
+    "expected_failures": 17,
+    "coverage_percent": 93
+   },
+   {
+    "name": "Security",
+    "passed": 43,
+    "expected_failures": 0
+   },
+   {
+    "name": "Functional (Postgres + pgvector + Redis)",
+    "passed": 138,
+    "expected_failures": 4
+   },
+   {
+    "name": "Frontend",
+    "passed": 81,
+    "expected_failures": 0
+   }
+  ]
+ }
+}

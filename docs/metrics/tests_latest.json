@@ -1,0 +1,10 @@
+{
+ "source": "last independent retest run on ticket/B1-redis (docs/test-evidence/B1-retest)",
+ "suites": [
+  {"name": "Smoke", "passed": 4, "expected_failures": 0},
+  {"name": "Unit", "passed": 676, "expected_failures": 17, "coverage_percent": 93},
+  {"name": "Security", "passed": 43, "expected_failures": 0},
+  {"name": "Functional (Postgres + pgvector + Redis)", "passed": 138, "expected_failures": 4},
+  {"name": "Frontend", "passed": 81, "expected_failures": 0}
+ ]
+}

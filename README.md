@@ -626,16 +626,23 @@ CaseCompass/
 ├── docs/
 │   ├── CaseCompass_Walkthrough.mp4        # narrated video walkthrough
 │   ├── CaseCompass_Project_Overview.pdf   # project walkthrough with screenshots
+│   ├── metrics/                           # agent token/time dashboard (dashboard.html), metrics.json, tests_latest.json
 │   └── screenshots/
 ├── samples/                       # fictional judgment for testing
 ├── graphify-out/                  # generated code knowledge graph (navigation aid)
 ├── .github/workflows/ci.yml
 ├── ci/                            # CI helpers: api_smoke.sh (incl. the cache-hit check), nginx_test.sh, fake_llm.py, pip_audit_gate.py + pip_audit_waivers.json
+├── scripts/
+│   └── build_metrics.py           # builds docs/metrics/metrics.json and dashboard.html from a session transcript and the GitHub Actions API
 ├── e2e/                           # Playwright browser tests (run in CI against the compose stack)
 ├── docker-compose.yml             # local dev stack (DEV ONLY ports and credentials)
 ├── docker-compose.ci.yml          # CI overlay: fake LLM, rate limits off
 └── .env.example
 ```
+
+### Development observability dashboard
+
+`docs/metrics/dashboard.html` (open it in a browser, no server needed) shows how the AI agents that built this project spent tokens and time: per work item (developer vs tester vs rework), every agent run (sortable), CI pass/fail by branch, the latest automated test counts, and the main session's token use. Regenerate it with `python3 scripts/build_metrics.py --transcript <session>.jsonl` (needs `gh` for the CI runs). Limits: the harness reports one combined token number per agent (no input/output split, no price); agents resumed after a rate limit show only their last report; the test counts in `docs/metrics/tests_latest.json` are copied by hand from the last independent retest, not measured by the script.
 
 ## 15. Known limitations and what I'd improve
 

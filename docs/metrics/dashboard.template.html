@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case Compass: agent work observability</title>
+<style>
+  :root{--bg:#0f172a;--panel:#1e293b;--line:#334155;--text:#e2e8f0;--muted:#94a3b8;--dev:#38bdf8;--test:#f59e0b;--other:#a78bfa;--ok:#4ade80;--bad:#f87171}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--text);padding:24px;max-width:1280px;margin-inline:auto}
+  h1{margin:0 0 4px;font-size:22px} h2{margin:28px 0 10px;font-size:16px}
+  .sub{color:var(--muted);margin-bottom:18px}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .card .k{color:var(--muted);font-size:12px} .card .v{font-size:24px;font-weight:650;margin-top:2px} .card .n{color:var(--muted);font-size:11px;margin-top:2px}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+  th:first-child,td:first-child{text-align:left} th{color:var(--muted);font-weight:600;font-size:12px;cursor:pointer;user-select:none}
+  tr:last-child td{border-bottom:0} tfoot td{font-weight:650;background:#172033}
+  .wrap{overflow-x:auto} .bar{height:10px;border-radius:3px;display:inline-block;vertical-align:middle}
+  .legend span{margin-right:14px;color:var(--muted)} .dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+  .ok{color:var(--ok)} .bad{color:var(--bad)} .note{color:var(--muted);font-size:12px;margin-top:6px}
+  .ins li{margin:5px 0} code{background:#0b1220;padding:1px 5px;border-radius:4px}
+  .row{display:flex;align-items:center;gap:8px;margin:3px 0} .row .lab{width:230px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .val{color:var(--muted);font-size:12px;width:120px}
+</style>
+</head>
+<body>
+<h1>Case Compass: agent work observability</h1>
+<div class="sub" id="sub"></div>
+
+<div class="grid" id="kpis"></div>
+
+<h2>Where the agent tokens went (by role)</h2>
+<div id="roleBars"></div>
+
+<h2>Per work item: tokens, agent time and rework</h2>
+<div class="legend"><span><i class="dot" style="background:var(--dev)"></i>developer</span><span><i class="dot" style="background:var(--test)"></i>tester</span><span><i class="dot" style="background:var(--other)"></i>other</span></div>
+<div class="wrap"><table id="items"></table></div>
+<div class="note">Agent time = sum of the agents' wall-clock durations (agents run in parallel, so it is larger than elapsed time). Calendar span = first agent start (finish minus duration) to last agent finish. Rework = tokens of "Fix…" developer runs and "Retest…" tester runs, i.e. work caused by defects the testers found.</div>
+
+<h2>Every agent run</h2>
+<div class="wrap"><table id="agents"></table></div>
+<div class="note">Click a column header to sort. Tokens are the single combined figure the harness reports per agent (no input/output/cache split, no price).</div>
+
+<h2>CI (GitHub Actions)</h2>
+<div class="wrap"><table id="ci"></table></div>
+<div class="note">Duration = last update minus creation time of the run, so it includes queueing. A "cancelled" run is one replaced by a newer push to the same ref.</div>
+
+<h2>Automated test results (latest independent run)</h2>
+<div class="wrap"><table id="tests"></table></div>
+<div class="note" id="testsrc"></div>
+
+<h2>The main session (orchestrator) token use</h2>
+<div class="wrap"><table id="orch"></table></div>
+<div class="note">Cache reads are the conversation being re-read on every turn of one long session. They are cheaper per token than fresh input but they are by far the largest number here.</div>
+
+<h2>What this suggests for lowering token use</h2>
+<ul class="ins" id="insights"></ul>
+
+<script>
+const D = __METRICS_JSON__;
+const fmt = n => n.toLocaleString("en-US");
+const mins = s => s >= 3600 ? (s/3600).toFixed(1)+" h" : s >= 60 ? Math.round(s/60)+" min" : s+" s";
+const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+const A = D.agents, C = D.ci, O = D.orchestrator;
+const isRework = a => (a.role === "developer" && /^fix|fix /i.test(a.title)) || /retest|re-verify/i.test(a.title);
+const el = id => document.getElementById(id);
+
+// ---- headline numbers
+const tokAll = sum(A, a => a.tokens), timeAll = sum(A, a => a.duration_s);
+const ciDone = C.filter(r => r.conclusion !== "in_progress" && r.conclusion !== "queued" && r.conclusion !== "cancelled");
+const ciOk = ciDone.filter(r => r.conclusion === "success").length;
+const first = A.map(a => Date.parse(a.finished_at) - a.duration_s*1000).reduce((m,x)=>Math.min(m,x), Infinity);
+const last = A.map(a => Date.parse(a.finished_at)).reduce((m,x)=>Math.max(m,x), 0);
+const rework = A.filter(isRework);
+const tests = (D.tests_latest.suites || []);
+const testsAll = sum(tests, s => s.passed);
+el("sub").textContent = `${A.length} agent runs, ${C.length} CI runs. Built from ${D.generated_from}.`;
+[
+ ["Agent tokens (all runs)", fmt(tokAll), `${A.length} runs, ${fmt(sum(A,a=>a.tool_uses))} tool calls`],
+ ["Agent time (summed)", mins(timeAll), `first to last run ${mins(Math.round((last-first)/1000))}, includes idle days`],
+ ["Rework share of tokens", (100*sum(rework,a=>a.tokens)/tokAll).toFixed(0)+"%", `${rework.length} fix/retest runs`],
+ ["CI success rate", ciDone.length ? (100*ciOk/ciDone.length).toFixed(0)+"%" : "n/a", `${ciOk} passed, ${ciDone.length-ciOk} failed, ${C.filter(r=>r.conclusion==="cancelled").length} cancelled`],
+ ["Automated tests passing", fmt(testsAll), `${sum(tests,s=>s.expected_failures)} more are known open defects`],
+ ["Main session output tokens", fmt(O.totals.output_tokens||0), `${O.turns} turns, ${fmt(O.totals.cache_read_input_tokens||0)} cache-read tokens`],
+].forEach(([k,v,n]) => el("kpis").insertAdjacentHTML("beforeend", `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`));
+
+// ---- tokens by role
+const roles = {};
+A.forEach(a => { const r = roles[a.role] ||= {t:0,n:0,s:0}; r.t += a.tokens; r.n++; r.s += a.duration_s; });
+const maxRole = Math.max(...Object.values(roles).map(r => r.t));
+el("roleBars").innerHTML = Object.entries(roles).sort((x,y)=>y[1].t-x[1].t).map(([k,r]) =>
+  `<div class="row"><div class="lab">${k} (${r.n} runs)</div><span class="bar" style="width:${Math.max(2,520*r.t/maxRole)}px;background:${k==="developer"?"var(--dev)":k==="tester"?"var(--test)":"var(--other)"}"></span><span class="val">${fmt(r.t)} tok, ${mins(r.s)}</span></div>`).join("");
+
+// ---- per work item
+const items = {};
+A.forEach(a => {
+  const i = items[a.work_item] ||= {dev:0,test:0,other:0,rework:0,s:0,runs:0,start:Infinity,end:0,tests:0};
+  i[a.role==="developer"?"dev":a.role==="tester"?"test":"other"] += a.tokens;
+  if (isRework(a)) i.rework += a.tokens;
+  i.s += a.duration_s; i.runs++;
+  i.start = Math.min(i.start, Date.parse(a.finished_at) - a.duration_s*1000); i.end = Math.max(i.end, Date.parse(a.finished_at));
+});
+const rows = Object.entries(items).sort((x,y)=>(y[1].dev+y[1].test+y[1].other)-(x[1].dev+x[1].test+x[1].other));
+const maxItem = Math.max(...rows.map(([,i]) => i.dev+i.test+i.other));
+el("items").innerHTML = `<thead><tr><th>Work item</th><th>Runs</th><th>Dev tokens</th><th>Tester tokens</th><th>Other</th><th>Total</th><th>Rework %</th><th>Agent time</th><th>Calendar span</th><th>Split</th></tr></thead><tbody>` +
+ rows.map(([k,i]) => { const t = i.dev+i.test+i.other; const w = x => Math.round(300*x/maxItem);
+  return `<tr><td>${k}</td><td>${i.runs}</td><td>${fmt(i.dev)}</td><td>${fmt(i.test)}</td><td>${fmt(i.other)}</td><td>${fmt(t)}</td><td>${(100*i.rework/t).toFixed(0)}%</td><td>${mins(i.s)}</td><td>${mins(Math.round((i.end-i.start)/1000))}</td><td style="text-align:left"><span class="bar" style="width:${w(i.dev)}px;background:var(--dev)"></span><span class="bar" style="width:${w(i.test)}px;background:var(--test)"></span><span class="bar" style="width:${w(i.other)}px;background:var(--other)"></span></td></tr>`; }).join("") +
+ `</tbody><tfoot><tr><td>Total</td><td>${A.length}</td><td>${fmt(sum(rows,([,i])=>i.dev))}</td><td>${fmt(sum(rows,([,i])=>i.test))}</td><td>${fmt(sum(rows,([,i])=>i.other))}</td><td>${fmt(tokAll)}</td><td>${(100*sum(rework,a=>a.tokens)/tokAll).toFixed(0)}%</td><td>${mins(timeAll)}</td><td>${mins(Math.round((last-first)/1000))}</td><td></td></tr></tfoot>`;
+
+// ---- sortable agent table
+const cols = [["title","Agent"],["role","Role"],["work_item","Work item"],["model","Model"],["tokens","Tokens"],["tool_uses","Tool calls"],["duration_s","Time"],["tok_per_tool","Tokens / tool call"],["finished_at","Finished"]];
+let sortKey = "tokens", sortDir = -1;
+A.forEach(a => a.tok_per_tool = a.tool_uses ? Math.round(a.tokens/a.tool_uses) : 0);
+function drawAgents() {
+  const s = [...A].sort((x,y) => (x[sortKey] > y[sortKey] ? 1 : x[sortKey] < y[sortKey] ? -1 : 0) * sortDir);
+  el("agents").innerHTML = "<thead><tr>" + cols.map(([k,l]) => `<th data-k="${k}">${l}${k===sortKey?(sortDir>0?" ▲":" ▼"):""}</th>`).join("") + "</tr></thead><tbody>" +
+   s.map(a => `<tr><td>${a.title}</td><td>${a.role}</td><td>${a.work_item}</td><td>${a.model||"not recorded"}</td><td>${fmt(a.tokens)}</td><td>${a.tool_uses}</td><td>${mins(a.duration_s)}</td><td>${fmt(a.tok_per_tool)}</td><td>${a.finished_at.slice(0,16).replace("T"," ")}</td></tr>`).join("") + "</tbody>";
+  el("agents").querySelectorAll("th").forEach(th => th.onclick = () => { const k = th.dataset.k; sortDir = k===sortKey ? -sortDir : -1; sortKey = k; drawAgents(); });
+}
+drawAgents();
+
+// ---- CI by branch
+const br = {};
+C.forEach(r => { const b = br[r.branch] ||= {n:0,ok:0,fail:0,canc:0,s:0,p:0}; b.n++; if (r.conclusion==="success") b.ok++; else if (r.conclusion==="failure") b.fail++; else if (r.conclusion==="cancelled") b.canc++; else b.p++; b.s += r.duration_s; });
+el("ci").innerHTML = "<thead><tr><th>Branch</th><th>Runs</th><th>Passed</th><th>Failed</th><th>Cancelled</th><th>Success rate</th><th>Avg duration</th></tr></thead><tbody>" +
+ Object.entries(br).sort((x,y)=>y[1].n-x[1].n).map(([k,b]) => { const d = b.ok+b.fail; return `<tr><td>${k}</td><td>${b.n}</td><td class="ok">${b.ok}</td><td class="${b.fail?"bad":""}">${b.fail}</td><td>${b.canc}</td><td>${d?(100*b.ok/d).toFixed(0)+"%":"n/a"}</td><td>${mins(Math.round(b.s/b.n))}</td></tr>`; }).join("") +
+ `</tbody><tfoot><tr><td>Total</td><td>${C.length}</td><td>${ciOk}</td><td>${ciDone.length-ciOk}</td><td>${C.filter(r=>r.conclusion==="cancelled").length}</td><td>${ciDone.length?(100*ciOk/ciDone.length).toFixed(0)+"%":"n/a"}</td><td>${mins(Math.round(sum(C,r=>r.duration_s)/C.length))}</td></tr></tfoot>`;
+
+// ---- tests
+el("tests").innerHTML = "<thead><tr><th>Suite</th><th>Passed</th><th>Known open defects (expected failures)</th><th>Coverage</th></tr></thead><tbody>" +
+ tests.map(s => `<tr><td>${s.name}</td><td class="ok">${fmt(s.passed)}</td><td>${s.expected_failures}</td><td>${s.coverage_percent?s.coverage_percent+"%":""}</td></tr>`).join("") +
+ `</tbody><tfoot><tr><td>Total</td><td>${fmt(testsAll)}</td><td>${sum(tests,s=>s.expected_failures)}</td><td></td></tr></tfoot>`;
+el("testsrc").textContent = "Source: " + (D.tests_latest.source || "not recorded") + ". Tests were run in the testers' own environments; CI re-runs the same suites on every push.";
+
+// ---- orchestrator
+const od = O.per_day, oe = Object.entries(od);
+el("orch").innerHTML = "<thead><tr><th>Day</th><th>Fresh input</th><th>Output</th><th>Cache written</th><th>Cache read</th></tr></thead><tbody>" +
+ oe.map(([d,v]) => `<tr><td>${d}</td><td>${fmt(v.input_tokens||0)}</td><td>${fmt(v.output_tokens||0)}</td><td>${fmt(v.cache_creation_input_tokens||0)}</td><td>${fmt(v.cache_read_input_tokens||0)}</td></tr>`).join("") +
+ `</tbody><tfoot><tr><td>Total (${O.turns} turns)</td><td>${fmt(O.totals.input_tokens||0)}</td><td>${fmt(O.totals.output_tokens||0)}</td><td>${fmt(O.totals.cache_creation_input_tokens||0)}</td><td>${fmt(O.totals.cache_read_input_tokens||0)}</td></tr></tfoot>`;
+
+// ---- insights (computed from the data above)
+const reworkPct = 100*sum(rework,a=>a.tokens)/tokAll;
+const testerPct = 100*(roles.tester?roles.tester.t:0)/tokAll;
+const heavy = [...A].sort((x,y)=>y.tokens-x.tokens).slice(0,3).map(a=>`${a.title} (${fmt(a.tokens)})`).join("; ");
+const cr = O.totals.cache_read_input_tokens||0, ot = O.totals.output_tokens||0;
+const expected = tests.reduce((t,s)=>t+s.expected_failures,0);
+const ins = [
+ `Rework (developer fix runs and tester retest runs) is ${reworkPct.toFixed(0)}% of agent tokens. Each tester round that finds a defect costs a fix run plus a retest run. Tighter acceptance criteria and having the developer run the tester's checklist before handing over would cut this the most.`,
+ `Testers use ${testerPct.toFixed(0)}% of agent tokens. The gate step (check every criterion first, stop if one is missing) already avoids deep testing of unfinished tickets; keep it, and limit the adversarial pass to the ticket's diff.`,
+ `The three most expensive runs: ${heavy}. Large runs are usually broad prompts; splitting by file area or setting a narrower scope keeps them smaller.`,
+ `The main session re-read ${fmt(cr)} cached tokens while writing ${fmt(ot)} output tokens. One very long session pays that context cost on every turn. Starting a fresh session per batch, with <code>docs/SESSION_HANDOFF.md</code> as the memory, would shrink it.`,
+ `CI is free of model tokens: ${ciDone.length?(100*ciOk/ciDone.length).toFixed(0):"n/a"}% of finished runs passed. Letting CI run the old regression suites and keeping testers on new behaviour is the right split; failures there are cheap to find.`,
+ `Resumed agents (after rate limits) show only their last report, so the real cost of those tickets is a little higher than shown.`,
+];
+el("insights").innerHTML = ins.map(t => `<li>${t}</li>`).join("");
+</script>
+</body>
+</html>
