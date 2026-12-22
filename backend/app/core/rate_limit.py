@@ -48,6 +48,64 @@ end
 return -1
 """
 
+# Several limits for one key in ONE round trip (T-B1-6). KEYS = one sorted set per limit,
+# ARGV = member, then (window ms, limit) per key. Nothing is recorded unless every limit allows
+# the hit. Returns {-1, 0} when allowed, else {index of the first limit that refuses, wait ms}.
+_LUA_ALL = """
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+for i = 1, #KEYS do
+  local window = tonumber(ARGV[2 * i])
+  local limit = tonumber(ARGV[2 * i + 1])
+  redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', now - window)
+  if redis.call('ZCARD', KEYS[i]) >= limit then
+    local oldest = redis.call('ZRANGE', KEYS[i], 0, 0, 'WITHSCORES')
+    local wait = tonumber(oldest[2]) + window - now
+    if wait < 0 then wait = 0 end
+    return {i - 1, wait}
+  end
+end
+for i = 1, #KEYS do
+  redis.call('ZADD', KEYS[i], now, ARGV[1])
+  redis.call('PEXPIRE', KEYS[i], tonumber(ARGV[2 * i]))
+end
+return {-1, 0}
+"""
+
+
+def hit_all(limiters: "list[SlidingWindowLimiter]", key: str) -> tuple[int, float] | None:
+    """Record one hit for `key` on every limiter, or on none. Returns None when all allow it,
+    else (index of the limiter that refused, seconds to wait).
+
+    When every enabled limiter is shared through the same Redis this is ONE round trip (a
+    slow Redis costs a search one call, not one per limit, T-B1-6). Otherwise, or when Redis
+    cannot answer, each limiter is hit in turn as before (in process counting as the fallback).
+    """
+    active = [(i, lim) for i, lim in enumerate(limiters) if lim.limit > 0]
+    if not active:
+        return None
+    first = active[0][1]
+    if all(lim._name is not None and lim._gate is first._gate for _, lim in active):
+        keys = [lim._redis_key(key) for _, lim in active]
+        args: list[Any] = [uuid.uuid4().hex]
+        for _, lim in active:
+            args += [max(1, int(lim.window * 1000)), lim.limit]
+
+        def run(client: Any) -> list[int]:
+            return [int(v) for v in client.register_script(_LUA_ALL)(keys=keys, args=args)]
+
+        try:
+            idx, wait_ms = first._gate.call(run)
+        except RedisUnavailableError:
+            pass
+        else:
+            return None if idx < 0 else (active[idx][0], wait_ms / 1000.0)
+    for i, lim in active:
+        wait = lim.hit(key)
+        if wait is not None:
+            return i, wait
+    return None
+
 
 class SlidingWindowLimiter:
     """Allow at most `limit` hits per `window_seconds` for each key.

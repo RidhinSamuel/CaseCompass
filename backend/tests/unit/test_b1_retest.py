@@ -93,9 +93,6 @@ def slow_stack(app, client, monkeypatch):
         redis_gate.reset()
 
 
-@pytest.mark.xfail(strict=True, reason="T-B1-6 (reopened): the three shared rate-limit calls of "
-                   "a miss (search per minute, per day, LLM cap) are outside the budget, so a "
-                   "60 ms Redis adds 5 x 60 ms to every miss and never trips the budget")
 def test_a_slow_redis_cannot_add_more_than_the_budget_to_a_search(slow_stack):
     r = slow_stack.client.post("/api/search", json={"query": "q"})
     assert r.headers["X-Cache"] == "miss"
@@ -103,9 +100,6 @@ def test_a_slow_redis_cannot_add_more_than_the_budget_to_a_search(slow_stack):
     assert critical_path_trips * 60 <= settings.query_cache_budget_ms
 
 
-@pytest.mark.xfail(strict=True, reason="T-B1-11: when one search spends the cache's time budget "
-                   "the cache trips the process-wide breaker, so the shared login, search and LLM "
-                   "limits are counted per process for REDIS_COOLDOWN_SECONDS")
 def test_spending_the_cache_budget_does_not_switch_shared_rate_limits_off(monkeypatch):
     monkeypatch.setattr(settings, "query_cache_budget_ms", 150)
     monkeypatch.setattr(settings, "redis_cooldown_seconds", 5.0)
