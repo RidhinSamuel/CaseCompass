@@ -248,20 +248,26 @@ class Settings(BaseSettings):
     # for a free slot (then 503 with Retry-After). 0 = do not wait at all.
     pdf_extract_max_per_user: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_USER")
     pdf_extract_queue_wait_seconds: float = Field(
-        default=1.0, ge=0, alias="PDF_EXTRACT_QUEUE_WAIT_SECONDS"
+        default=15.0, ge=0, alias="PDF_EXTRACT_QUEUE_WAIT_SECONDS"
     )
     # Fairness between accounts (T-A3-11), per API process. One client IP may run or wait for at
     # most MAX_PER_IP parses (more: 429), however many accounts it uses. The last RESERVED_SLOTS
-    # of the slots are an express lane: a parse there is stopped after EXPRESS_SECONDS, and only
-    # a user who has used less than EXPRESS_SECONDS of reader time in the last minute may take
-    # it. So accounts that keep slow PDFs in the reader cannot keep the express lane busy, and a
-    # user with no recent reader use can always start a quick parse. 0 reserved = no express lane.
-    # The time is charged to the client IP too (T-A3-14): the account AND its IP must be under
-    # EXPRESS_SECONDS. With Redis configured the usage is shared between API processes.
+    # of the slots are an express lane: a parse there is stopped after EXPRESS_SECONDS (503,
+    # retry). 0 reserved = no express lane. The reader time is charged to the account and to the
+    # client IP (T-A3-14); with Redis configured the usage is shared between API processes.
     pdf_extract_max_per_ip: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_IP")
     pdf_extract_reserved_slots: int = Field(default=1, ge=0, alias="PDF_EXTRACT_RESERVED_SLOTS")
     pdf_extract_express_seconds: float = Field(
         default=8.0, gt=0, alias="PDF_EXTRACT_EXPRESS_SECONDS"
+    )
+    # Global fair share of the express lane (T-A3-14, D8): a free slot goes to the waiter that
+    # used the least reader time in the last minute (account or IP, shared through Redis), and a
+    # parse in the express lane that has run QUANTUM seconds is stopped (503, retry) when a
+    # waiter with less usage is queued. So a client that uses little waits about QUANTUM seconds
+    # for the lane however many addresses flood it. Larger = fewer preemptions of a legitimate
+    # slow PDF, longer wait for the others.
+    pdf_extract_quantum_seconds: float = Field(
+        default=1.0, gt=0, alias="PDF_EXTRACT_QUANTUM_SECONDS"
     )
     # Per-user caps, checked before each new document (409 when full). 0 = no cap.
     max_documents_per_user: int = Field(default=0, ge=0, alias="MAX_DOCUMENTS_PER_USER")
