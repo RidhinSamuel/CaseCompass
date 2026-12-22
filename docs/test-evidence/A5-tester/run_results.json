@@ -1,0 +1,92 @@
+[
+  {
+    "name": "register logs the new user in and shows the dashboard",
+    "ok": true,
+    "extra": "http://127.0.0.1:5766/dashboard"
+  },
+  {
+    "name": "1st wrong password: invalid-credentials message",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "5th wrong password still answers 401 (limit is 5 failures)",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "6th attempt shows the lockout message with a wait time",
+    "ok": true,
+    "extra": "Try again in 53 seconds"
+  },
+  {
+    "name": "right password is refused while locked (not logged in)",
+    "ok": true,
+    "extra": "http://127.0.0.1:5766/login"
+  },
+  {
+    "name": "after the wait the right password logs in",
+    "ok": true,
+    "extra": "http://127.0.0.1:5766/dashboard"
+  },
+  {
+    "name": "pasted text accepted",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "normal PDF accepted",
+    "ok": true,
+    "extra": "Document uploaded: text read from all 2 pages. It will be chunked and embedded shortly."
+  },
+  {
+    "name": "garbage bytes named .pdf are refused with a readable message",
+    "ok": true,
+    "extra": "Upload failed: File content is not a valid PDF"
+  },
+  {
+    "name": "PDF named ../../etc/passwd.pdf is accepted",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "PDF named <script>alert(1)</script>.pdf is accepted and no alert dialog fired",
+    "ok": true,
+    "extra": "dialogs=0"
+  },
+  {
+    "name": "stored file names have no path parts",
+    "ok": true,
+    "extra": "[\"script>.pdf\",\"passwd.pdf\",\"sample-sale-agreement.pdf\"]"
+  },
+  {
+    "name": "search shows passages of the user's own documents",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "user B registered and logged in (second browser context)",
+    "ok": true,
+    "extra": "http://127.0.0.1:5766/dashboard"
+  },
+  {
+    "name": "B opening A's case URL sees 'Case not found'",
+    "ok": true,
+    "extra": ""
+  },
+  {
+    "name": "B opening A's document URL gets 404 'Document not found' and none of A's data",
+    "ok": true,
+    "extra": "404 {\"detail\":\"Document not found\"}"
+  },
+  {
+    "name": "B document list is empty",
+    "ok": true,
+    "extra": "[]"
+  },
+  {
+    "name": "B's search never shows A's text",
+    "ok": true,
+    "extra": ""
+  }
+]
