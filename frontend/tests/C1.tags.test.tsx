@@ -59,6 +59,15 @@ function Harness({ onSubmit }: { onSubmit?: () => void }) {
 }
 
 describe('TagInput', () => {
+  it('splits pasted comma and line separated text into one tag each (T-C1-1)', async () => {
+    renderPage(<Harness />);
+    const input = screen.getByLabelText('Tags (optional)');
+    await userEvent.click(input);
+    await userEvent.paste('Lease, appeal,\nroof ,, Lease');
+    expect(screen.getByTestId('value').textContent).toBe('lease|appeal|roof');
+    expect((input as HTMLInputElement).value).toBe('');
+  });
+
   it('has an accessible label and adds tags with Enter and comma without submitting the form', async () => {
     const submit = vi.fn();
     renderPage(<Harness onSubmit={submit} />);

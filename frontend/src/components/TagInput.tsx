@@ -28,6 +28,23 @@ export const TagInput: React.FC<Props> = ({ tags, onChange, label = 'Tags (optio
     }
   };
 
+  // Pasted text such as "lease, appeal, roof" becomes one tag per comma or line.
+  const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text');
+    if (!/[,\n\r]/.test(text)) return;
+    e.preventDefault();
+    let next = tags;
+    let err: string | null = null;
+    for (const part of `${draft}${text}`.split(/[,\n\r]+/)) {
+      const res = addTag(next, part);
+      next = res.tags;
+      if (res.error) err = res.error;
+    }
+    setError(err);
+    setDraft('');
+    if (next !== tags) onChange(next);
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' || e.key === ',') {
       e.preventDefault();
@@ -73,6 +90,7 @@ export const TagInput: React.FC<Props> = ({ tags, onChange, label = 'Tags (optio
           if (error) setError(null);
         }}
         onKeyDown={onKeyDown}
+        onPaste={onPaste}
         onBlur={() => draft.trim() && commit(draft)}
       />
       <p id={hintId} style={{ marginTop: '0.4rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
