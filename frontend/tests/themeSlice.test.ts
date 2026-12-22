@@ -24,15 +24,14 @@ describe('themeSlice reducer (CC-075)', () => {
 });
 
 describe('initial theme', () => {
-  it('defaults to dark when nothing is saved and there is no preference', () => {
-    expect(initialTheme()).toBe('dark');
-  });
-  it('follows prefers-color-scheme: light when nothing is saved', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  it('defaults to the white (light) theme when nothing is saved', () => {
     expect(initialTheme()).toBe('light');
   });
-  it('a saved choice beats the system preference', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  it('does not follow an operating-system dark preference (white is the default)', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    expect(initialTheme()).toBe('light');
+  });
+  it('a saved choice beats the default', () => {
     saveTheme('dark');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
     expect(initialTheme()).toBe('dark');
@@ -40,7 +39,7 @@ describe('initial theme', () => {
   it('ignores a corrupt saved value', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'purple');
     expect(readSavedTheme()).toBeNull();
-    expect(initialTheme()).toBe('dark');
+    expect(initialTheme()).toBe('light');
   });
   it('survives storage that throws', () => {
     vi.stubGlobal('localStorage', {
@@ -49,6 +48,6 @@ describe('initial theme', () => {
     });
     expect(readSavedTheme()).toBeNull();
     expect(() => saveTheme('light')).not.toThrow();
-    expect(initialTheme()).toBe('dark');
+    expect(initialTheme()).toBe('light');
   });
 });

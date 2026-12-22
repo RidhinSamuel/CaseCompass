@@ -24,18 +24,10 @@ export function saveTheme(mode: ThemeMode): void {
   }
 }
 
-// Saved choice first, then the operating system preference, then dark.
+// Saved choice first, otherwise light (the white default theme). The operating system's
+// colour-scheme preference is deliberately not consulted: the owner wants white by default.
 export function initialTheme(): ThemeMode {
-  const saved = readSavedTheme();
-  if (saved) return saved;
-  try {
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
-      return 'light';
-    }
-  } catch {
-    /* no matchMedia */
-  }
-  return 'dark';
+  return readSavedTheme() ?? 'light';
 }
 
 interface ThemeState {

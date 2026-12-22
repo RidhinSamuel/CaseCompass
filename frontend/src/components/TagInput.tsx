@@ -56,7 +56,7 @@ export const TagInput: React.FC<Props> = ({ tags, onChange, label = 'Tags (optio
 
   return (
     <div>
-      <label htmlFor={inputId} style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>
+      <label htmlFor={inputId} className="field-label">
         {label}
       </label>
       {tags.length > 0 && (

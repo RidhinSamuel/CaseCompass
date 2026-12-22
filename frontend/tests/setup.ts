@@ -1,5 +1,5 @@
 // happy-dom reports `prefers-color-scheme: light` as matching. Tests expect a browser
-// with no preference (so the theme default is dark); tests that need one override it.
+// with no preference; the theme default is light regardless (see themeSlice.initialTheme).
 window.matchMedia = ((query: string) => ({
   matches: false,
   media: query,
