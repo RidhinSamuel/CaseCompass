@@ -9,7 +9,8 @@ import json
 import logging
 from pathlib import Path
 
-import pytestimport yaml
+import pytest
+import yaml
 
 from app.core import observability as obs
 
