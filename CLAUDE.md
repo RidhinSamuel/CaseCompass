@@ -24,3 +24,11 @@ The owner does not want the commit history to show AI authorship. In this projec
 ## Agent model policy
 
 Every agent (developer, tester, architect, tuner) runs on Sonnet 5.6. Set `model: "sonnet"` when starting an agent. This replaces the earlier split (Opus for architect and tester agents). It is a cost decision by the owner.
+
+## Testing proof must be visible
+
+Every ticket that touches the UI or an API the UI uses needs a real-browser test (Playwright, Chromium) that clicks through the app: register, log in, paste text, upload a PDF, search, and so on. The tester saves screenshots under `docs/test-evidence/<batch>/` with a README of what was clicked and the result, and the index `docs/test-evidence/README.md` must list them. Passing unit tests alone are not proof for the owner.
+
+## Order of work
+
+Finish the whole project first (open tickets, defects, docs, deployment readiness). Retrieval-accuracy experiments from `docs/RETRIEVAL_IMPROVEMENT_PLAN.md` start only after the owner says the project is complete.
