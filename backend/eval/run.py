@@ -1,8 +1,11 @@
 """Run one retrieval variant over the question set and save per-question scores.
 
-    python -m eval.run --variant v0 [--split dev|test|all] [--k 5]
+    python -m eval.run --variant v0 [--split dev] [--k 5] [--docs cap_03,cap_04]
 
-Writes eval/results/<variant>.json.
+The default split is `dev`. `--split test` or `all` (which includes test) is
+refused unless `--final` is given, and a variant can be run with `--final` only
+once (see eval/guard.py). Writes eval/results/<variant>_dev.json for dev runs
+and eval/results/<variant>.json for final runs, unless `--out` is given.
 """
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ from eval.common import (
     load_corpus,
     load_questions,
 )
+from eval.guard import check_split_allowed, write_lock
 
 os.environ["DATABASE_URL"] = database_url()
 
@@ -30,7 +34,7 @@ from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.services.embeddings import embed_query  # noqa: E402
-from eval.metrics import score  # noqa: E402
+from eval.metrics import score, summarize  # noqa: E402
 
 
 def retriever(variant: str):
@@ -58,13 +62,18 @@ def chunk_index(db: Session) -> dict[str, list[tuple[str, int, int]]]:
     return out
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> dict[str, float]:
     ap = argparse.ArgumentParser()
     ap.add_argument("--variant", required=True)
-    ap.add_argument("--split", default="all", choices=["dev", "test", "all"])
+    ap.add_argument("--split", default="dev", choices=["dev", "test", "all"])
+    ap.add_argument("--final", action="store_true",
+                    help="allow --split test/all; one run per variant (writes a lock file)")
     ap.add_argument("--k", type=int, default=5)
+    ap.add_argument("--docs", default=None, help="comma-separated doc ids (default: all)")
     ap.add_argument("--out", default=None)
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    check_split_allowed(args.split, args.final, args.variant)
+    docs = args.docs.split(",") if args.docs else None
 
     engine = create_engine(database_url())
     search = retriever(args.variant)
@@ -72,8 +81,7 @@ def main() -> None:
         idx = chunk_index(db)
         texts = {d["doc_id"]: (DATASET / "corpus" / f"{d['doc_id']}.txt").read_text()
                  for d in load_corpus()}
-        questions = [q for q in load_questions()
-                     if args.split == "all" or q.split == args.split]
+        questions = load_questions(args.split, docs)
         attach_references([q for q in questions if q.evidence], idx, texts)
 
         rows, latencies = [], []
@@ -88,18 +96,25 @@ def main() -> None:
                 row.update(score(q, ids, args.k))
             rows.append(row)
 
+    scored = [r for r in rows if "context_precision" in r]
+    keys = [k for k in scored[0] if k not in ("qid", "type", "split", "retrieved")]
+    summary = {k: round(statistics.mean(r[k] for r in scored), 4) for k in keys}
+
     RESULTS.mkdir(exist_ok=True)
-    out = RESULTS / (args.out or f"{args.variant}.json")
+    default_name = f"{args.variant}.json" if args.final else f"{args.variant}_dev.json"
+    out = RESULTS / (args.out or default_name)
     out.write_text(json.dumps({
         "variant": args.variant, "split": args.split, "k": args.k,
+        "n_questions": len(rows), "n_answerable": len(scored),
+        "summary": summarize(scored, tuple(keys), seed=0), "bootstrap_seed": 0,
         "latency_ms": {"p50": statistics.median(latencies),
                        "p95": sorted(latencies)[int(0.95 * (len(latencies) - 1))]},
         "questions": rows,
     }, indent=1))
-    scored = [r for r in rows if "context_precision" in r]
-    keys = [k for k in scored[0] if k not in ("qid", "type", "split", "retrieved")]
-    summary = {k: round(statistics.mean(r[k] for r in scored), 4) for k in keys}
+    if args.final:
+        write_lock(args.split, args.variant)
     print(args.variant, len(scored), "answerable questions", summary)
+    return summary
 
 
 if __name__ == "__main__":

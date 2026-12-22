@@ -17,7 +17,7 @@ V0 P 0.154 R 0.588 hit@5 0.670 MRR 0.474 -> V4 (full hybrid + re-rank) P 0.198 R
 Eval DB: `case_compass_eval` (start Postgres with `service postgresql start`, password `postgres`). Run: see `backend/eval/README.md`.
 
 ## Open items
-1. Tuning agent died on a usage limit (reset 17:00 UTC). It should tune ONLY on the dev split; any architecture proposal goes to the user first. If settings change: re-run test split once, update README s11/s13, `.env.example`, PDF, graphify.
+1. Tuning (Batch A6, branch `ticket/A6-eval-tuning`): done on the dev split only, 32 trials in `backend/eval/results/tuning_ledger.md`; no defensible gain, so the production defaults are unchanged and there is nothing to re-run on the test split for tuning. The single final test run (CC-115, `python -m eval.run --variant v4 --split test --final`, once per variant) is still to do after all code batches. Ideas needing owner approval, with their expected effect, are at the end of the ledger.
 2. User must spot-check ~20% (about 30) of the 150 questions (`backend/eval/dataset/questions/*.jsonl`).
 3. Merge `main-9v676o` -> `main`: awaiting approval.
 4. Leftovers: Redis is now used (branch `ticket/B1-redis`: query cache, shared rate limits, optional and fail-open; no Redis sessions, CC-062 is Won't do); the stale root requirements.txt was deleted (dependencies live in backend/pyproject.toml); offered features: OCR for scanned PDFs, page numbers on chunks, Postgres job queue.

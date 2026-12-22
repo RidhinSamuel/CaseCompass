@@ -101,7 +101,7 @@ Rules for parallel worktrees:
 | A3 Documents API | CC-010, CC-014, CC-015, CC-053, CC-054 | `backend/app/api/routes/documents.py`, `backend/app/schemas/document.py`, `backend/app/services/pdf_extract.py`, `backend/app/main.py` (error handler and security headers only), new `backend/tests/unit/test_documents_create.py` |
 | A4 Prompt hardening | CC-042, CC-122 | `backend/app/services/rag.py`, `backend/tests/unit/test_rag_prompt.py`, `backend/tests/security/test_prompt_injection.py` |
 | A5 Security test suites for existing behaviour | CC-120, CC-121, CC-123, CC-125, CC-126 | new files only under `backend/tests/security/`, plus a `security` marker in `backend/pyproject.toml` (one line; coordinate with A2 which also edits `pyproject.toml` - rebase) |
-| A6 Eval hygiene + dev baseline + tuning | CC-110, CC-111, CC-113, CC-114 | `backend/eval/**` (new tests, `tune.py`, `results/dev_*.json`, `results/tuning_log.md`). Config defaults are **not** changed here; the tuned values are applied in Batch D |
+| A6 Eval hygiene + dev baseline + tuning | CC-110, CC-111, CC-113, CC-114 | `backend/eval/**` (new tests, `tune.py`, `guard.py`, `results/dev_*.json`, `results/tuning_ledger.md`). Config defaults are **not** changed here; the tuned values are applied in Batch D |
 | A7 Frontend foundations | CC-070, CC-071, CC-072, CC-076, CC-077 | `frontend/src/pages/{Login,Register,Documents,Search}.tsx`, `frontend/src/index.css`, `frontend/package.json` (ESLint), new `frontend/tests/**` |
 | A8 CI and Docker | CC-100, CC-101, CC-102, CC-103, CC-104, CC-127 | `.github/workflows/ci.yml`, `backend/Dockerfile`, `docker-compose.yml`, `frontend/nginx.conf`, `backend/app/api/routes/health.py`, `backend/app/core/logging.py`. Does **not** touch the Redis service lines (CC-060 owns them) |
 
@@ -858,8 +858,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Eval. **Role:** Developer (done), Tester.
 - **Source:** README section 11; `backend/eval/README.md`.
-- **Status:** Done-Untested
-- **Evidence:** `backend/eval/` (ingest, run, report, metrics, legacy v0, variants v1-v5, dataset: 13 judgments, 150 questions, dev 50 / test 100 by hash; `check_questions.py`). Committed results in `backend/eval/results/*.json` and `summary_test.md` match the README table (V4 precision 0.198, recall 0.742, hit@5 0.791, MRR 0.610; V0 0.154, 0.588, 0.670, 0.474). Not re-run here. `eval/metrics.py` and the split logic have no unit tests, and the eval is not in CI.
+- **Status:** Done-Untested (Batch A6: harness finished and unit-tested; the test-split numbers were deliberately not re-run, see CC-115)
+- **Evidence:** `backend/eval/` (ingest, run, report, tune, guard, metrics, legacy v0, variants v1-v5, dataset: 13 judgments, 150 questions, dev 50 / test 100 by hash, frozen in `dataset/split_manifest.json`; `check_questions.py`). Committed test-split results in `backend/eval/results/*.json` and `summary_test.md` match the README table (V4 precision 0.198, recall 0.742, hit@5 0.791, MRR 0.610; V0 0.154, 0.588, 0.670, 0.474). Re-run on a clean eval DB on the dev split only (2026-12-22): 376 chunks, V0 to V5 dev numbers in `results/summary_dev.md`. `metrics.py` is plain arithmetic, equal to RAGAS in 138 of 138 comparisons; `run.py` and `ingest.py` gained `--docs`; the harness has unit, smoke and functional tests and is part of CI (CC-111).
 - **Acceptance criteria:** the harness reproduces the committed `summary_test.md` numbers on a clean eval DB (deterministic: no LLM); split assignment is stable.
 - **Test plan:** CC-111; one re-run of V0-V5 recorded in the ticket when Batch A6 starts.
 - **Dependencies:** none.
@@ -868,8 +868,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Eval. **Role:** Tester.
 - **Source:** own finding.
-- **Status:** Not built
-- **Evidence:** no files under `backend/tests/` import `eval`.
+- **Status:** Done-Untested
+- **Evidence:** `tests/unit/test_eval_metrics.py` (hand-computed precision/recall/hit/MRR/nDCG, overlapping chunks, empty retrieval, the 50% rule and the straddling-quote fallback, bootstrap CI, RAGAS parity when installed), `test_eval_guard.py` (test split refused without `--final`, one final run per variant), `test_eval_dataset.py` (50/100 split frozen against `split_manifest.json`, disjoint, no shared question text, schema and verbatim evidence via `check_questions.py`, no question text in the corpus, ledger dev-only); `tests/smoke/test_eval_smoke.py` (3 documents, real chunker, no DB, no models) and `tests/functional/test_eval_smoke_db.py` (ingest, V1 to V3 on Postgres with a hashing embedder). All run in the existing CI jobs. Finding: one dev question (cap_08-q10) cites the same evidence quote as a test question (pinned by a test).
 - **Acceptance criteria:** unit tests for relevance mapping (50% rule), precision/recall/hit/MRR/nDCG on hand-computed examples, and the dev/test split (counts 50/100, stable hash); a CI smoke runs the harness on a 3-document subset and checks it completes.
 - **Test plan:** hand-computed expected values written first.
 - **Dependencies:** none.
@@ -888,8 +888,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Eval. **Role:** Tester.
 - **Source:** binding decision 2.
-- **Status:** Not built
-- **Evidence:** only test-split numbers are recorded; there is no dev-split result file for V4 (`results/` has `v0-v5.json` and `summary_test.md`; the dev numbers are not in the README).
+- **Status:** Done-Untested
+- **Evidence:** `results/dev_baseline.json` (V4, production defaults, dev split, n = 50 of which 46 answerable, bootstrap CI per metric, seed 0): precision 0.200, recall 0.761 [0.641, 0.870], hit@5 0.826 [0.717, 0.935], MRR 0.611, nDCG 0.653. `results/tuning_ledger.md` and `.json` (32 trials, append-only: a trial name cannot be reused). `eval/guard.py`: `eval.run` defaults to dev, refuses `--split test` and `all` without `--final`, and `--final` writes `results/final_run.lock.json` (one final run per variant, so V4 and the V0 baseline can each be run once). At n = 46 one question is 0.022 of hit@5, so a 0.02 difference is one question and the baseline's own 95% interval is about ±0.11. Criterion 3 is implemented per variant rather than as a single lock so CC-115 can still run V4 and the unchanged V0.
 - **Acceptance criteria:**
   1. V4 (current defaults) run on `--split dev`; saved to `results/dev_baseline.json` with precision, recall, hit@5, MRR, nDCG, n, and bootstrap CI.
   2. A `tuning_log.md` ledger exists: every trial gets one row (settings, dev metrics, timestamp). Trials are never deleted.
@@ -902,8 +902,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Eval. **Role:** Developer (tuner), Tester (reviews the ledger).
 - **Source:** binding decision 2; Q7.
-- **Status:** Not built
-- **Evidence:** none. A previous tuning agent died on a usage limit (`docs/SESSION_HANDOFF.md`); no tuning results are committed.
+- **Status:** Done-Untested. Outcome: no defensible gain, defaults unchanged (nothing to apply in Batch D)
+- **Evidence:** 32 trials in `backend/eval/results/tuning_ledger.md`, dev split only (`tune.py` loads `load_questions("dev")` and asserts it; a unit test checks this and that every ledger record is dev-only). One parameter at a time (`RETRIEVAL_CANDIDATES`, `RRF_K`, `RERANK_CANDIDATES`, `BM25_K1`, `BM25_B`), then combinations, then the L4 experiments (final top_k 3/8/10, per-document cap, minimum re-rank score). Best: `RERANK_CANDIDATES=20` recall +0.054 [-0.011, +0.130], hit@5 +0.065 [0.000, +0.152] (3 better, 1 worse); `RETRIEVAL_CANDIDATES=100` +0.043 [0.000, +0.109] (2 better, 0 worse). Both inside the baseline's own interval (about ±0.11) and not monotonic in the setting, so the stop rule of criterion 2 applies. `RRF_K`, `BM25_K1`, `BM25_B` have no effect at k = 5. Per-document cap and minimum score make results worse. Final top_k 8 / 10 raises dev recall to 0.870 / 0.902 and hit to 0.913 / 0.935 at lower precision; that needs the owner. `HNSW_EF_SEARCH` and `RERANK_BATCH_SIZE` were not tuned (they cannot change what is returned). Chunk size and overlap were not tried (Q7 is unanswered). Latency: V4 p50 about 820 ms with defaults and about 775 ms with 100 candidates on this machine (noise-level difference); memory was not re-measured because nothing changed.
 - **Acceptance criteria:**
   1. Only existing parameters are searched: `RRF_K`, `RETRIEVAL_CANDIDATES`, `RERANK_CANDIDATES`, `BM25_K1`, `BM25_B`, `HNSW_EF_SEARCH`, `RERANK_BATCH_SIZE` (speed only), and, if Q7 allows, chunk size and overlap (needs re-ingest). No new pipeline stage, model or prompt.
   2. At most 40 trials, all in the ledger; selection by dev recall then hit@5, with a tie-break on latency; stop early if no trial beats the baseline by more than the dev bootstrap CI.
@@ -1142,6 +1142,6 @@ Recommended order if the owner approves any: P1, then P3, then P4 (all measurabl
 | L1 | Medium | CC-043 | Default model `gemini-3.8-flash` took 58 s per call and timed out in the app | Default changed to `gemini-3.5-flash-lite` | Fixed |
 | L2 | High | CC-042 | Live injection: 2 of 5 payloads followed against the old prompt | Fenced, escaped prompt merged; live re-test: 0 of 10 payloads followed on both lite models | Fixed (live-verified, one sample each) |
 | L3 | Low | CC-043 | Answers lacked `[n]` citation markers | Prompt asks for inline citations | Fixed (answers carried `[n]` markers in the live re-test) |
-| L4 | Medium | CC-030 / CC-032 | Live: with a 16-document corpus the correct holding chunk (Meera chunk 2, the HELD text) ranks 10th in the fused list and misses the top 5, so "Did the COVID-19 pandemic excuse the whole delay?" is answered "not stated"; the 800/120 chunker also ends chunk 1 with the bare header "HELD" and starts the holding in chunk 2, so one lite model claimed the HELD section is blank. Reranked scores print as 1.0 then 0.0 (sigmoid of strongly negative cross-encoder logits, not min-max; check that the display is still useful) | Not a bug in isolation: it is the known retrieval-quality gap. Candidate fixes: keep a header with the text after it, more overlap, structure-aware or hybrid chunking (needs owner approval, see Proposals), `top_k` above 5, per-document diversity cap, prompt line telling the model not to infer a section is empty when it is cut off | Open; feeds the tuning work |
+| L4 | Medium | CC-030 / CC-032 | Live: with a 16-document corpus the correct holding chunk (Meera chunk 2, the HELD text) ranks 10th in the fused list and misses the top 5, so "Did the COVID-19 pandemic excuse the whole delay?" is answered "not stated"; the 800/120 chunker also ends chunk 1 with the bare header "HELD" and starts the holding in chunk 2, so one lite model claimed the HELD section is blank. Reranked scores print as 1.0 then 0.0 (sigmoid of strongly negative cross-encoder logits, not min-max; check that the display is still useful) | Not a bug in isolation: it is the known retrieval-quality gap. Candidate fixes: keep a header with the text after it, more overlap, structure-aware or hybrid chunking (needs owner approval, see Proposals), `top_k` above 5, per-document diversity cap, prompt line telling the model not to infer a section is empty when it is cut off | Open. Dev-split experiment (Batch A6, `backend/eval/results/tuning_ledger.md`, 13-document corpus, not the 16-document live case): a per-document cap and a minimum re-rank score make recall worse; a higher final top_k fixes it at a cost (top 8: recall 0.870, hit 0.913, precision 0.141 against 0.761, 0.826, 0.200 at top 5). Needs the owner's decision on the API default `top_k` |
 
 
