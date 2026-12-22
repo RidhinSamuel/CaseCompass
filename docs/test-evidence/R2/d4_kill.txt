@@ -1,0 +1,25 @@
+parent 24054 kids [24056, 24057, 24058]
+inflight before kill {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '8', '19996')}
+killed 24057
+burst result {429: 32, 200: 3, "RemoteProtocolError('Server di": 5}
+after burst inflight {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '5', '18476')}
+t+0s login -> 200 {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '5', '19074')}
+t+5s login -> 200 {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '5', '19259')}
+t+10s login -> 200 {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '5', '19463')}
+t+15s login -> 200 {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '4', '19432')}
+t+20s login -> 200 {}
+t+25s login -> 200 {}
+t+30s login -> 200 {}
+t+35s login -> 200 {}
+round 2 killed 24058
+round 2 {"RemoteProtocolError('Server di": 4, 200: 4, 429: 32} {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '4', '18335')}
+round 3 killed 28488
+round 3 {"RemoteProtocolError('Server di": 19, 429: 21} {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '8', '19897')}
+waiting 25s with logins every 5s
+429 {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '8', '7772')}
+200 {}
+200 {}
+200 {}
+200 {}
+200 {}
+final burst of 8 correct logins: {200: 8} single: 200

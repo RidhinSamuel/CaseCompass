@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import json;d=json.load(open('eval/results/v4.json'));print(d['split'],d['n_questions'])
+                                                                           ~^^^^^^^^^^^^^^^
+KeyError: 'n_questions'
+committed v4.json split: 
+v4 1 answerable questions {'context_precision': 0.2, 'context_recall': 1.0, 'hit@5': 1.0, 'mrr@10': 0.5, 'ndcg@10': 0.6309}
+after dev run with --out v4.json: dev 1
+ M eval/results/v4.json
+FileNotFoundError: [Errno 2] No such file or directory: '<repo>/backend/eval/results/../../../../tmp/u1_escape.json'
+ls: cannot access '/tmp/u1_escape.json': No such file or directory
+Updated 1 path from the index

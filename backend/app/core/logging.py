@@ -3,8 +3,9 @@
 Stdlib logging to stdout, in one of two formats (`LOG_FORMAT`): `text` (default, one compact
 line with the request id) or `json` (one object per line: ts, level, logger, message,
 request_id, job_id when a worker job runs, exc). Every line goes through `SecretRedactingFilter`, which masks bearer tokens,
-`password=`/`token=`/`api_key=`-style values, JSON secret fields, cookie tokens and the
-password in connection URLs. The request id comes from `app.core.observability`.
+the value of an `Authorization:` header, `password=`/`token=`/`api_key=`-style values (quoted
+or not, also in a Python dict repr), JSON secret fields, `?key=` query parameters, cookie
+tokens and the password in connection URLs (also with an empty user). The request id comes from `app.core.observability`.
 """
 import json
 import logging
@@ -19,12 +20,19 @@ _SECRET_WORDS = r"(?:password|passwd|secret|token|api[_-]?key|access_token|refre
 _PATTERNS = [
     # Authorization: Bearer xxx / Basic xxx
     (re.compile(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+"), rf"\1 {_MASK}"),
+    # Authorization: <any scheme> xxx (Token, Digest, ...): the whole value is masked
+    (re.compile(r"(?i)(\bauthorization\s*:\s*)(?:[A-Za-z]+\s+)?[^\s;,\"']+"), rf"\1{_MASK}"),
     # "password": "xxx"  (JSON)
     (re.compile(rf'(?i)("[A-Za-z0-9_]*{_SECRET_WORDS}[A-Za-z0-9_]*"\s*:\s*")[^"]*(")'), rf"\1{_MASK}\2"),
+    # password="xxx", password='xxx', {'password': 'xxx'}: a quoted value, spaces included
+    (re.compile(rf"""(?i)(\b[A-Za-z0-9_]*{_SECRET_WORDS}[A-Za-z0-9_]*["']?\s*[=:]\s*)(["']).*?\2"""),
+     rf"\1\2{_MASK}\2"),
+    # ?key=xxx / &key=xxx (Gemini sends its API key as a query parameter)
+    (re.compile(r"(?i)([?&]key=)[^\s&#\"']+"), rf"\1{_MASK}"),
     # password=xxx, GEMINI_API_KEY=xxx, access_token=xxx (stops at whitespace, ; & , quote)
     (re.compile(rf"(?i)(\b[A-Za-z0-9_]*{_SECRET_WORDS}[A-Za-z0-9_]*\s*[=:]\s*)[^\s;&,\"']+"), rf"\1{_MASK}"),
-    # scheme://user:password@host
-    (re.compile(r"(://[^/\s:@]+:)[^@/\s]+(@)"), rf"\1{_MASK}\2"),
+    # scheme://user:password@host, also with an empty user (redis://:password@host)
+    (re.compile(r"(://[^/\s:@]*:)[^@/\s]+(@)"), rf"\1{_MASK}\2"),
 ]
 
 
