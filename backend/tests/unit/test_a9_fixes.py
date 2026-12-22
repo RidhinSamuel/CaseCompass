@@ -1,6 +1,5 @@
 """Fixes for the A9 tester's defects T-A9-1 (broker state), T-A9-2 (log forging), T-A9-3
 (request-id regex) and T-A9-5 (wall-clock cache budget in unit tests)."""
-import asyncio
 import json
 import logging
 

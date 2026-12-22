@@ -33,15 +33,35 @@ access_log = logging.getLogger("app.access")
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 
-_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_ID_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")  # used with fullmatch: `$` accepts "abc\n"
 BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0)
 UNMATCHED = "unmatched"
 OVERFLOW = "overflow"
 
 
+def escape_control(text: str) -> str:
+    """Make `text` safe for one log line: CR, LF, tab, ESC and every other control character
+    (and the Unicode line separators) become visible escapes, so a client-controlled value such
+    as a percent-decoded URL path cannot start a forged log line (T-A9-2)."""
+    out = []
+    for ch in text:
+        o = ord(ch)
+        if ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif o < 0x20 or o == 0x7F or 0x80 <= o <= 0x9F or o in (0x2028, 0x2029):
+            out.append(f"\\x{o:02x}" if o <= 0xFF else f"\\u{o:04x}")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def new_request_id(incoming: str | None) -> str:
     """The client's id if it is safe to echo and log, else a fresh one."""
-    if incoming and _ID_RE.match(incoming):
+    if incoming and _ID_RE.fullmatch(incoming):
         return incoming
     return uuid.uuid4().hex
 
@@ -164,7 +184,7 @@ class RequestContextMiddleware:
             method = scope.get("method", "-")
             metrics.observe_request(method, route, status, elapsed)
             access_log.info(
-                "%s %s %d %.1fms", method, scope.get("path", ""), status, elapsed * 1000
+                "%s %s %d %.1fms", escape_control(method), escape_control(scope.get("path", "")), status, elapsed * 1000
             )
             if not failed:
                 request_id_var.reset(token)
@@ -174,4 +194,4 @@ def metrics_response_body() -> str:
     return metrics.render()
 
 
-__all__ = ["Metrics", "RequestContextMiddleware", "metrics", "new_request_id", "request_id_var", "settings"]
+__all__ = ["Metrics", "escape_control", "RequestContextMiddleware", "metrics", "new_request_id", "request_id_var", "settings"]

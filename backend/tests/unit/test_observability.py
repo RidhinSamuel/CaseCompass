@@ -219,6 +219,7 @@ def test_ready_reports_the_broker_without_changing_the_status(client, monkeypatc
 
     monkeypatch.setattr(health, "engine", _Engine())
     monkeypatch.setattr(rabbitmq, "_connection", None)
+    monkeypatch.setattr(rabbitmq, "_up", False)
     r = client.get("/ready")
     assert r.status_code == 200 and r.json()["rabbitmq"] == "down"
 
@@ -226,6 +227,7 @@ def test_ready_reports_the_broker_without_changing_the_status(client, monkeypatc
         is_closed = False
 
     monkeypatch.setattr(rabbitmq, "_connection", _Open())
+    monkeypatch.setattr(rabbitmq, "_up", True)
     r = client.get("/ready")
     assert r.status_code == 200 and r.json()["rabbitmq"] == "up"
 

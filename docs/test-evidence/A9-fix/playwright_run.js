@@ -1,0 +1,42 @@
+// A9 fix re-run: register, paste text, wait for ready, search; plus the two server-side fixes.
+// Run from e2e/:  CHROME=/path/to/chrome node ../docs/test-evidence/A9-fix/playwright_run.js
+const { chromium } = require('playwright');
+const path = require('path');
+const OUT = path.resolve(__dirname);
+const BASE = process.env.BASE || 'http://localhost:5199';
+const results = [];
+const check = (name, ok, extra = '') => { results.push({ name, ok }); console.log(ok ? 'PASS' : 'FAIL', name, extra); };
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox'] });
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' })).newPage();
+  const shot = (n) => page.screenshot({ path: `${OUT}/${n}.jpg`, type: 'jpeg', quality: 70, fullPage: true });
+  let missing = 0, seen = 0;
+  page.on('response', (r) => { if (r.url().includes('/api/')) { seen++; if (!r.headers()['x-request-id']) missing++; } });
+  await page.goto(`${BASE}/register`);
+  await page.getByLabel('Full Name').fill('A9 Fix Tester');
+  await page.getByLabel('Email Address').fill(`a9fix-${Date.now()}@example.com`);
+  await page.getByLabel('Password').fill('correct-horse-battery');
+  await shot('01-register');
+  await page.getByRole('button', { name: /create|register|sign up/i }).click();
+  await page.waitForURL(/dashboard/, { timeout: 20000 });
+  await page.goto(`${BASE}/documents`);
+  await page.getByRole('button', { name: 'Paste text' }).click();
+  await page.getByLabel(/Document Title/).fill('Pasted judgment');
+  await page.getByLabel(/Case ID/).fill('A9-FIX');
+  await page.getByLabel(/Case Text Content/).fill('The court held that the builder must pay compensation at nine percent per annum for delay in handing over possession.');
+  await page.getByRole('button', { name: /Queue Ingestion Job/ }).click();
+  await page.getByText(/Document uploaded/).waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('.badge')].some((b) => b.textContent.trim() === 'ready'), null, { timeout: 120000 });
+  check('pasted document reaches ready', true);
+  await shot('02-documents-ready');
+  await page.goto(`${BASE}/search`);
+  await page.getByPlaceholder(/Ask a legal question/).fill('What rate of compensation for delay?');
+  await page.getByRole('button', { name: 'Run Search' }).click();
+  await page.getByText(/FAKE-LLM-ANSWER/).waitFor({ timeout: 60000 });
+  check('search shows passage', (await page.getByText(/nine percent per annum/).count()) > 0);
+  await shot('03-search-result');
+  check('every /api response had X-Request-ID', missing === 0 && seen > 5, `${seen} responses`);
+  console.log(JSON.stringify({ passed: results.filter((r) => r.ok).length, total: results.length }));
+  await browser.close();
+  process.exit(results.every((r) => r.ok) ? 0 : 1);
+})();

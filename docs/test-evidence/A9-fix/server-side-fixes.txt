@@ -1,0 +1,11 @@
+$ curl through nginx with a %0a in the path (T-A9-2), then the API log (text format):
+2026-12-22 10:50:40 INFO     app.access [b56f1e71e45f4ad39fe2030e08af83d3] :: GET /api/zz\n2026-12-22 10:34:12 INFO  app.access [x] :: POST /api/auth/login 200 1.0ms 404 5.2ms$
+
+$ request id with a trailing newline cannot be sent over HTTP/1.1; unit-tested instead (test_a9_fixes.py)
+
+$ /ready, then rabbitmqctl stop_app (T-A9-1); the API publishes nothing, so state comes from aio-pika callbacks
+{"status":"ready","redis":"disabled","rabbitmq":"up"}
+after stop (+3s): {"status":"ready","redis":"disabled","rabbitmq":"down"}
+after stop (+8s): {"status":"ready","redis":"disabled","rabbitmq":"down"}
+after stop (+8s): {"status":"ready","redis":"disabled","rabbitmq":"down"}
+after start_app (+12s): {"status":"ready","redis":"disabled","rabbitmq":"up"}

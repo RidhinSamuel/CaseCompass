@@ -12,7 +12,7 @@ import re
 import sys
 from urllib.parse import urlsplit, urlunsplit
 
-from app.core.observability import request_id_var
+from app.core.observability import escape_control, request_id_var
 
 _MASK = "***"
 _SECRET_WORDS = r"(?:password|passwd|secret|token|api[_-]?key|access_token|refresh_token|authorization)"
@@ -67,8 +67,13 @@ class JsonFormatter(logging.Formatter):
 
 
 class _TextFormatter(logging.Formatter):
+    """One line per record: control characters in the message are escaped (log forging,
+    T-A9-2); a traceback keeps its own lines. Secrets are masked in both."""
+
     def format(self, record: logging.LogRecord) -> str:
-        return redact_secrets(super().format(record))  # also masks the traceback
+        record.msg = escape_control(record.getMessage())
+        record.args = None
+        return redact_secrets(super().format(record))
 
 
 def setup_logging(level: str = "INFO", log_format: str = "text") -> None:
