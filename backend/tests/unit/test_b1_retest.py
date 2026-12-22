@@ -49,9 +49,6 @@ GUARD_PASSES_WRONG_PAIRS = [
 
 
 # ---- T-B1-10: the wording guard is defeated by stop words and symbols ------------------------
-@pytest.mark.xfail(strict=True, reason="T-B1-10: modal verbs, prepositions, conjunctions, "
-                   "quantifiers, pronouns, wh-words, comparison signs, minus signs, fractions and "
-                   "sub-clause letters are dropped before the guard compares the questions")
 @pytest.mark.parametrize(("first", "second", "cos"), GUARD_PASSES_WRONG_PAIRS,
                          ids=[p[1][:40] for p in GUARD_PASSES_WRONG_PAIRS])
 def test_the_guard_refuses_pairs_that_differ_only_in_a_stop_word_or_a_symbol(first, second, cos):
