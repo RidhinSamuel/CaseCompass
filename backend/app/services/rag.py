@@ -4,6 +4,7 @@ The LLM is Google Gemini, called through its OpenAI-compatible API.
 Requires `GEMINI_API_KEY`.
 """
 import logging
+import time
 import uuid
 from functools import lru_cache
 
@@ -11,6 +12,7 @@ from openai import APIConnectionError, APIStatusError, OpenAI, RateLimitError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.observability import metrics
 from app.core.rate_limit import SlidingWindowLimiter
 from app.schemas.document import SearchHit, SearchResponse
 from app.services.embeddings import embed_query
@@ -108,32 +110,40 @@ def _generate(messages: list[dict[str, str]]) -> str:
     """Call the LLM, translating provider failures into LLMUnavailableError."""
     if not settings.gemini_api_key:
         log.error("GEMINI_API_KEY is not set; cannot generate answers")
+        metrics.count_llm_error("not_configured")
         raise LLMUnavailableError("AI answers are not configured on this server.")
 
     wait = llm_limiter.hit("llm")
     if wait is not None:
+        metrics.count_llm_error("local_rate_limit")
         raise LLMUnavailableError(
             "The AI service is handling too many questions right now. Please try again shortly.",
             status_code=429,
             retry_after=wait,
         )
 
+    start = time.perf_counter()
     try:
         response = _get_client().chat.completions.create(
             model=settings.gemini_model, messages=messages
         )
     except RateLimitError as exc:
+        metrics.observe_llm(time.perf_counter() - start, "rate_limit")
         log.warning("LLM rate limit or quota exceeded after retries: %s", exc)
         raise LLMUnavailableError(
             "The AI service is rate-limiting requests. Please try again shortly.",
             retry_after=_retry_after(exc) or 60,
         ) from exc
     except APIConnectionError as exc:  # includes timeouts
+        metrics.observe_llm(time.perf_counter() - start, "connection")
         log.warning("LLM unreachable or timed out after retries: %s", exc)
         raise LLMUnavailableError(
             "The AI service did not respond in time. Please try again.", retry_after=15
         ) from exc
     except APIStatusError as exc:
+        metrics.observe_llm(
+            time.perf_counter() - start, "http_5xx" if exc.status_code >= 500 else "http_4xx"
+        )
         log.error("LLM returned HTTP %s: %s", exc.status_code, exc)
         if exc.status_code >= 500:
             raise LLMUnavailableError(
@@ -147,7 +157,9 @@ def _generate(messages: list[dict[str, str]]) -> str:
         ) from exc
 
     if not response.choices:
+        metrics.observe_llm(time.perf_counter() - start, "empty")
         raise LLMUnavailableError("The AI service returned no answer. Please try again.")
+    metrics.observe_llm(time.perf_counter() - start, None)
     return (response.choices[0].message.content or "").strip()
 
 

@@ -119,4 +119,4 @@ over the production defaults (see the summary at the end of the ledger).
 split, schema, no question text in the corpus, ledger is dev-only), `tests/smoke/test_eval_smoke.py`
 (harness on a 3-document subset with no database or models) and
 `tests/functional/test_eval_smoke_db.py` (ingest and run V1 to V3 on Postgres with a hashing
-embedder). They run in CI.
+embedder). They run in CI. The `eval-smoke` CI job also runs the real CLI (`eval.ingest`, then `eval.run` for v0 and v3, dev split, 3 documents, real cached embedding model) and `ci/eval_smoke_check.py` on the result files.

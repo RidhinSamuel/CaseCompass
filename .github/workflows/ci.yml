@@ -195,6 +195,82 @@ jobs:
         run: uv run pytest -m functional
 
   # ------------------------------------------------------------------
+  # Evaluation harness smoke (CC-100, CC-111): the real CLI (`eval.ingest`, `eval.run`) on a
+  # 3-document subset, dev split only (never the held-out test split; eval/guard.py refuses it
+  # without --final), with the real embedding model (cached) and no LLM. Runs the legacy V0 and
+  # the RRF V3 variants (no cross-encoder download) and checks the result files.
+  # ------------------------------------------------------------------
+  eval-smoke:
+    name: Backend • eval harness smoke (3 documents, dev split)
+    runs-on: ubuntu-latest
+    needs: backend-fast
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: case_compass_eval
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      EVAL_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/case_compass_eval
+      EMBEDDING_CACHE_DIR: ${{ github.workspace }}/.model-cache
+      EVAL_DOCS: meera_raghavan,cap_03,cap_04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      # The embedding model (all-MiniLM-L6-v2, ~90 MB) is downloaded once and reused.
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: .model-cache
+          key: fastembed-all-MiniLM-L6-v2-v1
+
+      - name: Create the eval schema
+        env:
+          DATABASE_URL: ${{ env.EVAL_DATABASE_URL }}
+          JWT_SECRET_KEY: ci-secret
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d case_compass_eval -c 'CREATE EXTENSION IF NOT EXISTS vector'
+          uv run alembic upgrade head
+
+      - name: Ingest 3 documents and run V0 and V3 on the dev split
+        env:
+          JWT_SECRET_KEY: ci-secret
+        run: |
+          uv run python -m eval.ingest --docs "$EVAL_DOCS"
+          uv run python -m eval.run --variant v0 --split dev --docs "$EVAL_DOCS" --out ci_smoke_v0.json
+          uv run python -m eval.run --variant v3 --split dev --docs "$EVAL_DOCS" --out ci_smoke_v3.json
+
+      - name: Check the result files
+        run: uv run python ../ci/eval_smoke_check.py ci_smoke_v0.json ci_smoke_v3.json
+
+      - name: The held-out test split was not touched
+        run: |
+          test ! -e eval/results/final_run.lock.json
+          git diff --exit-code -- eval/results
+
+  # ------------------------------------------------------------------
   # RabbitMQ: the real client against a real broker (CC-024 criterion 4, worker contract)
   # ------------------------------------------------------------------
   rabbitmq-integration:

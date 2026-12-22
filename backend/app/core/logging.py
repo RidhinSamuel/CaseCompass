@@ -2,7 +2,7 @@
 
 Stdlib logging to stdout, in one of two formats (`LOG_FORMAT`): `text` (default, one compact
 line with the request id) or `json` (one object per line: ts, level, logger, message,
-request_id, exc). Every line goes through `SecretRedactingFilter`, which masks bearer tokens,
+request_id, job_id when a worker job runs, exc). Every line goes through `SecretRedactingFilter`, which masks bearer tokens,
 `password=`/`token=`/`api_key=`-style values, JSON secret fields, cookie tokens and the
 password in connection URLs. The request id comes from `app.core.observability`.
 """
@@ -12,7 +12,7 @@ import re
 import sys
 from urllib.parse import urlsplit, urlunsplit
 
-from app.core.observability import escape_control, request_id_var
+from app.core.observability import escape_control, job_id_var, request_id_var
 
 _MASK = "***"
 _SECRET_WORDS = r"(?:password|passwd|secret|token|api[_-]?key|access_token|refresh_token|authorization)"
@@ -50,6 +50,15 @@ class _RequestIdFilter(logging.Filter):
         return True
 
 
+class _JobIdFilter(logging.Filter):
+    """` job=<document id>` in worker log lines written while a job runs, else empty."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        job = job_id_var.get()
+        record.job = f" job={job}" if job else ""
+        return True
+
+
 class JsonFormatter(logging.Formatter):
     """One JSON object per line. Secrets in the traceback are masked as well."""
 
@@ -61,6 +70,9 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
             "request_id": getattr(record, "request_id", None) or request_id_var.get() or "-",
         }
+        job = job_id_var.get()
+        if job:
+            data["job_id"] = job
         if record.exc_info:
             data["exc"] = redact_secrets(self.formatException(record.exc_info))
         return json.dumps(data, ensure_ascii=False)
@@ -87,13 +99,14 @@ def setup_logging(level: str = "INFO", log_format: str = "text") -> None:
 
     handler = logging.StreamHandler(sys.stdout)
     handler.addFilter(_RequestIdFilter())
+    handler.addFilter(_JobIdFilter())
     handler.addFilter(SecretRedactingFilter())
     if log_format.lower() == "json":
         handler.setFormatter(JsonFormatter())
     else:
         handler.setFormatter(
             _TextFormatter(
-                "%(asctime)s %(levelname)-8s %(name)s [%(request_id)s] :: %(message)s",
+                "%(asctime)s %(levelname)-8s %(name)s [%(request_id)s]%(job)s :: %(message)s",
                 datefmt="%Y-%m-%d %H:%M:%S",
             )
         )

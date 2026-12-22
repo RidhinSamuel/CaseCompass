@@ -12,9 +12,11 @@ fastembed) is loaded lazily once per process. If it cannot be loaded or fails,
 from __future__ import annotations
 
 import logging
+import time
 from functools import lru_cache
 
 from app.core.config import settings
+from app.core.observability import metrics
 
 log = logging.getLogger(__name__)
 
@@ -32,11 +34,15 @@ def rerank(query: str, passages: list[str]) -> list[float] | None:
     """Relevance score per passage (higher is better), or None on failure."""
     if not passages:
         return []
+    start = time.perf_counter()
     try:
-        return [
+        scores = [
             float(s)
             for s in _model().rerank(query, passages, batch_size=settings.rerank_batch_size)
         ]
     except Exception:  # noqa: BLE001 - re-ranking is an optional quality step
         log.warning("Re-ranker failed; keeping fused order", exc_info=True)
+        metrics.observe_rerank(time.perf_counter() - start, ok=False)
         return None
+    metrics.observe_rerank(time.perf_counter() - start, ok=True)
+    return scores

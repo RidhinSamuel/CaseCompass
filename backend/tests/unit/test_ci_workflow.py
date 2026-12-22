@@ -62,3 +62,15 @@ def test_rabbitmq_job_runs_the_contract_test_against_a_real_broker():
 
 def test_scheduled_runs_do_not_publish_or_need_secrets():
     assert CI["permissions"] == {"contents": "read"}
+
+
+def test_eval_smoke_job_runs_the_cli_on_three_dev_documents_only():
+    """CC-100/CC-111: the eval harness smoke is a CI job and never reads the test split."""
+    job = CI["jobs"]["eval-smoke"]
+    text = _steps_text("eval-smoke")
+    assert "-m eval.ingest" in text and "-m eval.run" in text
+    assert "--split dev" in text and "--split test" not in text and "--split all" not in text
+    assert "--final" not in text
+    assert len(job["env"]["EVAL_DOCS"].split(",")) == 3
+    assert "eval_smoke_check.py" in text
+    assert "actions/cache" in text  # the embedding model is not downloaded on every run
