@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import re
 import uuid
 from typing import Any
 
@@ -131,6 +132,17 @@ async def _queue(document_id: uuid.UUID) -> None:
         )
 
 
+def clean_filename(raw: str | None) -> str:
+    """The client's file name reduced to a plain, display-safe base name (T-A5-2).
+
+    Directory parts (`/` or `\\`, so `../../etc/x.pdf` becomes `x.pdf`) and control
+    characters (NUL, newlines, ...) are dropped. The name is only ever stored and shown; the
+    server never opens a path built from it.
+    """
+    name = re.split(r"[\\/]", raw or "")[-1]
+    return "".join(ch for ch in name if ch.isprintable()).strip()
+
+
 def _get_owned(db: Session, user: User, document_id: uuid.UUID) -> Document:
     """Return the user's document, or 404 (also for other users' documents)."""
     doc = db.get(Document, document_id)
@@ -192,7 +204,7 @@ async def upload_document(
         clean = clean_tags(tags, "tags")
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
-    filename = (file.filename or "").replace("\x00", "")  # Postgres text cannot hold NUL
+    filename = clean_filename(file.filename)
     if not filename.lower().endswith(".pdf"):
         raise HTTPException(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Only .pdf files are supported"

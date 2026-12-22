@@ -5,6 +5,7 @@ tests (the limiter objects are patched) so a 50-request burst crosses them.
 """
 import time
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 
@@ -105,8 +106,8 @@ def test_global_llm_cap_holds_under_parallel_burst_across_users(world, monkeypat
             @staticmethod
             def create(**_kw):
                 calls.append(1)
-                from types import SimpleNamespace as NS
-                return NS(choices=[NS(message=NS(content="ok"))])
+                msg = SimpleNamespace(content="ok")
+                return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
 
         class _Client:
             chat = type("C", (), {"completions": _Completions})()

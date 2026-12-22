@@ -132,10 +132,17 @@ def login(
     # decomposed form could register but never log in (T-A3-5).
     email_key = normalise_email(form.username)
     ip_key = _client_ip(request)
+    # Each attempt reserves a slot BEFORE the password is checked (check and record are one
+    # atomic step), so parallel guesses cannot all slip past a check made before any of them
+    # was counted (T-A5-1). A successful login gives its slots back: only failures count.
+    reserved: list[tuple[SlidingWindowLimiter, str, str | None]] = []
     for limiter, key in ((login_email_limiter, email_key), (login_ip_limiter, ip_key)):
-        wait = limiter.check(key)
+        wait, ticket = limiter.reserve(key)
         if wait is not None:
+            for lim, k, t in reserved:
+                lim.release(k, t)
             raise _too_many(wait, "failed login attempts")
+        reserved.append((limiter, key, ticket))
 
     # Compared lower-cased on both sides: accounts created before email normalisation may
     # still be stored with capitals, and they must keep working without a migration.
@@ -149,10 +156,10 @@ def login(
         form.password, user.hashed_password if user is not None else _DUMMY_HASH
     )
     if user is None or not password_ok or not user.is_active:
-        login_email_limiter.hit(email_key)
-        login_ip_limiter.hit(ip_key)
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
+    for lim, k, t in reserved:
+        lim.release(k, t)
     login_email_limiter.clear(email_key)
     access = create_access_token(subject=str(user.id))
     _set_auth_cookies(response, access, issue_refresh_token(db, user))

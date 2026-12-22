@@ -70,7 +70,7 @@ class SlidingWindowLimiter:
         self._clock = clock
         self._name = name
         self._gate = gate if gate is not None else redis_gate
-        self._hits: dict[str, deque[float]] = {}
+        self._hits: dict[str, deque[tuple[float, str]]] = {}
         self._lock = threading.Lock()
 
     # ---- Redis side ----------------------------------------------------------------------
@@ -78,13 +78,15 @@ class SlidingWindowLimiter:
         digest = hashlib.sha256(key.encode("utf-8", "surrogatepass")).hexdigest()[:32]
         return f"{key_prefix()}rl:{self._name}:{digest}"
 
-    def _shared(self, key: str, record: bool) -> tuple[bool, float | None]:
+    def _shared(
+        self, key: str, record: bool, member: str | None = None
+    ) -> tuple[bool, float | None]:
         """(used Redis?, wait). `used` is False when this call must be counted in process."""
         if self._name is None:
             return False, None
         redis_key = self._redis_key(key)
         window_ms = max(1, int(self.window * 1000))
-        member = uuid.uuid4().hex
+        member = member or uuid.uuid4().hex
 
         def run(client: Any) -> int:
             script = client.register_script(_LUA)
@@ -104,22 +106,45 @@ class SlidingWindowLimiter:
         Returns None when the hit is allowed, otherwise the number of seconds
         until the next hit would be allowed (the hit is then not recorded).
         """
-        if self.limit <= 0:
-            return None
-        used, wait = self._shared(key, record=True)
-        if used:
-            return wait
-        return self._local_hit(key)
+        return self.reserve(key)[0]
 
-    def _local_hit(self, key: str) -> float | None:
+    def reserve(self, key: str) -> tuple[float | None, str | None]:
+        """Like `hit`, and also returns a ticket for the recorded hit (None when nothing was
+        recorded). `release(key, ticket)` takes that one hit back. Check and record are one
+        atomic step, so parallel callers can never record more than `limit` hits (T-A5-1)."""
+        if self.limit <= 0:
+            return None, None
+        ticket = uuid.uuid4().hex
+        used, wait = self._shared(key, record=True, member=ticket)
+        if used:
+            return wait, (ticket if wait is None else None)
+        wait = self._local_hit(key, ticket)
+        return wait, (ticket if wait is None else None)
+
+    def release(self, key: str, ticket: str | None) -> None:
+        """Take back one hit recorded by `reserve` (a successful login is not a failure).
+        Only that hit is removed, never another caller's."""
+        if ticket is None:
+            return
+        with self._lock:
+            hits = self._hits.get(key)
+            if hits:
+                for entry in list(hits):
+                    if entry[1] == ticket:
+                        hits.remove(entry)
+        if self._name is not None:
+            with suppress(RedisUnavailableError):
+                self._gate.call(lambda c: c.zrem(self._redis_key(key), ticket))
+
+    def _local_hit(self, key: str, ticket: str = "") -> float | None:
         now = self._clock()
         with self._lock:
             hits = self._hits.setdefault(key, deque())
-            while hits and hits[0] <= now - self.window:
+            while hits and hits[0][0] <= now - self.window:
                 hits.popleft()
             if len(hits) >= self.limit:
-                return max(hits[0] + self.window - now, 0.0)
-            hits.append(now)
+                return max(hits[0][0] + self.window - now, 0.0)
+            hits.append((now, ticket))
             return None
 
     def check(self, key: str) -> float | None:
@@ -138,10 +163,10 @@ class SlidingWindowLimiter:
             hits = self._hits.get(key)
             if not hits:
                 return None
-            while hits and hits[0] <= now - self.window:
+            while hits and hits[0][0] <= now - self.window:
                 hits.popleft()
             if len(hits) >= self.limit:
-                return max(hits[0] + self.window - now, 0.0)
+                return max(hits[0][0] + self.window - now, 0.0)
             return None
 
     def clear(self, key: str) -> None:
