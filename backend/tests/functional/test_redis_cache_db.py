@@ -615,3 +615,32 @@ def test_migration_0006_adds_the_column_and_roundtrips():
         with SessionLocal() as db:
             db.execute(delete(User).where(User.email == email))
             db.commit()
+
+
+def test_limit_holds_when_the_breaker_closes_in_the_middle_of_a_window(env, monkeypatch):
+    """D7 (CI flake in test_rate_limits: counts exactly doubled). The query cache trips the shared
+    breaker when one request spends more than QUERY_CACHE_BUDGET_MS on Redis (easy on a loaded
+    runner). The limiter then counts in process; when the breaker closes it used to start from an
+    empty Redis count and allow `limit` more hits in the same window (2 x limit in total)."""
+    monkeypatch.setattr(settings, "redis_cooldown_seconds", 0.4)
+    limiter = SlidingWindowLimiter(3, 30, name=f"d7-{uuid.uuid4().hex[:8]}", gate=redis_gate)
+    try:
+        redis_gate.trip()  # a cache lookup was too slow: Redis is skipped for 0.4 s
+        local = [limiter.hit("u") for _ in range(5)]
+        assert local[:3] == [None] * 3 and local[3] is not None  # counted in process
+        time.sleep(0.5)  # breaker closed, Redis answers again
+        after = [limiter.hit("u") for _ in range(3)]
+        assert all(w is not None and 0 < w <= 30 for w in after), after
+        assert limiter.check("u") is not None
+    finally:
+        limiter.reset()
+
+
+def test_a_hit_counted_in_redis_still_counts_when_redis_is_back_after_a_fallback(env):
+    limiter = SlidingWindowLimiter(2, 30, name=f"d7-{uuid.uuid4().hex[:8]}", gate=redis_gate)
+    try:
+        assert limiter.hit("u") is None  # in Redis
+        assert limiter.hit("u") is None
+        assert limiter.hit("u") is not None
+    finally:
+        limiter.reset()

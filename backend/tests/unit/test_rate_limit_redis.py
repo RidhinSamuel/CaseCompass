@@ -196,14 +196,19 @@ def test_redis_dying_mid_run_switches_to_process_counts_without_an_error():
     assert limiter.hit("u") is not None  # and it still limits
 
 
-def test_recovery_goes_back_to_the_shared_counters():
+def test_recovery_goes_back_to_the_shared_counters_and_keeps_the_hits_counted_meanwhile():
+    """D7: a hit counted in memory while Redis was skipped still counts after Redis is back (it
+    used to be forgotten, so the window allowed up to 2 x limit hits)."""
     client = fake_client()
     gate = gate_with(client)
-    limiter = SlidingWindowLimiter(1, 60, name="x", gate=gate)
+    clock = [0.0]
+    limiter = SlidingWindowLimiter(1, 60, clock=lambda: clock[0], name="x", gate=gate)
     gate.use_client(DeadRedis())
-    limiter.hit("u")
+    assert limiter.hit("u") is None  # counted in process
     gate.use_client(client)  # Redis is back
-    assert limiter.hit("u") is None  # the shared counter is fresh
+    assert limiter.hit("u") is not None  # the in-process hit is still inside the window
+    clock[0] = 61.0  # the window has passed
+    assert limiter.hit("u") is None  # now counted in the shared counter
     assert limiter.hit("u") is not None
 
 

@@ -2,8 +2,9 @@
 
 The post-check replaces a correct, cited answer with the "could not verify an answer" sentence
 when a number is written in another form than in the passage. Each case below is a normal,
-correct answer; the strict xfail marks the defect until the check compares values, not strings.
-Cases that stay green are the controls (the check must keep working for the attack it is for).
+correct answer. They were strict xfail until D7 fixed the check (it now compares normalised
+values, not strings) and are now plain regression tests. The controls stay green (the check must
+keep working for the attack it is for).
 """
 import pytest
 
@@ -29,8 +30,6 @@ CASES_FALSE_POSITIVE = [
 
 
 @pytest.mark.parametrize("name,passage,answer", CASES_FALSE_POSITIVE, ids=[c[0] for c in CASES_FALSE_POSITIVE])
-@pytest.mark.xfail(strict=True, reason="T-R1-1: check_answer compares number strings, so a correct answer "
-                                       "with the same value in another form is replaced")
 def test_correct_answer_with_same_value_in_another_form_is_kept(name, passage, answer):
     assert rag.check_answer(answer, [passage, "An unrelated second passage."]) == answer.strip()
 

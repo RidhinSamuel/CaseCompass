@@ -8,7 +8,10 @@ so replicas with different clocks agree.
 If Redis is not configured, unreachable, or errors, the limiter uses this process's own memory
 instead (and `core/redis_client.py` logs the outage once a minute). It never lets a request
 through unlimited because Redis is down: with N processes the limit is then up to N times the
-setting, until Redis is back. A limiter without a `name` is purely in process (its
+setting, until Redis is back. Hits counted in memory during such a stretch still count against
+the limit once Redis answers again (until they leave the window); the other direction is not
+covered: hits recorded in Redis before an outage are unknown to the in-process count, so a
+breaker that opens mid-window can still allow up to `limit` more hits in this process. A limiter without a `name` is purely in process (its
 `clock` is only used there).
 
 Keys in Redis are hashed (`cc:{env}:rl:{name}:{sha256(key)}`): emails and IPs never appear in
@@ -28,16 +31,24 @@ from app.core.redis_client import RedisGate, RedisUnavailableError, key_prefix, 
 
 log = logging.getLogger(__name__)
 
-# KEYS[1] = sorted set of hit timestamps (ms). ARGV = window ms, limit, record (1/0), member.
+# KEYS[1] = sorted set of hit timestamps (ms). ARGV = window ms, limit, record (1/0), member,
+# hits this process counted in memory while Redis was skipped and that are still inside the
+# window (D7: they count against the limit, so a breaker that closes mid-window does not give a
+# fresh allowance), ms until the oldest of those expires.
 # Returns -1 when a hit is allowed (and recorded when `record` is 1), else the ms to wait.
 _LUA = """
 local t = redis.call('TIME')
 local now = t[1] * 1000 + math.floor(t[2] / 1000)
 local window = tonumber(ARGV[1])
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
-if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[2]) then
-  local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
-  local wait = tonumber(oldest[2]) + window - now
+local used = redis.call('ZCARD', KEYS[1])
+if used + tonumber(ARGV[5]) >= tonumber(ARGV[2]) then
+  local wait = tonumber(ARGV[6])
+  if used > 0 then
+    local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+    local w = tonumber(oldest[2]) + window - now
+    if tonumber(ARGV[5]) == 0 or w < wait then wait = w end
+  end
   if wait < 0 then wait = 0 end
   return wait
 end
@@ -85,17 +96,33 @@ class SlidingWindowLimiter:
         redis_key = self._redis_key(key)
         window_ms = max(1, int(self.window * 1000))
         member = uuid.uuid4().hex
+        local_hits, local_wait = self._local_active(key)
 
         def run(client: Any) -> int:
             script = client.register_script(_LUA)
             return int(script(keys=[redis_key],
-                              args=[window_ms, self.limit, 1 if record else 0, member]))
+                              args=[window_ms, self.limit, 1 if record else 0, member,
+                                    local_hits, int(local_wait * 1000)]))
 
         try:
             wait_ms = self._gate.call(run)
         except RedisUnavailableError:
             return False, None
         return True, (None if wait_ms < 0 else wait_ms / 1000.0)
+
+    def _local_active(self, key: str) -> tuple[int, float]:
+        """(hits counted in this process that are still inside the window, seconds until the
+        oldest expires). Non-zero only after a stretch in which Redis was skipped."""
+        with self._lock:
+            hits = self._hits.get(key)
+            if not hits:
+                return 0, 0.0
+            now = self._clock()
+            while hits and hits[0] <= now - self.window:
+                hits.popleft()
+            if not hits:
+                return 0, 0.0
+            return len(hits), max(hits[0] + self.window - now, 0.0)
 
     # ---- public contract -----------------------------------------------------------------
     def hit(self, key: str) -> float | None:
