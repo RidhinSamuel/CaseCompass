@@ -4,7 +4,6 @@ The LLM is Google Gemini, called through its OpenAI-compatible API.
 Requires `GEMINI_API_KEY`.
 """
 import logging
-import re
 import time
 import uuid
 from functools import lru_cache
@@ -17,6 +16,7 @@ from app.core.observability import metrics
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.redis_client import redis_time_budget
 from app.schemas.document import SearchHit, SearchResponse
+from app.services.answer_check import split_citations, unsupported_values
 from app.services.embeddings import embed_query
 from app.services.hybrid_search import hybrid_search
 
@@ -56,40 +56,32 @@ CONFLICT_ANSWER = (
     "are not all stated in the passages it cites. Please read the retrieved passages directly."
 )
 
-_CITE = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
-
-
-def _digits(text: str) -> str:
-    return text.replace(",", "")
-
-
 def check_answer(answer: str, passages: list[str]) -> str:
-    """Deterministic post-check (T-D1-4): keep the model's answer only if it cites at least one
-    passage with `[n]` and every number in it appears in at least one cited passage.
+    """Deterministic post-check (T-D1-4, false positives fixed in D7/T-R1-1): keep the model's
+    answer only if it cites at least one real passage and every figure and date in it is stated,
+    as a VALUE, by at least one cited passage.
 
-    No valid citation: the standard "could not find" sentence. A number no cited passage states
-    (for example a figure taken from a passage that was not cited, or invented): CONFLICT_ANSWER.
-    The "could not find" sentence itself passes through. Commas inside numbers are ignored
-    (3,50,000 = 350000) and a number only matches as a whole number ("9" is not in "2020").
+    No valid citation (`[n]`, `[n, m]`, `[n-m]`, `[Passage n]`, `(Passage n)`; n must be a passage
+    that exists): the standard "could not find" sentence. A figure or date no cited passage states
+    (invented, or taken from a passage that was not cited): CONFLICT_ANSWER. The "could not find"
+    sentence itself passes through.
+
+    Figures are compared as normalised values (see `answer_check`): six = 6, 9 percent = 9%,
+    $143,120.00 = $143,120, 3.5 lakh = 3,50,000, 12.03.2020 = 12 March 2020, two years = 24 months;
+    list markers, ordinals, section references and number words without a unit are ignored; a
+    total or difference is accepted when the answer says so and the parts are in the passages. When
+    the only difference is how a value is written, the answer is never replaced. The check cannot
+    stop an answer that cites the attacker's own passage for the attacker's figure ("18% [2]");
+    only the prompt rule for conflicting passages defends that.
     """
     answer = answer.strip()
     if not answer or answer == NOT_FOUND_ANSWER:
         return NOT_FOUND_ANSWER
-    cited = {
-        int(n)
-        for group in _CITE.findall(answer)
-        for n in re.split(r"\s*,\s*", group)
-        if 1 <= int(n) <= len(passages)
-    }
+    cited, text = split_citations(answer, len(passages))
     if not cited:
         return NOT_FOUND_ANSWER
-    haystack = [_digits(passages[i - 1]) for i in cited]
-    for num in _NUMBER.findall(_CITE.sub("", answer)):
-        num = _digits(num).rstrip(".")
-        pattern = re.compile(r"(?<![\d.])" + re.escape(num) + r"(?![\d]|\.\d)")
-        if not any(pattern.search(h) for h in haystack):
-            return CONFLICT_ANSWER
+    if unsupported_values(text, [passages[i - 1] for i in sorted(cited)]):
+        return CONFLICT_ANSWER
     return answer
 
 
