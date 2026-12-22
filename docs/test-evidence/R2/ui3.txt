@@ -1,0 +1,9 @@
+18454/tcp:          
+T-D6-6 reload while down: url "http://localhost:5452/documents"
+alert text ["Cannot reach the server, try again.\n\nRetry"]
+retry button 1
+T-D6-6 login while down ["Cannot reach the server, try again."]
+body has Invalid? false
+after backend back + Retry: url "http://localhost:5452/documents"
+signed in 1
+after cookies cleared: url "http://localhost:5452/login"

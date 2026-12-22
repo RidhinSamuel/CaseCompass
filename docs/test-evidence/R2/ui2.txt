@@ -1,0 +1,20 @@
+T-D6-1 select @320 {"selectWidth":174,"vw":320,"longOpt":{"t":"LONG-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…","title":"LONG-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","v":"LONG-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+T-D6-1 select @1360 {"selectWidth":345,"vw":1360,"longOpt":{"t":"LONG-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…","title":"LONG-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","v":"LONG-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+T-D6-2 documents @320 {"overflow":0,"chipRight":251,"chipH":25,"vw":320}
+T-D6-7 menu open, aria-expanded "true"
+focus after Tab into menu "A:Dashboard"
+T-D6-7 after Escape focus "BUTTON[Menu]:"
+expanded "false"
+focus on 2nd link "A:Search"
+T-D6-7 after following link, url "http://localhost:5452/search"
+focus after link "MAIN#main"
+main tabindex {"id":"main","tabindex":"-1","isActive":true}
+skip link focused "A:Skip to content"
+after skip link activate "MAIN#main"
+next Tab "INPUT#doc-title"
+menu visible after widen true
+T-D6-8 print visibility {"sidebar":"none","topbar":"absent","searchCard":"none","skip":"none","buttons":[],"bodyBg":"rgb(255, 255, 255)","bodyBefore":"none","bodyAfter":"none","color":"rgb(0, 0, 0)","mainPad":"0px"}
+T-D6-9 forced colors nav [{"t":"Dashboard","cur":null,"outline":"none 3px","borderLeft":"solid 1px rgb(0, 0, 159)","bg":"rgba(255, 255, 255, 0)","fw":"400"},{"t":"Search","cur":null,"outline":"none 3px","borderLeft":"solid 1px rgb(0, 0, 159)","bg":"rgba(255, 255, 255, 0)","fw":"400"},{"t":"Documents","cur":"page","outline":"solid 2px","borderLeft":"solid 6px rgba(5, 0, 73, 0.8)","bg":"rgb(255, 255, 255)","fw":"600"},{"t":"Cases","cur":null,"outline":"none 3px","borderLeft":"solid 1px rgb(0, 0, 159)","bg":"rgba(255, 255, 255, 0)","fw":"400"},{"t":"Settings","cur":null,"outline":"none 3px","borderLeft":"solid 1px rgb(0, 0, 159)","bg":"rgba(255, 255, 255, 0)","fw":"400"}]
+forced colors inputs/buttons borders {"input":"solid 1px","select":"solid 1px","btn":"solid 1px","badge":null}
+T-D6-10 light {"color":"rgb(90, 96, 128)","opacity":"1","inputOpacity":"1","bg":"rgb(255, 255, 255)","ph":"advocate@example.com","effectiveRatioOverInputBg":"6.14"}
+T-D6-10 dark {"color":"rgb(174, 182, 220)","opacity":"1","inputOpacity":"1","bg":"rgb(13, 18, 48)","ph":"advocate@example.com","effectiveRatioOverInputBg":"9.18"}
