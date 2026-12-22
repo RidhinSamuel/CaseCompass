@@ -74,6 +74,7 @@ markers = [
     "unit: isolated unit tests",
     "functional: end-to-end functional tests",
     "security: security tests (prompt injection etc.)",
+    "rabbitmq: needs a real RabbitMQ (RABBITMQ_TEST_URL); run by the rabbitmq-integration CI job",
 ]
 
 [tool.ruff.lint.flake8-bugbear]

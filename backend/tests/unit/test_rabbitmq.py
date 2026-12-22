@@ -86,11 +86,18 @@ class FakeChannel:
         return False
 
 
+class _Callbacks:
+    def add(self, fn, weak=False):
+        pass
+
+
 class FakeConnection:
     is_closed = False
 
     def __init__(self, channel):
         self._channel = channel
+        self.close_callbacks = _Callbacks()
+        self.reconnect_callbacks = _Callbacks()
 
     def channel(self):
         return self._channel

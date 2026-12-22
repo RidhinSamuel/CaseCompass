@@ -158,4 +158,6 @@ def test_ready_reports_redis_but_stays_200(client, kind, expected, monkeypatch):
         redis_gate.use_client(DeadRedis())
     r = client.get("/ready")
     assert r.status_code == 200
-    assert r.json() == {"status": "ready", "redis": expected}
+    body = r.json()
+    assert body.pop("rabbitmq") in {"up", "down"}
+    assert body == {"status": "ready", "redis": expected}

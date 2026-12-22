@@ -15,6 +15,7 @@ from aio_pika.abc import AbstractRobustConnection
 
 from app.core.config import settings
 from app.core.logging import redact_url
+from app.core.observability import metrics
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +41,10 @@ class RabbitMQClient:
         self.queue_name = queue_name
         self._connection: AbstractRobustConnection | None = None
         self._lock = asyncio.Lock()
+        # Broker state seen by this process. An aio-pika robust connection keeps
+        # `is_closed == False` while it reconnects, so the state is tracked with its close and
+        # reconnect callbacks and with the outcome of publishes (T-A9-1).
+        self._up = False
 
     async def connect(self) -> AbstractRobustConnection:
         """Establish a robust connection with auto-reconnect."""
@@ -47,6 +52,9 @@ class RabbitMQClient:
             if self._connection is None or self._connection.is_closed:
                 log.info("Connecting to RabbitMQ at %s", redact_url(self.url))
                 self._connection = await aio_pika.connect_robust(self.url)
+                self._connection.close_callbacks.add(self._on_connection_lost)
+                self._connection.reconnect_callbacks.add(self._on_connection_restored)
+                self._up = True
         return self._connection
 
     async def connect_with_retry(
@@ -78,7 +86,25 @@ class RabbitMQClient:
                 )
                 await asyncio.sleep(delay)
 
+    async def _on_connection_lost(self, *_args: Any) -> None:
+        self._up = False
+        log.warning("RabbitMQ connection lost; reconnecting")
+
+    async def _on_connection_restored(self, *_args: Any) -> None:
+        self._up = True
+        log.info("RabbitMQ connection restored")
+
+    @property
+    def is_connected(self) -> bool:
+        """True while the broker connection is believed usable. Local state, no network call.
+
+        False before the first connect, after the connection was lost (until aio-pika reports
+        it restored), after a failed publish, and after `close()`.
+        """
+        return self._up and self._connection is not None and not self._connection.is_closed
+
     async def close(self) -> None:
+        self._up = False
         if self._connection and not self._connection.is_closed:
             await self._connection.close()
             log.info("RabbitMQ connection closed")
@@ -94,14 +120,20 @@ class RabbitMQClient:
     async def publish(self, payload: dict[str, Any]) -> None:
         """Publish a durable message to the ingest queue."""
         conn = await self.connect()
-        async with conn.channel() as channel:
-            # Declare here to be safe on cold starts. Idempotent.
-            queue = await channel.declare_queue(self.queue_name, durable=True)
-            await channel.default_exchange.publish(
-                _message(json.dumps(payload).encode("utf-8")),
-                routing_key=queue.name,
-            )
-            log.debug("Published message to %s: %s", self.queue_name, payload)
+        try:
+            async with conn.channel() as channel:
+                # Declare here to be safe on cold starts. Idempotent.
+                queue = await channel.declare_queue(self.queue_name, durable=True)
+                await channel.default_exchange.publish(
+                    _message(json.dumps(payload).encode("utf-8")),
+                    routing_key=queue.name,
+                )
+        except Exception:
+            self._up = False
+            raise
+        self._up = True
+        metrics.queue_published()
+        log.debug("Published message to %s: %s", self.queue_name, payload)
 
     async def _declare_queues(self, channel: Any) -> Any:
         """Declare the work queue, the delayed-retry queue and the dead-letter queue.

@@ -1,0 +1,15 @@
+{"ts": "2026-12-22T10:05:01.278Z", "level": "INFO", "logger": "app.access", "message": "GET /ready 200 28.0ms", "request_id": "b73a81802b5048b1a7f68f3d6d146182"}
+{"ts": "2026-12-22T10:05:02.259Z", "level": "INFO", "logger": "app.access", "message": "GET /api/auth/me 401 9.1ms", "request_id": "c10c365ec8ff43f18e5f8fc794cb5dab"}
+{"ts": "2026-12-22T10:05:02.267Z", "level": "INFO", "logger": "app.access", "message": "POST /api/auth/refresh 401 2.2ms", "request_id": "36afc1648b4e4218bbb8bbb9c33dab3d"}
+{"ts": "2026-12-22T10:05:02.943Z", "level": "INFO", "logger": "app.access", "message": "POST /api/auth/register 201 353.0ms", "request_id": "8182733d350b4eff9e198402a4e41c7d"}
+{"ts": "2026-12-22T10:05:03.271Z", "level": "INFO", "logger": "app.access", "message": "POST /api/auth/login 200 323.3ms", "request_id": "11e8c5c2f36e47d28900f6bb800ac9b2"}
+{"ts": "2026-12-22T10:05:03.284Z", "level": "INFO", "logger": "app.access", "message": "GET /api/auth/me 200 9.2ms", "request_id": "535959240a134296be5a0c753d7e2706"}
+{"ts": "2026-12-22T10:05:03.331Z", "level": "INFO", "logger": "app.access", "message": "GET /api/documents 200 29.5ms", "request_id": "2ab60bff68b845b899efaa4aeb089344"}
+{"ts": "2026-12-22T10:05:03.348Z", "level": "INFO", "logger": "app.access", "message": "GET /api/cases 200 32.8ms", "request_id": "0455d3084e4346a19f15d09c1680ff85"}
+{"ts": "2026-12-22T10:05:03.586Z", "level": "INFO", "logger": "app.access", "message": "GET /api/auth/me 200 57.2ms", "request_id": "f063a0fe3fd24afcae3c0c4e8093959b"}
+{"ts": "2026-12-22T10:05:03.631Z", "level": "INFO", "logger": "app.access", "message": "GET /api/documents 200 21.9ms", "request_id": "7363a1cd7c724dd6a5fdc3e6e7d0ac5b"}
+{"ts": "2026-12-22T10:05:03.902Z", "level": "INFO", "logger": "app.access", "message": "POST /api/documents 201 30.0ms", "request_id": "698ea1d5c623498c952eaaca5d825241"}
+{"ts": "2026-12-22T10:05:03.916Z", "level": "INFO", "logger": "app.access", "message": "GET /api/documents 200 6.6ms", "request_id": "d1af6dbece7b4afaa64dd91c0dff66b3"}
+{"ts": "2026-12-22T10:05:03.902Z", "level": "INFO", "logger": "app.access", "message": "POST /api/documents 201 30.0ms", "request_id": "698ea1d5c623498c952eaaca5d825241"}
+{"ts": "2026-12-22T10:05:04.738Z", "level": "INFO", "logger": "app.access", "message": "POST /api/documents/upload 201 252.6ms", "request_id": "12bb2bf0cead4c3ca7d73a2e269c24c2"}
+{"ts": "2026-12-22T10:05:12.227Z", "level": "INFO", "logger": "app.access", "message": "POST /api/search 200 4124.1ms", "request_id": "131e1b7f127d46f98e6660b4325a9daf"}

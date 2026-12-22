@@ -59,4 +59,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # believes (addresses or networks, comma separated; T-A3-12). The default trusts nobody but
 # loopback; docker-compose.yml sets it to the frontend (nginx) container's fixed address. Never
 # use '*' unless every connection to the API comes through a proxy that replaces the header.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips=\"$FORWARDED_ALLOW_IPS\""]
+# --no-access-log: uvicorn's own access log prints the query string and has no request id; the app
+# writes its own `app.access` line (method, path without query, status, ms, request id; CC-104).
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2} --proxy-headers --no-access-log --forwarded-allow-ips=\"$FORWARDED_ALLOW_IPS\""]

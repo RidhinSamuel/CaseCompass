@@ -50,7 +50,7 @@ def test_ready_endpoint(client, monkeypatch, no_redis):
     monkeypatch.setattr(health, "engine", _HealthyEngine())
     r = client.get("/ready")
     assert r.status_code == 200
-    assert r.json() == {"status": "ready", "redis": "disabled"}
+    assert r.json() == {"status": "ready", "redis": "disabled", "rabbitmq": "down"}
 
 
 @pytest.mark.smoke

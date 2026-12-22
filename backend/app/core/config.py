@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     app_env: str = Field(default="development", alias="APP_ENV")
     debug: bool = Field(default=False, alias="DEBUG")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+    # `text` (one compact line) or `json` (one object per line) on stdout (CC-104).
+    log_format: str = Field(default="text", alias="LOG_FORMAT")
+    # File the ingest worker touches every 15 s; the container healthcheck reads its age.
+    worker_heartbeat_file: str = Field(
+        default="/tmp/worker.heartbeat", alias="WORKER_HEARTBEAT_FILE"
+    )
+    # GET /metrics (Prometheus text). Not proxied by the shipped nginx; see README section 12.
+    metrics_enabled: bool = Field(default=True, alias="METRICS_ENABLED")
 
     # --- Database (Postgres + pgvector) ---
     database_url: str = Field(

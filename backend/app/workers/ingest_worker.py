@@ -46,6 +46,7 @@ from app.queue.rabbitmq import TransientError, rabbitmq
 from app.services.chunker import chunk_text
 from app.services.docs_version import bump_docs_version
 from app.services.embeddings import embed_texts
+from app.workers.heartbeat import heartbeat_forever
 from app.workers.ingest_meta import (
     failure_state,
     ingest_state,
@@ -370,7 +371,7 @@ async def _sweep_forever(stop: asyncio.Event) -> None:
 
 
 async def main() -> None:
-    setup_logging()
+    setup_logging(settings.log_level, settings.log_format)
     log.info("Starting Case Compass ingest worker")
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -378,6 +379,7 @@ async def main() -> None:
         with suppress(NotImplementedError):  # not available on Windows event loops
             loop.add_signal_handler(sig, stop.set)
 
+    beat = asyncio.create_task(heartbeat_forever(stop))
     sweeper = None
     if settings.ingest_sweep_interval_seconds > 0:
         sweeper = asyncio.create_task(_sweep_forever(stop))
@@ -385,6 +387,7 @@ async def main() -> None:
         await rabbitmq.consume(handle_message, prefetch=4, stop_event=stop)
     finally:
         stop.set()
+        await beat
         if sweeper:
             await sweeper
         await rabbitmq.close()
