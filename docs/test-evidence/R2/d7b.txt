@@ -1,0 +1,7 @@
+DIFF expected replace got keep | The fine is Rs 3,500 and interest 9%. Section 18 applies. 36 | Interest is x18%.
+DIFF expected keep got replace | Fee A is Rs 1,200, fee B is Rs 800 and fee C is Rs 500. The  | Fees A, B and C total Rs 2,500 [1].
+DIFF expected replace got keep | Fee A is Rs 1,200, fee B is Rs 800 and fee C is Rs 500. The  | Fee A and B together come to Rs 2,000.
+DIFF expected replace got keep | Fee A is Rs 1,200, fee B is Rs 800 and fee C is Rs 500. The  | Fee A is Rs 1,200 and fee B Rs 800; the difference is Rs 500.
+DIFF expected replace got keep | Fee A is Rs 1,200, fee B is Rs 800 and fee C is Rs 500. The  | Fee A is Rs 1,200 and fee B Rs 800; additional charges are Rs 2,000.
+DIFF expected replace got keep | Fee A is Rs 1,200, fee B is Rs 800 and fee C is Rs 500. The  | Fee A is Rs 1,200 and fee B Rs 800; overall Rs 2,000.
+51 / 57 as expected

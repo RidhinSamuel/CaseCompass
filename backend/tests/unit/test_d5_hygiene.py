@@ -19,7 +19,8 @@ WARN_DAYS = 14
 # is the Docker image's own user and is allowed).
 USER_PATH = re.compile(
     r"(?i:[a-z]:[/\\]+users(?:[/\\]|\b))|(?-i:/Users/[A-Za-z0-9_.-]+)"
-    r"|(?-i:/home/(?!app/)[a-z][a-z0-9_-]*/)")
+    r"|(?i:/home/(?!app(?:/|\b))[^/\s]+)"
+    r"|(?i:%USERPROFILE%)|(?i:[a-z]:[/\\]+documents and settings\b)")
 # Files that mention such a path on purpose: a filename-sanitiser fixture, the ticket text
 # that describes the old problem, and this test.
 SKIP_PREFIXES = ("docs/test-evidence/",)  # captured tool output from test runs
@@ -27,6 +28,8 @@ ALLOWED = {
     "backend/tests/unit/test_d5_tester.py",
     "backend/tests/security/test_a5_tester.py",
     "backend/tests/unit/test_d5_hygiene.py",
+    "backend/tests/unit/test_u1_tester.py",
+    "backend/tests/unit/test_r2_tester.py",
     "docs/REQUIREMENTS.md",
 }
 
@@ -37,15 +40,34 @@ def _tracked_files() -> list[str]:
     return [p for p in out.decode().split("\0") if p]
 
 
+def decode_text(data: bytes) -> str | None:
+    """Text of a tracked file, or None for a binary one. A UTF-8 / UTF-16 BOM is honoured
+    (PowerShell `>` writes UTF-16); otherwise UTF-8, then latin-1 (decodes any byte string).
+    A NUL byte in a file without a BOM means binary (images, PDFs, archives)."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    if data.startswith(b"\xef\xbb\xbf"):
+        return data.decode("utf-8-sig", errors="replace")
+    if b"\0" in data:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
 def user_path_hits(files: list[str], root: Path = ROOT) -> list[str]:
     hits = []
     for rel in files:
         if rel in ALLOWED or rel.startswith(SKIP_PREFIXES):
             continue
         try:
-            text = (root / rel).read_text(encoding="utf-8")
-        except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
-            continue  # binary or removed
+            data = (root / rel).read_bytes()
+        except (FileNotFoundError, IsADirectoryError):
+            continue  # removed
+        text = decode_text(data)
+        if text is None:
+            continue  # binary
         for n, line in enumerate(text.splitlines(), 1):
             if USER_PATH.search(line):
                 hits.append(f"{rel}:{n}")

@@ -25,6 +25,7 @@ def test_waiting_for_a_reader_slot_is_bounded(monkeypatch):
     """Six uploads, one slot, a reader that never finishes: none may wait ~6 time boxes."""
     monkeypatch.setattr(settings, "pdf_extract_max_parallel", 1)
     monkeypatch.setattr(settings, "pdf_extract_timeout_seconds", 0.5)
+    monkeypatch.setattr(settings, "pdf_extract_queue_wait_seconds", 1.0)
     monkeypatch.setattr(pdf_isolation, "worker_command",
                         lambda: [sys.executable, "-c", "import time; time.sleep(60)"])
 

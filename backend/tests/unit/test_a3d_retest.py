@@ -41,7 +41,8 @@ def test_fresh_accounts_from_one_address_cannot_keep_the_express_lane_busy(monke
     `test_a3_retest2.py` (express box 1 s, slow parse 3 s); do not weaken the assertion."""
     for key, value in dict(pdf_extract_max_parallel=2, pdf_extract_max_per_user=1,
                            pdf_extract_max_per_ip=1, pdf_extract_reserved_slots=1,
-                           pdf_extract_express_seconds=1.0, pdf_extract_queue_wait_seconds=0.1,
+                           pdf_extract_express_seconds=1.0, pdf_extract_queue_wait_seconds=1.0,
+                           pdf_extract_quantum_seconds=0.2,
                            pdf_extract_timeout_seconds=10).items():
         monkeypatch.setattr(settings, key, value)
     is_victim = contextvars.ContextVar("is_victim", default=False)

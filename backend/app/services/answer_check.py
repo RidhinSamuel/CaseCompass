@@ -33,6 +33,7 @@ What is deliberately NOT relaxed: a value that no cited passage states (an inven
 figure of a passage the answer does not cite) is still unsupported, and a decimal is not supported by
 its integer part (9.5% is not 9%).
 """
+import bisect
 import itertools
 import re
 from dataclasses import dataclass, field
@@ -117,7 +118,8 @@ _DMY_SEP = r"(?: (?:day )?(?:of )?|-|/)"
 _DATE_PATTERNS = [
     ("iso", re.compile(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b")),
     ("num", re.compile(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b")),
-    ("dmy", re.compile(rf"\b(\d{{1,2}}){_ORD}{_DMY_SEP}({_MON})(?:,? ?|-|/)(\d{{4}})\b", re.I)),
+    # a two-digit year (`31-Dec-99`, `12 Mar 22`) is read unless a unit word follows (`12 March 22 days`)
+    ("dmy", re.compile(rf"\b(\d{{1,2}}){_ORD}{_DMY_SEP}({_MON})(?:,? ?|-|/)(\d{{4}}\b|\d{{2}}\b(?!\d|\s?(?:%|days?|months?|years?|weeks?|times|people|persons|lakhs?|crores?|thousand|hundred)))", re.I)),
     ("mdy", re.compile(rf"\b({_MON}) (\d{{1,2}}){_ORD},? ?(\d{{4}})\b", re.I)),
     ("my", re.compile(rf"\b({_MON}),? ?(\d{{4}})\b", re.I)),
     ("num2", re.compile(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{2})\b")),
@@ -125,6 +127,16 @@ _DATE_PATTERNS = [
     ("md", re.compile(rf"\b({_MON}) (\d{{1,2}}){_ORD}\b", re.I)),
 ]
 Date = tuple  # (year|None, month, day|None)
+
+
+class _Readings(list):
+    """The alternative readings of one date, plus the text it was written as (`raw`, lower-cased,
+    whitespace collapsed): an answer that repeats a passage date word for word is supported even
+    when the passage holds a second date with the day and month swapped (T-R2-4)."""
+
+    def __init__(self, readings, raw: str) -> None:
+        super().__init__(readings)
+        self.raw = raw
 
 
 def _month(name: str) -> int:
@@ -153,7 +165,10 @@ def extract_dates(text: str) -> tuple[list[list[Date]], str]:
                     y += 2000 if y < 50 else 1900
                 alts = [(y, b, a), (y, a, b)]
             elif kind == "dmy":
-                alts = [(int(g[2]), _month(g[1]), int(g[0]))]
+                y = int(g[2])
+                if len(g[2]) == 2:
+                    y += 2000 if y < 50 else 1900
+                alts = [(y, _month(g[1]), int(g[0]))]
             elif kind == "mdy":
                 alts = [(int(g[2]), _month(g[0]), int(g[1]))]
             elif kind == "my":
@@ -165,7 +180,7 @@ def extract_dates(text: str) -> tuple[list[list[Date]], str]:
             alts = [a for a in alts if _valid(*a)]
             if not alts:
                 return m.group(0)
-            found.append(list(dict.fromkeys(alts)))
+            found.append(_Readings(dict.fromkeys(alts), " ".join(m.group(0).lower().split())))
             return " "
 
         text = pat.sub(sub, text)
@@ -183,7 +198,10 @@ def _date_supported(alts: list[Date], known: list[list[Date]]) -> bool:
         if any((y is None or y == ky) and m == km and (d is None or d == kd)
                for y, m, d in alts for ky, km, kd in group)
     }
-    return len(matched) == 1 or (len(matched) > 1 and len(alts) == 1)
+    if len(matched) == 1 or (len(matched) > 1 and len(alts) == 1):
+        return True
+    raw = getattr(alts, "raw", None)
+    return bool(raw) and any(getattr(known[i], "raw", None) == raw for i in matched)
 
 
 # --- times of day (`10:30 am` = `10.30 a.m.`) ----------------------------------------------------
@@ -471,7 +489,10 @@ def claims_in_answer(text: str) -> Claims:
     return Claims(figures, dates, times, text)
 
 
-def _derivable(c: Claim, claims: Claims, sup: Support) -> bool:
+_MAX_DERIVATION_CHECKS = 200  # figures per answer for which a derivation is searched (T-R2-3)
+
+
+def _derivable(c: Claim, claims: Claims, sup: Support, memo: dict) -> bool:
     """A derived figure is accepted only when the answer says total / sum / combined / balance /
     difference ... within a short distance of it AND it equals the exact sum of two or three, or
     the difference of two, figures that the answer itself names and a cited passage states."""
@@ -485,13 +506,35 @@ def _derivable(c: Claim, claims: Claims, sup: Support) -> bool:
         near = claims.text[max(lo, before): after if after >= 0 else len(claims.text)]
     if not _DERIVE.search(near):
         return False
-    stated = set(sup.amounts)
-    parts = sorted({o.value for o in claims.figures if o is not c and o.value != 0
-                    and o.value in stated and o.value < c.value * 10})[:30]
-    for a, b in itertools.combinations(parts, 2):
-        if a + b == c.value or abs(a - b) == c.value:
-            return True
-    return any(a + b + d == c.value for a, b, d in itertools.combinations(parts, 3))
+    # Linear in the answer length: the sorted list of candidate values is built once per answer,
+    # each figure takes at most 30 of it, the result is memoised per value and at most
+    # _MAX_DERIVATION_CHECKS figures are examined (a longer answer fails safe: unsupported).
+    if "sorted" not in memo:
+        stated = set(sup.amounts)
+        counts: dict = {}
+        for o in claims.figures:
+            if o.value != 0 and o.value in stated:
+                counts[o.value] = counts.get(o.value, 0) + 1
+        memo["sorted"], memo["counts"] = sorted(counts), counts
+        memo["checks"] = 0
+    key = (c.value, c.value in memo["counts"] and memo["counts"][c.value] == 1)
+    if key in memo:
+        return memo[key]
+    if memo["checks"] >= _MAX_DERIVATION_CHECKS:
+        return False
+    memo["checks"] += 1
+    vals = memo["sorted"]
+    parts = []
+    for v in vals[: bisect.bisect_left(vals, c.value * 10) ]:
+        if v == c.value and key[1]:  # a figure is not derived from itself
+            continue
+        parts.append(v)
+        if len(parts) == 30:
+            break
+    ok = any(a + b == c.value or abs(a - b) == c.value for a, b in itertools.combinations(parts, 2)) \
+        or any(a + b + d == c.value for a, b, d in itertools.combinations(parts, 3))
+    memo[key] = ok
+    return ok
 
 
 def unsupported_values(answer_text: str, passages: list[str]) -> list[str]:
@@ -499,6 +542,7 @@ def unsupported_values(answer_text: str, passages: list[str]) -> list[str]:
     claims = claims_in_answer(answer_text)
     sup = collect_support(passages)
     missing: list[str] = []
+    memo: dict = {}
     for alts in claims.dates:
         if not _date_supported(alts, sup.dates):
             missing.append(str(alts[0]))
@@ -508,7 +552,7 @@ def unsupported_values(answer_text: str, passages: list[str]) -> list[str]:
     for c in claims.figures:
         if c.value in sup.plain or (c.unit and c.value in sup.converted.get(c.unit, ())):
             continue
-        if _derivable(c, claims, sup):
+        if _derivable(c, claims, sup, memo):
             continue
         missing.append(c.text or str(c.value))
     return missing

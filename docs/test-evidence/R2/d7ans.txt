@@ -1,0 +1,23 @@
+CORRECT answers (expect kept): 42
+   REPLACED | The total of the deposit and one month's rent is Rs 57,500 [1].
+   REPLACED | Deposit plus monthly rent comes to a total of Rs 57,500 [1].
+   REPLACED | Rent for a year is Rs 1,50,000 in total [1].
+   REPLACED | Compensation exceeds costs by Rs 2,75,000 [3].
+WRONG answers (expect replaced): 45
+   KEPT | The lease is for 4 years [1].
+   KEPT | The lease commences on 4 May 2021 [1].
+   KEPT | The agreement is dated 02/03/2019 [2].
+   KEPT | The warranty is 2 months [4].
+   KEPT | Notice of 3 days is required [1].
+   KEPT | The date is 11.14.2022 [3].
+   KEPT | Compensation is 3,00,000% [3].
+linear shape '1           '.. len=20005 1 ms
+linear shape '1\n\n\n\n\n\n\n\n\n\n\n'.. len=20005 2 ms
+linear shape '111111111111'.. len=20004 17 ms
+linear shape '1,1,1,1,1,1,'.. len=20004 329 ms
+linear shape 'Rs Rs Rs Rs '.. len=21005 41 ms
+linear shape '1.1.1.1.1.1.'.. len=20004 61 ms
+linear shape '12/12/12/12/'.. len=21004 46 ms
+linear shape '3 lakh 3 lak'.. len=21004 82 ms
+linear shape 'March March '.. len=18010 17 ms
+linear shape '[[[[[[[[[[[['.. len=10002 6 ms

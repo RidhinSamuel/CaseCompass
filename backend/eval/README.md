@@ -60,8 +60,9 @@ except the `@10` metrics.
 | `ndcg@10` | harness | rank-discounted gain, binary relevance |
 
 Precision and recall are written out in `metrics.py` (plain arithmetic, so the unit
-tests run without the `eval` extra). They agreed with RAGAS itself in 138 of 138
-comparisons on the dev questions, and a unit test repeats the check when RAGAS is
+tests run without the `eval` extra). They agreed with RAGAS itself in all 138 question-k pairs
+(46 dev questions x k = 3, 5, 8; each pair compares precision and recall, so 276 values, all equal in
+the independent tester's re-run), and a unit test repeats the check when RAGAS is
 installed.
 
 **Precision ceiling:** most questions have only 1–2 relevant chunks (1.33 on
@@ -96,6 +97,8 @@ for v in v0 v1 v2 v3 v4 v5; do uv run python -m eval.run --variant $v; done   # 
 uv run python -m eval.run --variant v4 --out dev_baseline.json            # the committed V4 dev baseline (with intervals)
 uv run python -m eval.report v0_dev v1_dev v2_dev v3_dev dev_baseline v5_dev --split dev --baseline v0_dev
 ```
+
+`--out` takes a plain file name in `results/` and refuses to replace an existing result whose `split` differs from the run's (a dev run named `v4.json` would otherwise overwrite the committed final run; T-U1-3). `eval.report` has no split guard: it prints whatever the named result files hold, by design for the committed final run (the split filter only selects rows).
 
 The committed `results/v0..v5.json` and `summary_test.md` are the earlier test-split
 run. A new test-split run is the single final measurement (CC-115):

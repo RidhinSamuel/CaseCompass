@@ -45,6 +45,7 @@ class RabbitMQClient:
         # `is_closed == False` while it reconnects, so the state is tracked with its close and
         # reconnect callbacks and with the outcome of publishes (T-A9-1).
         self._up = False
+        self._closing = False
 
     async def connect(self) -> AbstractRobustConnection:
         """Establish a robust connection with auto-reconnect."""
@@ -55,6 +56,7 @@ class RabbitMQClient:
                 self._connection.close_callbacks.add(self._on_connection_lost)
                 self._connection.reconnect_callbacks.add(self._on_connection_restored)
                 self._up = True
+                self._closing = False
         return self._connection
 
     async def connect_with_retry(
@@ -88,6 +90,9 @@ class RabbitMQClient:
 
     async def _on_connection_lost(self, *_args: Any) -> None:
         self._up = False
+        if self._closing:
+            log.info("RabbitMQ connection closed")
+            return
         log.warning("RabbitMQ connection lost; reconnecting")
 
     async def _on_connection_restored(self, *_args: Any) -> None:
@@ -104,6 +109,7 @@ class RabbitMQClient:
         return self._up and self._connection is not None and not self._connection.is_closed
 
     async def close(self) -> None:
+        self._closing = True  # the close callback then logs INFO, not "connection lost"
         self._up = False
         if self._connection and not self._connection.is_closed:
             await self._connection.close()

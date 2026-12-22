@@ -1,0 +1,51 @@
+dev id q0 test id z0 dev2 z1
+a dup keys load(dev): RAISED ValueError: expected exactly one "qid" key per questions line, found 2: '{"qid": "q0", "doc_id":"d","question":"
+a dup keys load(test): RAISED ValueError: expected exactly one "qid" key per questions line, found 2: '{"qid": "q0", "doc_id":"d","question":"
+a dup keys load(None): RAISED ValueError: expected exactly one "qid" key per questions line, found 2: '{"qid": "q0", "doc_id":"d","question":"
+a2 dup keys test first load(dev): RAISED ValueError: expected exactly one "qid" key per questions line, found 2: '{"qid": "z0", "qid": "q0", "doc_id":"d"
+a2 dup keys test first load(test): RAISED ValueError: expected exactly one "qid" key per questions line, found 2: '{"qid": "z0", "qid": "q0", "doc_id":"d"
+a2 dup keys test first load(None): RAISED ValueError: expected exactly one "qid" key per questions line, found 2: '{"qid": "z0", "qid": "q0", "doc_id":"d"
+'é-1' test escaped-form split dev
+'ü-1' test escaped-form split dev
+'ñ-1' test escaped-form split dev
+'ø-1' dev escaped-form split test
+'ß-1' test escaped-form split dev
+'ç-1' test escaped-form split test
+'ã-1' test escaped-form split dev
+b escaped unicode qid load(dev): []
+b escaped unicode qid load(test): [('é-1', 'test'), ('é-1', 'test')]
+b escaped unicode qid load(None): [('é-1', 'test'), ('é-1', 'test')]
+c \u0071id key load(dev): RAISED ValueError: expected exactly one "qid" key per questions line, found 0: '{"\\u0071id": "q0", "doc_id":"d","quest
+c \u0071id key load(test): RAISED ValueError: expected exactly one "qid" key per questions line, found 0: '{"\\u0071id": "q0", "doc_id":"d","quest
+c \u0071id key load(None): RAISED ValueError: expected exactly one "qid" key per questions line, found 0: '{"\\u0071id": "q0", "doc_id":"d","quest
+c2 both spellings load(dev): RAISED ValueError: question id mismatch after decoding: 'q0' vs 'z0'
+c2 both spellings load(test): []
+c2 both spellings load(None): RAISED ValueError: question id mismatch after decoding: 'q0' vs 'z0'
+d nested key in another field load(dev): RAISED ValueError: expected exactly one "qid" key per questions line, found 2: '{"qid": "q0", "doc_id": "d", "question"
+d nested key in another field load(test): RAISED ValueError: expected exactly one "qid" key per questions line, found 2: '{"qid": "q0", "doc_id": "d", "question"
+d nested key in another field load(None): RAISED ValueError: expected exactly one "qid" key per questions line, found 2: '{"qid": "q0", "doc_id": "d", "question"
+e qid integer load(dev): RAISED ValueError: expected exactly one "qid" key per questions line, found 0: '{"qid": 5, "doc_id":"d","question":"q",
+e qid integer load(test): RAISED ValueError: expected exactly one "qid" key per questions line, found 0: '{"qid": 5, "doc_id":"d","question":"q",
+e qid integer load(None): RAISED ValueError: expected exactly one "qid" key per questions line, found 0: '{"qid": 5, "doc_id":"d","question":"q",
+f qid string then integer dup load(dev): RAISED AttributeError: 'int' object has no attribute 'encode'
+f qid string then integer dup load(test): []
+f qid string then integer dup load(None): RAISED AttributeError: 'int' object has no attribute 'encode'
+g question text containing qid pattern load(dev): [('q0', 'dev')]
+g question text containing qid pattern load(test): []
+g question text containing qid pattern load(None): [('q0', 'dev')]
+h normal load(dev): [('q0', 'dev')]
+h normal load(test): [('z0', 'test')]
+h normal load(None): [('q0', 'dev'), ('z0', 'test')]
+i value with escaped quote/backslash id load(dev): [('a\\"b', 'dev')]
+i value with escaped quote/backslash id load(test): [('a\\\\', 'test')]
+i value with escaped quote/backslash id load(None): [('a\\"b', 'dev'), ('a\\\\', 'test')]
+j qid with BOM/space around colon load(dev): [('q0', 'dev')]
+j qid with BOM/space around colon load(test): []
+j qid with BOM/space around colon load(None): [('q0', 'dev')]
+k trailing garbage key order: qid last load(dev): [('q0', 'dev')]
+k trailing garbage key order: qid last load(test): []
+k trailing garbage key order: qid last load(None): [('q0', 'dev')]
+l duplicate by NUL/line sep load(dev): RAISED JSONDecodeError: Unterminated string starting at: line 1 column 39 (char 38)
+l duplicate by NUL/line sep load(test): RAISED ValueError: expected exactly one "qid" key per questions line, found 0: 'b","reference_answer":"a","evidence":"e
+l duplicate by NUL/line sep load(None): RAISED JSONDecodeError: Unterminated string starting at: line 1 column 39 (char 38)
+real data dev 50 test 100 all 150
