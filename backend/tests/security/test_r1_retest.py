@@ -5,16 +5,12 @@ failure of the burst is counted). Measured on 2 uvicorn workers: 150 parallel wr
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-import pytest
-
 from app.api.routes import auth as auth_route
 from tests.security.conftest import db_security
 
 pytestmark = db_security
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="T-R1-2: parallel guesses at different accounts all pass the IP check")
 def test_parallel_spray_at_many_accounts_does_not_exceed_the_ip_limit(world, monkeypatch):
     for lim in (auth_route.login_email_limiter, auth_route.login_ip_limiter):
         monkeypatch.setattr(lim, "limit", 5)

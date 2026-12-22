@@ -212,6 +212,12 @@ class Settings(BaseSettings):
     login_rate_limit_per_minute: int = Field(
         default=5, ge=0, alias="LOGIN_RATE_LIMIT_PER_MINUTE"
     )
+    # Failed-login slack per client IP while attempts are running (T-R1-2): an attempt is refused
+    # at once when the failures counted so far plus the other attempts of that IP running right
+    # now already reach LOGIN_RATE_LIMIT_PER_MINUTE plus this margin. Failures are only known
+    # after the password check, so without it a parallel spray at many accounts is not cut off.
+    # A margin that is too small refuses simultaneous correct sign-ins from one address (an office).
+    login_ip_inflight_margin: int = Field(default=3, ge=0, alias="LOGIN_IP_INFLIGHT_MARGIN")
     # Registrations allowed per minute per client IP. 0 = off.
     register_rate_limit_per_minute: int = Field(
         default=5, ge=0, alias="REGISTER_RATE_LIMIT_PER_MINUTE"

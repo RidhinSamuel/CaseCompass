@@ -65,3 +65,28 @@ def test_no_budget_means_no_limit():
     with redis_time_budget(0):
         for _ in range(5):
             gate.call(lambda c: c.get("a"))
+
+
+def test_inflight_counter_counts_running_attempts_in_process_and_through_redis():
+    from app.core.keyed_lock import InflightCounter
+
+    gate = gate_with(fake_client())
+    a, b = InflightCounter("t", gate=gate), InflightCounter("t", gate=gate)  # two "processes"
+    with a.running("ip") as n1, b.running("ip") as n2:
+        assert (n1, n2) == (1, 2)
+    with a.running("ip") as n3:
+        assert n3 == 1  # both left
+    dead = InflightCounter("t", gate=gate_with(DeadRedis()))
+    with dead.running("ip") as n4, dead.running("ip") as n5:
+        assert (n4, n5) == (1, 2)
+
+
+def test_limiter_count_follows_the_window():
+    gate = gate_with(fake_client())
+    lim = SlidingWindowLimiter(5, 60, name="c", gate=gate)
+    lim.hit("k")
+    lim.hit("k")
+    assert lim.count("k") == 2 and lim.count("other") == 0
+    local = SlidingWindowLimiter(5, 60)
+    local.hit("k")
+    assert local.count("k") == 1

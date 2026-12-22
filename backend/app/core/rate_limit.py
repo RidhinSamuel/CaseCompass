@@ -47,6 +47,13 @@ if ARGV[3] == '1' then
 end
 return -1
 """
+# KEYS[1] = sorted set, ARGV[1] = window ms. Returns the number of hits still inside the window.
+_LUA_COUNT = """
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - tonumber(ARGV[1]))
+return redis.call('ZCARD', KEYS[1])
+"""
 
 # Several limits for one key in ONE round trip (T-B1-6). KEYS = one sorted set per limit,
 # ARGV = member, then (window ms, limit) per key. Nothing is recorded unless every limit allows
@@ -201,6 +208,26 @@ class SlidingWindowLimiter:
             if len(hits) >= self.limit:
                 return max(hits[0] + self.window - now, 0.0)
             return None
+
+    def count(self, key: str) -> int:
+        """Hits recorded for `key` inside the window (shared through Redis when it answers)."""
+        if self._name is not None:
+            window_ms = max(1, int(self.window * 1000))
+            redis_key = self._redis_key(key)
+            try:
+                return int(self._gate.call(
+                    lambda c: c.register_script(_LUA_COUNT)(keys=[redis_key], args=[window_ms])
+                ))
+            except RedisUnavailableError:
+                pass
+        now = self._clock()
+        with self._lock:
+            hits = self._hits.get(key)
+            if not hits:
+                return 0
+            while hits and hits[0] <= now - self.window:
+                hits.popleft()
+            return len(hits)
 
     def clear(self, key: str) -> None:
         """Forget all hits for `key` (in Redis too, when this limiter is shared)."""
