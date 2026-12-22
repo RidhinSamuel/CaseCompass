@@ -990,3 +990,30 @@ Independent browser run on the UI redesign: width matrix 320 to 1920 px in both 
 **xss-search-rendered-as-text.jpg**
 
 ![xss-search-rendered-as-text.jpg](D6-tester/xss-search-rendered-as-text.jpg)
+
+
+## D9
+
+Production compose over HTTPS (self-signed certificate, nginx terminating TLS), Playwright click-through: register, paste text, wait for `ready`, search, log out; plus the TLS check and API smoke logs and what could and could not be run with Docker in the sandbox.
+
+[Full notes and steps](D9/README.md)
+
+**01-register-https.jpg**
+
+![01-register-https.jpg](D9/01-register-https.jpg)
+
+**02-dashboard.jpg**
+
+![02-dashboard.jpg](D9/02-dashboard.jpg)
+
+**03-document-ready.jpg**
+
+![03-document-ready.jpg](D9/03-document-ready.jpg)
+
+**04-search-result.jpg**
+
+![04-search-result.jpg](D9/04-search-result.jpg)
+
+**05-logged-out.jpg**
+
+![05-logged-out.jpg](D9/05-logged-out.jpg)

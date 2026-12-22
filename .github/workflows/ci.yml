@@ -540,6 +540,92 @@ jobs:
         run: docker compose $COMPOSE_FILES down -v
 
   # ------------------------------------------------------------------
+  # Production compose (CC-103): config validation, then the stack over HTTPS with a self-signed
+  # certificate: TLS checks, API smoke, Playwright click-through. Fake LLM, no secrets (random
+  # throwaway values for the required variables).
+  # ------------------------------------------------------------------
+  docker-prod-tls:
+    name: Docker • production compose over HTTPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      COMPOSE: docker compose --env-file .env.prod -f docker-compose.prod.yml -f docker-compose.prod-ci.yml
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Validate docker-compose.prod.yml (and refuse to start without secrets)
+        run: |
+          if docker compose -f docker-compose.prod.yml config -q 2>/dev/null; then
+            echo "prod compose accepted missing secrets"; exit 1
+          fi
+          {
+            echo "DOMAIN=localhost"
+            echo "JWT_SECRET_KEY=$(openssl rand -base64 36)"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 12)"
+            echo "RABBITMQ_PASSWORD=$(openssl rand -hex 12)"
+          } > .env.prod
+          docker compose --env-file .env.prod -f docker-compose.prod.yml config -q
+          $COMPOSE config -q
+
+      - name: Self-signed certificate
+        run: scripts/make_dev_cert.sh localhost ./certs
+
+      - name: Build and start the stack
+        run: $COMPOSE up -d --build
+
+      - name: Wait for the API (internal /ready) and nginx
+        run: |
+          BIP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$($COMPOSE ps -q backend)")
+          echo "BACKEND_IP=$BIP" >> "$GITHUB_ENV"
+          for i in $(seq 1 90); do
+            curl -fsS http://localhost/healthz >/dev/null 2>&1 && curl -fsS "http://$BIP:8000/ready" >/dev/null && exit 0
+            sleep 3
+          done
+          $COMPOSE ps -a
+          $COMPOSE logs --no-color
+          exit 1
+
+      - name: TLS, redirect, HSTS, Secure cookie and exposure checks
+        run: CERT=certs/live/localhost/fullchain.pem ci/prod_tls_check.sh
+
+      - name: API smoke over HTTPS
+        run: |
+          CURL_CA_BUNDLE="$PWD/certs/live/localhost/fullchain.pem" \
+          BASE=https://localhost ORIGIN=https://localhost READY_URL="http://$BACKEND_IP:8000/ready" \
+          bash ci/api_smoke.sh
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Browser click-through over HTTPS
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          E2E_BASE_URL=https://localhost E2E_IGNORE_HTTPS_ERRORS=1 E2E_TLS=1 E2E_SHOT_DIR=screenshots npx playwright test tls
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-tls-screenshots
+          path: |
+            e2e/screenshots
+            e2e/test-results
+          if-no-files-found: warn
+
+      - name: Dump logs on failure
+        if: failure()
+        run: $COMPOSE logs --no-color
+
+      - name: Stop the stack
+        if: always()
+        run: $COMPOSE down -v
+
+  # ------------------------------------------------------------------
   # Browser end-to-end: Playwright (Chromium) against the compose stack
   # ------------------------------------------------------------------
   e2e-browser:

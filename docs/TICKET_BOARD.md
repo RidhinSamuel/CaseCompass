@@ -25,7 +25,7 @@ Defect rows (T-...) are tracked in REQUIREMENTS.md, not here. In flight now: D4 
 - **CC-093** Documentation sync - Partial
 - **CC-100** CI pipeline - Partial (A9: all jobs green in GitHub Actions run 51031288601: both Python versions, `rabbitmq-integration`, t
 - **CC-101** Backend image and Compose - Partial (A8 branch `ticket/A8-ci-docker`; A9 added the worker heartbeat and log rotation)
-- **CC-103** Production deployment path - Partial
+- **CC-103** Production deployment path - Done-Tested (D9: nginx + certbot TLS compose run for real with a self-signed certificate; Let's Encrypt issuance not run)
 
 ## Not started (1)
 

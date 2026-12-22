@@ -1,5 +1,6 @@
-# LOCAL / DEV compose stack. Not a production deployment (there is no production compose
-# file or reverse proxy in this repo, owner decision Q6). Everything marked DEV ONLY below
+# LOCAL / DEV compose stack. Not a production deployment: use docker-compose.prod.yml (nginx
+# terminates TLS, no published db/broker/API ports, secrets from the environment, CC-103).
+# Everything marked DEV ONLY below
 # (published ports, guest/postgres credentials, the JWT secret) must not be exposed publicly.
 #
 #   docker compose up --build        # migrations run automatically (migrate service)
