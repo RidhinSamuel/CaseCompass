@@ -15,6 +15,12 @@ Every step asserts; the first failure exits non-zero. Steps:
    A's document (404)
 7. unauthenticated search is refused
 
+Process hygiene (T-D1-2): the script refuses to start when the API or stub-LLM port is already
+listening (a stale server would make a run pass against old code); SIGINT and SIGTERM stop every
+child it started; the API process must still be alive after `/ready`. Cleanup (T-D1-3): on every
+exit the users it registered are deleted (their documents and chunks cascade), the Redis keys under
+its own APP_ENV prefix are removed, and the log directory is deleted on success and kept on failure.
+
 Configuration (environment, defaults for a local dev machine):
     E2E_DATABASE_URL   default postgresql+psycopg://postgres:postgres@localhost:5432/case_compass_e2e
                        (database is created if missing; the pgvector extension comes from migrations)
@@ -27,7 +33,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -51,7 +59,10 @@ BASE = f"http://127.0.0.1:{API_PORT}"
 PASSWORD = "correct-horse-battery"
 NOT_FOUND = "I could not find that in your documents."
 
+RUN_ENV = "e2e" + uuid.uuid4().hex[:8]  # APP_ENV: its own Redis key prefix `cc:<RUN_ENV>:`
+STOP_TIMEOUT = 15  # seconds a child gets after SIGTERM before it is killed
 procs: dict[str, subprocess.Popen] = {}
+user_ids: list[str] = []
 logdir = Path(tempfile.mkdtemp(prefix="cc-e2e-"))
 
 
@@ -68,7 +79,7 @@ def check(cond: bool, msg: str) -> None:
 def app_env() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GEMINI_", "HF_TOKEN"))}
     env.update(
-        APP_ENV="development",
+        APP_ENV=RUN_ENV,
         JWT_SECRET_KEY="e2e-only-" + "x" * 40,
         DATABASE_URL=DB_URL,
         REDIS_URL=REDIS_URL,
@@ -104,9 +115,38 @@ def stop_all() -> None:
             p.send_signal(signal.SIGTERM)
     for p in procs.values():
         try:
-            p.wait(timeout=15)
+            p.wait(timeout=STOP_TIMEOUT)
         except subprocess.TimeoutExpired:
             p.kill()
+            p.wait()
+
+
+def port_in_use(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def cleanup_data() -> None:
+    """Delete what this run created in Postgres (users cascade to documents and chunks) and Redis."""
+    try:
+        import psycopg
+        from sqlalchemy.engine import make_url
+
+        url = make_url(DB_URL).set(drivername="postgresql")
+        if user_ids:
+            with psycopg.connect(url.render_as_string(hide_password=False), autocommit=True) as c:
+                c.execute("DELETE FROM users WHERE id = ANY(%s::uuid[])", (user_ids,))
+    except Exception as exc:  # noqa: BLE001 - cleanup must not hide the real result
+        print(f"cleanup: could not delete test users: {exc!r}", file=sys.stderr)
+    try:
+        import redis
+
+        r = redis.Redis.from_url(REDIS_URL)
+        for key in r.scan_iter(f"cc:{RUN_ENV}:*"):
+            r.delete(key)
+    except Exception as exc:  # noqa: BLE001
+        print(f"cleanup: could not delete Redis keys: {exc!r}", file=sys.stderr)
 
 
 def ensure_database() -> None:
@@ -145,6 +185,7 @@ def new_user(label: str) -> httpx.Client:
     c = httpx.Client(base_url=BASE, headers={"Origin": ORIGIN}, timeout=60)
     r = c.post("/api/auth/register", json={"email": email, "password": PASSWORD, "full_name": label})
     check(r.status_code == 201, f"register {label} -> 201 (got {r.status_code} {r.text[:120]})")
+    user_ids.append(r.json()["id"])
     r = c.post("/api/auth/login", data={"username": email, "password": PASSWORD})
     check(r.status_code == 200, f"login {label} -> 200 (got {r.status_code})")
     return c
@@ -183,6 +224,10 @@ def main() -> None:
     pdfs = sorted((ROOT / "samples").glob("*.pdf"))
     check(bool(pdfs), f"found {len(pdfs)} sample PDF(s)")
     print(f"logs: {logdir}")
+    busy = [p for p in (API_PORT, LLM_PORT) if port_in_use(p)]
+    if busy:
+        raise SystemExit(f"port(s) {busy} already listening: a stale server would be tested instead "
+                         "of this code. Stop it or set E2E_API_PORT / E2E_LLM_PORT.")
 
     step("1. start stub LLM, migrate, start API and worker")
     env = app_env()
@@ -196,7 +241,7 @@ def main() -> None:
                   "--port", str(API_PORT)], BACKEND, env)
     start_worker()
     wait_ready()
-    check(True, "/ready returned 200")
+    check(procs["api"].poll() is None, "/ready returned 200 and our API process is still alive")
 
     step("2. register and log in two users")
     a, b = new_user("user-a"), new_user("user-b")
@@ -257,11 +302,24 @@ def main() -> None:
     print("\nE2E OK")
 
 
+def _raise_on_signal(signum: int, _frame) -> None:
+    raise KeyboardInterrupt(f"signal {signum}")
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, _raise_on_signal)
+    signal.signal(signal.SIGINT, _raise_on_signal)
+    failed = True
     try:
         main()
-    except Exception as exc:  # noqa: BLE001 - report and fail
+        failed = False
+    except (Exception, KeyboardInterrupt, SystemExit) as exc:  # noqa: BLE001 - report and fail
         print(f"\nE2E FAILED: {exc!r}\nlogs kept in {logdir}", file=sys.stderr)
+    finally:
         stop_all()
-        sys.exit(1)
-    stop_all()
+        cleanup_data()
+        if not failed:
+            shutil.rmtree(logdir, ignore_errors=True)
+        elif not any(logdir.iterdir()):
+            logdir.rmdir()
+    sys.exit(1 if failed else 0)

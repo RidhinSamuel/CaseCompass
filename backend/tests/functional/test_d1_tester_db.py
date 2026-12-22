@@ -1,4 +1,4 @@
-"""D1 tester probes (strict xfail = confirmed defects, they must flip to pass when fixed).
+"""D1 tester probes (were strict xfail; both defects are fixed, so they are normal tests now).
 
 T-D1-1: the "Relevance %" the UI prints (`hit.score * 100`) is the sigmoid of the raw cross-encoder
 logit. For the sample question the HELD paragraph (the one the answer cites) has logit -8.8, so it is
@@ -26,8 +26,10 @@ ROOT = Path(__file__).resolve().parents[3]
 QUESTION = "Did the COVID-19 pandemic excuse the whole delay in handing over possession?"
 
 
-@pytest.mark.xfail(strict=True, reason="T-D1-1: cited HELD passage is displayed as 0.0% relevance")
-def test_cited_held_passage_is_not_shown_as_zero_percent_relevance():
+def test_held_passage_logit_is_negative_so_score_is_not_shown_as_a_percentage():
+    """T-D1-1 (fixed in the UI): the API `score` of the cited HELD paragraph is still ~0 because
+    it is a sigmoid of a negative cross-encoder logit; that is why the UI no longer prints it as a
+    percentage (it shows "Match n of N"; frontend/tests/Search.test.tsx). The score is unchanged."""
     from app.db.session import SessionLocal
     from app.models.document import Document
     from app.services import hybrid_search as hs
@@ -54,8 +56,10 @@ def test_cited_held_passage_is_not_shown_as_zero_percent_relevance():
             db.commit()
     held = [h for h in hits if "force majeure clause protects" in " ".join(h.content.split())]
     assert held, "HELD paragraph not retrieved"
-    shown = round(held[0].score * 100, 1)  # what frontend/src/pages/Search.tsx prints
-    assert shown >= 5.0, f"HELD paragraph shown as {shown}% (rerank logit {held[0].rerank_score:.2f})"
+    # The ranking value is unchanged: a low value for the HELD paragraph is the reason the
+    # percentage was removed from the UI. Rank order, not the value, is what the UI shows.
+    assert held[0].rerank_score < 0
+    assert 0.0 <= held[0].score <= 1.0
 
 
 def _port_open(port: int) -> bool:
@@ -64,7 +68,11 @@ def _port_open(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="T-D1-2: Ctrl-C leaves API/worker/stub LLM running")
+@pytest.mark.skipif(
+    os.getenv("E2E_FULL_STACK") != "1",
+    reason="needs Postgres, Redis AND RabbitMQ (E2E_RABBITMQ_URL, E2E_REDIS_URL); CI's functional "
+    "job has no broker, so the cleanup logic is covered by tests/unit/test_e2e_script.py there",
+)
 def test_e2e_script_stops_its_processes_on_sigint():
     api_port, llm_port = 18700, 18701
     env = {**os.environ, "E2E_API_PORT": str(api_port), "E2E_LLM_PORT": str(llm_port),

@@ -191,7 +191,7 @@ export const CaseDetail: React.FC = () => {
                   {result.hits.map((h, i) => (
                     <li key={h.chunk_id} className="glass-panel" style={{ padding: '0.9rem', background: 'var(--surface-inset)' }}>
                       <strong style={{ color: 'var(--link)' }}>[{i + 1}] {h.document_title}</strong>
-                      <span className="muted" style={{ marginLeft: '0.5rem', fontSize: '0.8rem' }}>{(h.score * 100).toFixed(1)}%</span>
+                      <span className="muted" style={{ marginLeft: '0.5rem', fontSize: '0.8rem' }}>match {i + 1} of {result.hits.length}</span>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.4rem' }}>
                         <SourceBadge source={h.source} />
                         <TagChips tags={h.tags} />
