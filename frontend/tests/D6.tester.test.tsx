@@ -79,7 +79,7 @@ describe('T-D6 defects (fixed)', () => {
     mockApi({ 'GET /documents': { body: [{ id: '1', title: 'D', case_id: long, status: 'ready', chunk_count: 1, created_at: '2026-01-01T00:00:00Z', tags: [], source: 'paste' }] } });
     const { Search } = await import('../src/pages/Search');
     renderPage(<Search />, { route: '/search', authed: true });
-    const opt = await screen.findByRole('option', { name: /^C+…$/ });
+    const opt = await screen.findByRole('option', { name: /^C+….+$/ });
     expect(opt.textContent!.length).toBeLessThan(50);
     expect((opt as HTMLOptionElement).value).toBe(long);
   });

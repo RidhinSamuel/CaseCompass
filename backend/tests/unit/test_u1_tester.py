@@ -18,7 +18,6 @@ pytestmark = pytest.mark.unit
 
 # --- T-U1-1: the user-path scan skips files it cannot decode as UTF-8 -----------------------
 
-@pytest.mark.xfail(strict=True, reason="T-U1-1: UnicodeDecodeError files are skipped silently")
 @pytest.mark.parametrize("encoding", ["utf-16", "latin-1"])
 def test_user_path_scan_sees_paths_in_non_utf8_files(tmp_path, encoding):
     # Windows PowerShell's `>` writes UTF-16; an editor may save latin-1.
@@ -26,12 +25,17 @@ def test_user_path_scan_sees_paths_in_non_utf8_files(tmp_path, encoding):
     assert user_path_hits(["settings.json"], tmp_path) == ["settings.json:1"]
 
 
+@pytest.mark.parametrize("line", ["%USERPROFILE%\\bin\\tool.exe", "C:\\Documents and Settings\\bob\\x"])
+def test_user_path_scan_flags_userprofile_and_documents_and_settings(tmp_path, line):
+    (tmp_path / "a.txt").write_text(line)
+    assert user_path_hits(["a.txt"], tmp_path) == ["a.txt:1"]
+
+
 # --- T-U1-4: log redaction misses quoted values and some URL / header forms -----------------
 
 SECRET = "Zx9-LEAKME-7"
 
 
-@pytest.mark.xfail(strict=True, reason="T-U1-4: these secret forms are not masked")
 @pytest.mark.parametrize("text", [
     f'password="{SECRET}"',
     f"password='{SECRET}'",
@@ -47,7 +51,6 @@ def test_redaction_masks_the_secret(text):
 
 # --- T-U1-6: a whitespace-only paste is accepted and ends as a "ready" document, 0 chunks ---
 
-@pytest.mark.xfail(strict=True, reason="T-U1-6: raw_text of only whitespace is accepted")
 def test_document_create_rejects_whitespace_only_text():
     with pytest.raises(ValueError):
         DocumentCreate(title="t", raw_text="   \n \t ")
@@ -72,3 +75,52 @@ def test_bootstrap_interval_is_the_2_5_and_97_5_percentile():
     rng = random.Random(3)
     means = sorted(statistics.mean(rng.choices(values, k=len(values))) for _ in range(5000))
     assert bootstrap_ci(values, n=5000, seed=3) == (means[125], means[4875])
+
+
+# --- T-U1-3 (unit level; the DB test is tests/functional/test_u1_tester_db.py) ------------------
+
+def test_out_path_refuses_to_replace_a_result_of_another_split(tmp_path, monkeypatch):
+    import json
+
+    from eval import run
+    monkeypatch.setattr(run, "RESULTS", tmp_path)
+    (tmp_path / "v4.json").write_text(json.dumps({"split": "all"}))
+    (tmp_path / "v4_dev.json").write_text(json.dumps({"split": "dev"}))
+    with pytest.raises(SystemExit, match="refusing to overwrite"):
+        run.check_out_path("v4.json", "dev")
+    with pytest.raises(SystemExit, match="plain file name"):
+        run.check_out_path("../x.json", "dev")
+    assert run.check_out_path("v4_dev.json", "dev") == tmp_path / "v4_dev.json"
+    assert run.check_out_path("new.json", "dev") == tmp_path / "new.json"
+    assert run.check_out_path(None, "dev") is None
+
+
+# --- T-U1-4 more forms, T-U1-7 -----------------------------------------------------------------
+
+def test_redaction_keeps_the_key_and_masks_only_the_value():
+    out = redact_secrets("a password='p w' b Authorization: Token abc123 c redis://:pw@h/0 d ?key=k1&x=1")
+    assert out == "a password='***' b Authorization: *** c redis://:***@h/0 d ?key=***&x=1"
+
+
+def test_x_request_id_is_exposed_to_browsers():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    r = TestClient(app).options("/api/search", headers={
+        "Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "x-request-id"})
+    assert "x-request-id" in r.headers.get("access-control-allow-headers", "").lower()
+    r = TestClient(app).get("/health", headers={"Origin": "http://localhost:5173"})
+    assert "X-Request-ID" in r.headers.get("access-control-expose-headers", "")
+
+
+def test_clean_close_logs_info_not_connection_lost(caplog):
+    import asyncio
+    import logging
+
+    from app.queue.rabbitmq import RabbitMQClient
+    client = RabbitMQClient("amqp://x", "q")
+    client._closing = True
+    with caplog.at_level(logging.INFO):
+        asyncio.run(client._on_connection_lost())
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]

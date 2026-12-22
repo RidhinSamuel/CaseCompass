@@ -343,6 +343,10 @@ def _process_document(
 
     try:
         chunks = chunk_text(claim.raw_text)
+        if not chunks:
+            # Nothing searchable (blank text stored before the API rejected it): fail with a
+            # reason rather than ending `ready` with 0 chunks (T-U1-6).
+            raise ValueError("document has no text to index")
         vectors = _embed_with_heartbeat(session_factory, document_id, chunks)  # slow, no lock held
         with session_factory() as db:
             try:

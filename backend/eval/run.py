@@ -15,6 +15,7 @@ import os
 import statistics
 import time
 from collections import defaultdict
+from pathlib import Path
 
 from eval.common import (
     DATASET,
@@ -62,6 +63,27 @@ def chunk_index(db: Session) -> dict[str, list[tuple[str, int, int]]]:
     return out
 
 
+def check_out_path(name: str | None, split: str) -> Path | None:
+    """`--out <name>` must be a plain file name in the results directory and must not replace an
+    existing result of another split: a dev run would otherwise overwrite a committed final run
+    (T-U1-3). Refuses with SystemExit before any work is done."""
+    if name is None:
+        return None
+    target = RESULTS / name
+    if Path(name).name != name:
+        raise SystemExit(f"--out must be a plain file name in {RESULTS.name}/, not a path: {name}")
+    if target.exists():
+        try:
+            existing = json.loads(target.read_text()).get("split")
+        except (ValueError, OSError):
+            existing = None
+        if existing != split:
+            raise SystemExit(
+                f"--out {name}: refusing to overwrite an existing result of split "
+                f"{existing!r} with a {split!r} run. Choose another name (dev runs: <name>_dev.json).")
+    return target
+
+
 def main(argv: list[str] | None = None) -> dict[str, float]:
     ap = argparse.ArgumentParser()
     ap.add_argument("--variant", required=True)
@@ -73,6 +95,7 @@ def main(argv: list[str] | None = None) -> dict[str, float]:
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
     check_split_allowed(args.split, args.final, args.variant)
+    out_path = check_out_path(args.out, args.split)
     docs = args.docs.split(",") if args.docs else None
 
     engine = create_engine(database_url())
@@ -102,7 +125,7 @@ def main(argv: list[str] | None = None) -> dict[str, float]:
 
     RESULTS.mkdir(exist_ok=True)
     default_name = f"{args.variant}.json" if args.final else f"{args.variant}_dev.json"
-    out = RESULTS / (args.out or default_name)
+    out = out_path or RESULTS / default_name
     out.write_text(json.dumps({
         "variant": args.variant, "split": args.split, "k": args.k,
         "n_questions": len(rows), "n_answerable": len(scored),

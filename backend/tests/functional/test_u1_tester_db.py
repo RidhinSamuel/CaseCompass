@@ -15,7 +15,6 @@ pytestmark = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="T-U1-3: --out silently overwrites a final-run result file")
 def test_dev_run_does_not_overwrite_a_final_run_result_file(harness, tmp_path):  # noqa: F811
     ingest, run = harness
     ingest.main(["--docs", DOCS])

@@ -5,6 +5,11 @@ Real-browser runs (Playwright with Chromium) against the running app: register, 
 Open each folder's README for the steps and the pass/fail table. The images below are the same files, grouped by folder.
 
 
+## D11
+Batch D11 (T-U1-1..7, T-R2-1..5). Only T-R2-5 touches the UI: the Search page's case filter at 320 px with two case ids that share their first 40 characters. The check is a real Chromium (Playwright) run against the Vite dev server with the `/api` calls answered by route stubs (no backend), so it shows the rendering only.
+
+[Notes](D11/README.md) · [screenshot](D11/T-R2-5-search-320-two-long-case-ids.jpg)
+
 ## A1b
 
 Playwright (pre-installed Chromium) against a local stack on 2026-12-20: API (`uvicorn`), the real ingest worker (local fastembed model, in-worker sweeper every 30 s, `PROCESSING_TIMEOUT_SECONDS=60`), Vite dev server, Postgres 16 + pgvector and a private RabbitMQ node. Four text documents were uploaded through the API and ingested by the worker (`ready`), then changed in the database:
