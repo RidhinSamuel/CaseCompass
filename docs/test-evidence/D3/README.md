@@ -7,7 +7,7 @@ Stack: `npm run build` output served by nginx 1.24 using the repository's `front
 `127.0.0.1:8000` were changed by `sed`), FastAPI (uvicorn) on a fresh Postgres 16 + pgvector database migrated
 to head, and `ci/fake_llm.py` as the LLM (the answer text is a fixed sentence; retrieval and hits are real).
 The page's own `document` listener for `securitypolicyviolation` and the browser console were both watched.
-Screenshots are JPEG, 1280 px wide.
+Screenshots are JPEG, 1280 px wide. Re-run after the T-D3-3 and T-D3-5 header changes (nginx hides the API's own security headers on `/api/`, relative redirects): same 8 of 8 checks, zero violations.
 
 | File | What it shows |
 |---|---|

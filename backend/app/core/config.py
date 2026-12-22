@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     """Central settings object. Values are read from env vars and `.env`."""
 
     # --- App ---
-    app_name: str = "Case Compass"
+    app_name: str = Field(default="Case Compass", alias="APP_NAME")
     app_env: str = Field(default="development", alias="APP_ENV")
     debug: bool = Field(default=False, alias="DEBUG")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")

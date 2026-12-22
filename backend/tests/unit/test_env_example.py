@@ -18,6 +18,12 @@ EXTRA_ALLOWED: set[str] = {"FORWARDED_ALLOW_IPS"}  # read by uvicorn through the
 README_EXTRA_ALLOWED: set[str] = {"FORWARDED_ALLOW_IPS", "VITE_API_BASE_URL"}
 
 
+def _setting_names() -> set[str]:
+    """Environment name of every Settings field: its alias, else the upper-cased field name
+    (pydantic-settings reads an alias-less field from that name), so none is invisible (T-D3-1)."""
+    return {f.alias or name.upper() for name, f in Settings.model_fields.items()}
+
+
 def _listed_vars() -> set[str]:
     names = set()
     for line in ENV_EXAMPLE.read_text().splitlines():
@@ -34,13 +40,13 @@ def test_env_example_has_no_nonexistent_deployment_references():
 
 
 def test_every_env_example_variable_is_a_setting():
-    aliases = {f.alias for f in Settings.model_fields.values() if f.alias}
+    aliases = _setting_names()
     unknown = _listed_vars() - aliases - EXTRA_ALLOWED
     assert not unknown, f"not read by config.py: {sorted(unknown)}"
 
 
 def test_every_setting_is_documented_in_env_example():
-    aliases = {f.alias for f in Settings.model_fields.values() if f.alias}
+    aliases = _setting_names()
     missing = aliases - _listed_vars()
     assert not missing, f"missing from .env.example: {sorted(missing)}"
 
@@ -60,19 +66,19 @@ def _readme_section_13_vars() -> set[str]:
 
 
 def test_every_setting_is_documented_in_readme_section_13():
-    aliases = {f.alias for f in Settings.model_fields.values() if f.alias}
+    aliases = _setting_names()
     missing = aliases - _readme_section_13_vars()
     assert not missing, f"missing from README section 13: {sorted(missing)}"
 
 
 def test_readme_section_13_lists_only_real_settings():
-    aliases = {f.alias for f in Settings.model_fields.values() if f.alias}
+    aliases = _setting_names()
     unknown = _readme_section_13_vars() - aliases - README_EXTRA_ALLOWED
     assert not unknown, f"README section 13 names unknown settings: {sorted(unknown)}"
 
 
 def test_the_three_lists_agree():
     """config.py, .env.example and README section 13 name the same settings (drift guard)."""
-    aliases = {f.alias for f in Settings.model_fields.values() if f.alias}
+    aliases = _setting_names()
     assert _listed_vars() - EXTRA_ALLOWED == aliases
     assert _readme_section_13_vars() - README_EXTRA_ALLOWED == aliases
