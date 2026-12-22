@@ -95,5 +95,13 @@ backend/eval/results/tune_*.json
 
 .claude/worktrees/
 
-# TLS material for docker-compose.prod.yml (CC-103)
+# TLS material for docker-compose.prod.yml (CC-103): keys and certificates anywhere (T-D9-8)
 certs/
+/letsencrypt/
+live/
+*.pem
+*.key
+*.p12
+*.pfx
+privkey*
+fullchain*

@@ -96,7 +96,8 @@ def test_create_broker_outage_still_201(api):
     assert len(api.db.added) == 1
 
 
-@pytest.mark.parametrize("bad", [{"title": ""}, {"raw_text": ""}, {"title": None}])
+@pytest.mark.parametrize("bad", [{"title": ""}, {"raw_text": ""}, {"title": None},
+                                 {"raw_text": "   \n \t "}])  # blank text: T-U1-6
 def test_create_empty_title_or_text_is_422(api, bad):
     r = api.client.post("/api/documents", json=_body(**bad))
     assert r.status_code == 422

@@ -1,0 +1,5 @@
+2026-12-22 17:15:39 INFO     app.queue.rabbitmq [-] :: Connecting to RabbitMQ at amqp://guest:***@localhost:5672/
+2026-12-22 17:15:39 INFO     __main__ [-] :: Requeue sweep: {'requeued_pending': 1, 'reset_processing': 1, 'failed': 0, 'publish_errors': 0}
+{'requeued_pending': 1, 'reset_processing': 1, 'failed': 0, 'publish_errors': 0}
+2026-12-22 17:15:39 WARNING  app.queue.rabbitmq [-] :: RabbitMQ connection lost; reconnecting
+2026-12-22 17:15:39 INFO     app.queue.rabbitmq [-] :: RabbitMQ connection closed

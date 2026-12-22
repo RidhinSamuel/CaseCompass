@@ -4,6 +4,12 @@ import { errorDetail } from '../utils/errors';
 import { SourceBadge, TagChips } from '../components/DocMeta';
 import { Search as SearchIcon, Bot, BookOpen, Filter, Sparkles } from 'lucide-react';
 
+/** Option label: a long id keeps its start and its end (first 20, ellipsis, last 17), so two ids with
+ *  the same first 40 characters stay distinguishable; the full id is in `value` and `title` (T-R2-5). */
+function caseLabel(id: string): string {
+  return id.length > 40 ? `${id.slice(0, 20)}…${id.slice(-17)}` : id
+}
+
 export const Search: React.FC = () => {
   const [query, setQuery] = useState('');
   const [selectedCaseId, setSelectedCaseId] = useState('');
@@ -69,7 +75,7 @@ export const Search: React.FC = () => {
               >
                 <option value="">All My Cases</option>
                 {caseIds.map((cid) => (
-                  <option key={cid} value={cid!} title={cid!}>{cid!.length > 40 ? `${cid!.slice(0, 39)}…` : cid}</option>
+                  <option key={cid} value={cid!} title={cid!}>{caseLabel(cid!)}</option>
                 ))}
               </select>
             </div>

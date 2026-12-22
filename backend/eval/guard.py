@@ -80,6 +80,8 @@ def _locked(lock_path: Path) -> dict:
       head must not switch the check off, T-D5-2);
     * entries carry a hash-chain link; the chain and `.head` (last link plus entry
       count) must agree, so an edited, removed or reordered entry is caught;
+    * a lock with exactly one valid chained entry, no `.head` and a marker that never got
+      "recorded" is the interrupted FIRST write (T-R2-1): accepted, repaired by the next write;
     * `.head` exactly one entry behind a correctly chained lock is an interrupted
       write (the lock is replaced first, then the head): it is accepted and the next
       `write_lock` repairs it (T-D5-4);
@@ -104,6 +106,11 @@ def _locked(lock_path: Path) -> dict:
         raise SplitGuardError(f"{lock_path.name} is corrupt: expected a JSON object.")
     chained = any(isinstance(e, dict) and "chain" in e for e in data.values())
     if not head.exists():
+        if chained and len(data) == 1 and not _recorded(lock_path) and _chain_of(data)[1]:
+            # The very first write_lock replaced the lock but died before `.head` (T-R2-1):
+            # the marker never got "recorded", the single entry's chain is valid. Accept it;
+            # the next write_lock writes the head.
+            return data
         if chained:
             raise SplitGuardError(
                 f"{lock_path.name} has hash-chained entries but {head.name} is missing. "

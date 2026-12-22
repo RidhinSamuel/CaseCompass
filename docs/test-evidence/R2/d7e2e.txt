@@ -1,0 +1,13 @@
+OK  keep     keep     The lease starts on 5 April 2021 and runs three years [1]. => 
+OK  keep     keep     The deposit is Rs 45,000 and rent Rs 12,500; together a total of Rs 57 => 
+OK  keep     keep     Interest is 18 percent per annum [1]. => 
+OK  keep     keep     The award of Rs 3 lakh and costs of Rs 25,000 were made on 14 November => 
+OK  keep     keep     The lease started on 05.04.2021 [1]. => 
+OK  keep     keep     Notice is thirty days [1]. => 
+OK  replace  replace  The lease starts on 6 April 2021 [1]. => I could not verify an answer against your documents: the figures in the generated answer a
+OK  replace  replace  The deposit is Rs 54,000 [1]. => I could not verify an answer against your documents: the figures in the generated answer a
+OK  replace  replace  An additional Rs 57,500 is payable [1]. => I could not verify an answer against your documents: the figures in the generated answer a
+OK  replace  replace  The award was made on 14 November 2021 [1]. => I could not verify an answer against your documents: the figures in the generated answer a
+OK  replace  replace  Interest is 1.8% [1]. => I could not verify an answer against your documents: the figures in the generated answer a
+OK  replace  replace  The total payable is Rs 99,000 [1]. => I could not verify an answer against your documents: the figures in the generated answer a
+OK  replace  replace  The lease starts on 5 April 2021 [9]. => I could not find that in your documents.

@@ -20,13 +20,17 @@ check test "$(grep -ci '^strict-transport-security' <<<"$HDR")" = 1
 
 # Plain HTTP: redirect to HTTPS (target is the configured domain), no HSTS over HTTP.
 RED=$(curl -sS -D- -o /dev/null "$P/some/path?q=1")
-check grep -qi '^HTTP/1.1 301' <<<"$RED"
+check grep -qi '^HTTP/1.1 308' <<<"$RED"
 check grep -qi '^location: https://.*/some/path?q=1' <<<"$RED"
 check test -z "$(grep -i '^strict-transport-security' <<<"$RED" || true)"
 # ACME http-01 path is served from the webroot, not redirected (404 when no challenge file).
 check test "$(curl -s -o /dev/null -w '%{http_code}' "$P/.well-known/acme-challenge/none")" = 404
 # A fake Host header must not steer the redirect.
 check grep -qi 'location: https://localhost/' <(curl -sS -D- -o /dev/null -H 'Host: evil.example' "$P/")
+
+# Unknown names are refused: a forged Host is not forwarded (421), an IP request (no SNI) fails the handshake.
+check test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$H/api/documents/")" = 421
+if curl -sk -o /dev/null --max-time 5 "https://127.0.0.1/"; then echo "FAIL: served a request by IP"; fail=1; fi
 
 # TLS versions: 1.2 and 1.3 work, 1.1 does not.
 check test "$(curl -sS --tlsv1.2 --tls-max 1.2 -o /dev/null -w '%{http_code}' "$H/")" = 200

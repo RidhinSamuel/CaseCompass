@@ -1,0 +1,43 @@
+## after docker daemon restart (unless-stopped)
+wt-d9-backend-1 Up 59 seconds (healthy)
+wt-d9-fake-llm-1 Exited (137) 2 minutes ago
+wt-d9-frontend-1 Up 59 seconds (healthy)
+wt-d9-migrate-1 Exited (0) 2 minutes ago
+wt-d9-postgres-1 Up 59 seconds (healthy)
+wt-d9-rabbitmq-1 Up 59 seconds (healthy)
+wt-d9-redis-1 Up 59 seconds (healthy)
+wt-d9-worker-1 Up 59 seconds (healthy)
+
+## T-D9-1: /api status polled once a second while backend was recreated with a NEW address (old .133 held by another container, new .135), no nginx reload
+502 502 502 502 502 502 502 502 502 502 502 502 502 502 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 
+
+## T-D9-5 forged Host
+HTTP/2 421 
+server: nginx/1.27.5
+date: Tue, 22 Dec 2026 18:04:19 GMT
+by IP: 000 (exit 35)
+## T-D9-10d 308
+HTTP/1.1 308 Permanent Redirect
+Location: https://localhost/x
+## T-D9-4 scale worker x6 then check proxy
+0
+/wt-d9-backend-1 172.29.251.135
+/wt-d9-fake-llm-1 172.29.251.132
+/wt-d9-frontend-1 172.29.251.10
+/wt-d9-postgres-1 172.29.251.129
+/wt-d9-rabbitmq-1 172.29.251.130
+/wt-d9-redis-1 172.29.251.131
+/wt-d9-worker-1 172.29.251.134
+/wt-d9-worker-2 172.29.251.133
+/wt-d9-worker-3 172.29.251.136
+/wt-d9-worker-4 172.29.251.137
+/wt-d9-worker-5 172.29.251.138
+/wt-d9-worker-6 172.29.251.139
+## Redis password
+NOAUTH Authentication required.
+PONG
+## cert expiry check (certbot image, healthy and with threshold above validity)
+certificate on frontend:443 is valid for 30.0 more days
+exit 0
+certificate on frontend:443 is valid for 30.0 more days
+exit (threshold 40 days, cert valid 30): 1

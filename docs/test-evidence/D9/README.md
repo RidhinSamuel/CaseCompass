@@ -28,3 +28,16 @@ Run on 2026-12-22 in the sandbox with a real Docker daemon (`dockerd --iptables=
 - `scripts/e2e.sh` / `scripts/e2e.py` is Docker-free by design (it starts its own uvicorn, worker and stub LLM against Postgres, Redis and RabbitMQ). It was run against the sandbox's own Postgres, Redis and RabbitMQ (ports 5432, 6379, 5672 were already in use, so Docker containers could not take them): `E2E OK`, all steps including the kill-the-worker recovery. It was not run against the compose stack; the compose-level equivalent here is the smoke script and the Playwright test above.
 - The dev compose (`docker-compose.yml`) was not started here (the host ports it publishes overlap services already running); it is unchanged and still covered by the existing CI jobs.
 - Not verified anywhere: a real Let's Encrypt issuance and renewal (`scripts/tls_bootstrap.sh`, the `certbot` service). The compose file validates (`config -q`) and the self-signed path ran; the ACME path has no public domain to test with.
+
+## Fix run (defects T-D9-1 to T-D9-10 from the tester)
+
+Same approach as above (local Docker daemon, locally built images, self-signed certificate, fake LLM), after the fixes. `fix-run-log.txt` has the raw output; `run-log.txt` is the first run.
+
+- T-D9-1: `backend` was stopped and its address taken by another container, so it started with a new address (`.133` -> `.135`); `/api/system/info` through nginx polled once a second: `502` for 14 s while the API started, then `401` (API answering) with **no nginx reload**.
+- T-D9-2: `dockerd` stopped and started; backend, worker, frontend, postgres, redis and rabbitmq came back `Up (healthy)`. (The CI overlay's `fake-llm` has no restart policy and stayed down; it is a test helper.)
+- T-D9-4: `up -d --scale worker=6`: no error, workers got `.133` to `.139`, nginx kept `.10`.
+- T-D9-5: forged `Host: evil.example` answered `421`; a request by IP (no SNI) fails the TLS handshake.
+- T-D9-7: a second nginx with `PUBLIC_HTTPS_PORT=8443` answered `308` with `Location: https://localhost:8443/x`.
+- T-D9-9: `scripts/cert_expiry_check.py` run in the certbot image against the stack: `valid for 30.0 more days`, exit 0 with a 14-day threshold and exit 1 with a 40-day threshold.
+- T-D9-10: redis answers `NOAUTH` without the password; the HTTP redirect is `308`; `ci/prod_tls_check.sh` printed `PROD TLS CHECKS OK` again (now also checks `421` and the by-IP refusal), `ci/api_smoke.sh` `SMOKE OK`, Playwright passed (the screenshots in this folder were retaken).
+- Not run for real: T-D9-3 (the bootstrap script is tested with a stub `docker`: an existing real certificate is kept, a failed certbot restores the placeholder, success removes it), `set_real_ip_from` (nginx accepts the config; no proxy in front to test with), the certbot healthcheck's schedule (the script was run by hand).

@@ -11,7 +11,9 @@ description = "Reviewed false positives"
 # names such as "backend/app/api/routes/auth.py", not credentials. Reviewed by hand.
 # docs/test-evidence/A9-tester/playwright_run.js (ticket A9 tester) registers a throwaway user
 # with a made-up password against a local test stack; reviewed by hand, not a credential.
-paths = ['''^graphify-out/cache/stat-index\.json$''', '''^docs/test-evidence/A9-tester/playwright_run\.js$''']
+# docs/test-evidence/U1-tester/12_live_request_id.txt (U1 tester) is a captured response whose
+# `x-request-id` header (a random 32-hex id the server made up) matched generic-api-key; reviewed.
+paths = ['''^graphify-out/cache/stat-index\.json$''', '''^docs/test-evidence/A9-tester/playwright_run\.js$''', '''^docs/test-evidence/U1-tester/12_live_request_id\.txt$''']
 # A log-redaction unit test (backend/tests/unit/test_observability.py, ticket A9) feeds the made-up
 # value sk-abcdef123456 to prove it is masked in logs. It is not a credential.
 regexes = ['''^sk-abcdef123456$''']

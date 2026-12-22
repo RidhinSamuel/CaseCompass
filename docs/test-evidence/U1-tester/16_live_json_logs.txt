@@ -1,0 +1,6 @@
+{"ts": "2026-12-22T17:17:44.315Z", "level": "INFO", "logger": "app.access", "message": "GET /zz\\n{\"message\":\"forged\"} 404 24.8ms", "request_id": "f792163e22474219b01b5f5706176ef5"}
+{"ts": "2026-12-22T17:17:44.331Z", "level": "INFO", "logger": "app.access", "message": "GET /health 200 6.3ms", "request_id": "ok-1"}
+{"ts": "2026-12-22T17:17:44.348Z", "level": "INFO", "logger": "app.access", "message": "PURGE /health 405 0.5ms", "request_id": "b3f59795c1684ce9adba11f2adda283e"}
+lines=10 json-valid-access-lines:
+3
+0

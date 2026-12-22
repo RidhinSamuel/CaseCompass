@@ -1,0 +1,24 @@
+0 no lock yet (first final run)                         -> ALLOWED
+1 second v4 final run                                   -> refused: final_run.lock.json: the final test-split run of v4 was already done (
+1b v0 first final run (separate variant)                -> ALLOWED
+2 delete lock only                                      -> refused: final_run.lock.json was deleted (its final_run.lock.json.head file sti
+3 delete lock + .head (flock marker stays)              -> refused: final_run.lock.json was deleted (its final_run.lock.json.head file sti
+4 delete ALL three guard files                          -> ALLOWED
+5 empty lock file                                       -> refused: final_run.lock.json is corrupt (Expecting value: line 1 column 1 (char
+6 lock replaced by {}                                   -> refused: final_run.lock.json does not match final_run.lock.json.head: an entry 
+7 delete .head only                                     -> refused: final_run.lock.json has hash-chained entries but final_run.lock.json.h
+8 edit timestamp in entry                               -> refused: final_run.lock.json does not match final_run.lock.json.head: an entry 
+9 lock = []                                             -> refused: final_run.lock.json is corrupt: expected a JSON object.
+10 lock = invalid utf-8                                 -> refused: final_run.lock.json is corrupt ('utf-8' codec can't decode byte 0xff i
+11 head = {}                                            -> refused: final_run.lock.json does not match final_run.lock.json.head: an entry 
+12 delete lock+head, blank flock marker                 -> ALLOWED
+13 alias 'V4'                                           -> guard ALLOWED
+13 alias 'v4 '                                          -> guard ALLOWED
+13 alias 'v4\n'                                         -> guard ALLOWED
+13 alias 'v04'                                          -> guard ALLOWED
+   get_variant 'V4' refused SystemExit
+   get_variant 'v4 ' refused SystemExit
+   get_variant 'v4\n' refused SystemExit
+   get_variant 'v04' refused SystemExit
+14 4 concurrent write_lock(v4): ['recorded', 'refused', 'refused', 'refused']
+15 v4 recorded as split=all, then test                  -> refused: final_run.lock.json: the final test-split run of v4 was already done (

@@ -108,11 +108,14 @@ def test_happy_path_sets_ready_and_propagates_ownership(env):
     assert len(store.bumps) == 1  # the owner's documents version, in the same transaction
 
 
-def test_empty_text_becomes_ready_with_zero_chunks(env):
+def test_blank_text_that_reaches_the_worker_fails_with_a_reason(env):
+    """T-U1-6: the API rejects blank text (422), but a row stored earlier must not end `ready`
+    with 0 chunks and count as `ingested`."""
     doc = _doc("   ")
     store = Store(doc)
-    assert env.run(store, doc) == "ingested"
-    assert doc.status == "ready" and doc.chunk_count == 0 and store.chunks == []
+    assert env.run(store, doc) == "failed"
+    assert doc.status == "failed" and store.chunks == []
+    assert "no text to index" in doc.doc_metadata["ingest"]["error"]
 
 
 def test_unknown_document_is_skipped_without_raising(env):

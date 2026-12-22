@@ -5,6 +5,11 @@ Real-browser runs (Playwright with Chromium) against the running app: register, 
 Open each folder's README for the steps and the pass/fail table. The images below are the same files, grouped by folder.
 
 
+## D11
+Batch D11 (T-U1-1..7, T-R2-1..5). Only T-R2-5 touches the UI: the Search page's case filter at 320 px with two case ids that share their first 40 characters. The check is a real Chromium (Playwright) run against the Vite dev server with the `/api` calls answered by route stubs (no backend), so it shows the rendering only.
+
+[Notes](D11/README.md) · [screenshot](D11/T-R2-5-search-320-two-long-case-ids.jpg)
+
 ## A1b
 
 Playwright (pre-installed Chromium) against a local stack on 2026-12-20: API (`uvicorn`), the real ingest worker (local fastembed model, in-worker sweeper every 30 s, `PROCESSING_TIMEOUT_SECONDS=60`), Vite dev server, Postgres 16 + pgvector and a private RabbitMQ node. Four text documents were uploaded through the API and ingested by the worker (`ready`), then changed in the database:
@@ -816,6 +821,116 @@ UI redesign (sidebar layout, blue/lavender palette, dark theme, mobile): every p
 **mobile-settings.jpg**
 
 ![mobile-settings.jpg](D6/mobile-settings.jpg)
+## R2
+
+Independent retest of the D4, D5, D6 and D7 fixes (real Postgres, Redis, uvicorn with 2 workers, worker, nginx and Chromium at 320 and 1360 px in both themes with axe), 2026-12-22. 0 overflow and 0 axe violations on 48 page states; the main flow (register, log in, paste, PDF upload, search) works.
+
+[Full notes and steps](R2/README.md)
+
+**T-D6-1-search-320-long-case-id.jpg**
+
+![T-D6-1-search-320-long-case-id.jpg](R2/T-D6-1-search-320-long-case-id.jpg)
+
+**T-D6-2-documents-320-40char-tag.jpg**
+
+![T-D6-2-documents-320-40char-tag.jpg](R2/T-D6-2-documents-320-40char-tag.jpg)
+
+**T-D6-6-after-retry.jpg**
+
+![T-D6-6-after-retry.jpg](R2/T-D6-6-after-retry.jpg)
+
+**T-D6-6-login-backend-down.jpg**
+
+![T-D6-6-login-backend-down.jpg](R2/T-D6-6-login-backend-down.jpg)
+
+**T-D6-6-reload-backend-down.jpg**
+
+![T-D6-6-reload-backend-down.jpg](R2/T-D6-6-reload-backend-down.jpg)
+
+**T-D6-7-menu-open-320.jpg**
+
+![T-D6-7-menu-open-320.jpg](R2/T-D6-7-menu-open-320.jpg)
+
+**T-D6-8-print-view.jpg**
+
+![T-D6-8-print-view.jpg](R2/T-D6-8-print-view.jpg)
+
+**T-D6-9-forced-colors-documents.jpg**
+
+![T-D6-9-forced-colors-documents.jpg](R2/T-D6-9-forced-colors-documents.jpg)
+
+**T-D6-9-forced-colors-search.jpg**
+
+![T-D6-9-forced-colors-search.jpg](R2/T-D6-9-forced-colors-search.jpg)
+
+**dashboard-light-1360.jpg**
+
+![dashboard-light-1360.jpg](R2/dashboard-light-1360.jpg)
+
+**dashboard-light-320.jpg**
+
+![dashboard-light-320.jpg](R2/dashboard-light-320.jpg)
+
+**documents-dark-1360.jpg**
+
+![documents-dark-1360.jpg](R2/documents-dark-1360.jpg)
+
+**documents-dark-320.jpg**
+
+![documents-dark-320.jpg](R2/documents-dark-320.jpg)
+
+**documents-light-1360.jpg**
+
+![documents-light-1360.jpg](R2/documents-light-1360.jpg)
+
+**documents-light-320.jpg**
+
+![documents-light-320.jpg](R2/documents-light-320.jpg)
+
+**flow-01-registered-dashboard.jpg**
+
+![flow-01-registered-dashboard.jpg](R2/flow-01-registered-dashboard.jpg)
+
+**flow-02-documents-ready.jpg**
+
+![flow-02-documents-ready.jpg](R2/flow-02-documents-ready.jpg)
+
+**flow-03-search-result.jpg**
+
+![flow-03-search-result.jpg](R2/flow-03-search-result.jpg)
+
+**search-dark-1360.jpg**
+
+![search-dark-1360.jpg](R2/search-dark-1360.jpg)
+
+**search-dark-320.jpg**
+
+![search-dark-320.jpg](R2/search-dark-320.jpg)
+
+**search-light-1360.jpg**
+
+![search-light-1360.jpg](R2/search-light-1360.jpg)
+
+**search-light-320.jpg**
+
+![search-light-320.jpg](R2/search-light-320.jpg)
+
+**search-result-dark-1360.jpg**
+
+![search-result-dark-1360.jpg](R2/search-result-dark-1360.jpg)
+
+**search-result-dark-320.jpg**
+
+![search-result-dark-320.jpg](R2/search-result-dark-320.jpg)
+
+**search-result-light-1360.jpg**
+
+![search-result-light-1360.jpg](R2/search-result-light-1360.jpg)
+
+**search-result-light-320.jpg**
+
+![search-result-light-320.jpg](R2/search-result-light-320.jpg)
+
 ## R1
 
 Real Chromium (Playwright) against a local stack with the stub LLM on 2026-12-22 (retest R1): register, log out, log in, paste text, upload the sample PDF, search with "Match n of N" labels and no relevance percentage, second-user isolation, log out.
@@ -1023,3 +1138,47 @@ Production compose over HTTPS (self-signed certificate, nginx terminating TLS), 
 Independent test of the global fair share of PDF reader time (T-A3-14, D8). No UI is touched, so there are no screenshots: the evidence is load runs against real services (uvicorn with 2 workers, Postgres, Redis, a reduced nginx, the 610,929-byte hostile PDF and a 100-page honest PDF) and 160 runs of a flaky test with and without added Redis latency. Defects T-D8-1 to T-D8-5 in `docs/REQUIREMENTS.md`.
 
 [Full notes and tables](D8-tester/README.md) · [summary of all runs](D8-tester/results/summary.txt) · [flake loops](D8-tester/results/flake.txt) · [limiter race histogram](D8-tester/results/flake_limiter.txt) · [kill -9](D8-tester/results/kill9.txt) · [nginx spoofing](D8-tester/results/nginx_spoof.txt)
+## D9-tester
+
+Tester run of the production compose over HTTPS: TLS scan, header forgery, cookies and CSRF, ACME path, secrets, exposure, restart and redeploy behaviour, certificate replacement, plus a Chromium click-through over HTTPS. Defects T-D9-1 to T-D9-10.
+
+[Full notes and steps](D9-tester/README.md)
+
+**01-http-entry-lands-on-https-login.jpg**
+
+![01-http-entry-lands-on-https-login.jpg](D9-tester/01-http-entry-lands-on-https-login.jpg)
+
+**02-registered-dashboard.jpg**
+
+![02-registered-dashboard.jpg](D9-tester/02-registered-dashboard.jpg)
+
+**03-logged-in-again.jpg**
+
+![03-logged-in-again.jpg](D9-tester/03-logged-in-again.jpg)
+
+**04-pasted-text-ready.jpg**
+
+![04-pasted-text-ready.jpg](D9-tester/04-pasted-text-ready.jpg)
+
+**05-pdf-selected.jpg**
+
+![05-pdf-selected.jpg](D9-tester/05-pdf-selected.jpg)
+
+**06-after-pdf-upload.jpg**
+
+![06-after-pdf-upload.jpg](D9-tester/06-after-pdf-upload.jpg)
+
+**07-search-answer.jpg**
+
+![07-search-answer.jpg](D9-tester/07-search-answer.jpg)
+
+**08-after-logout-back.jpg**
+
+![08-after-logout-back.jpg](D9-tester/08-after-logout-back.jpg)
+## U1-tester
+
+Batch U1 (CC-091, CC-104, CC-110, CC-111, CC-113, CC-114), independent tester. No UI is touched, so there are no
+screenshots: the evidence is probes and recorded output against real services (Postgres + pgvector, Redis,
+RabbitMQ, uvicorn, the worker, nginx, the real models). The test split was not run.
+
+[Full notes](U1-tester/README.md) · [guard attacks](U1-tester/02_guard_lock_attacks.txt) · [mutation tests](U1-tester/10_mutation_tests.txt) · [live observability runs](U1-tester/13_live_metrics.txt)
