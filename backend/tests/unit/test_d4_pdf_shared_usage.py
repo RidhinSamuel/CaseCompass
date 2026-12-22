@@ -1,4 +1,4 @@
-"""D4 / T-A3-14: the express-lane allowance is charged per client IP and shared through Redis."""
+"""D4 / T-A3-14: the express-lane reader time is charged per client IP and shared through Redis."""
 import asyncio
 import json
 import sys

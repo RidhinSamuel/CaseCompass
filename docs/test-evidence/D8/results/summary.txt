@@ -1,0 +1,22 @@
+results/before_redis.txt idle: {"scenario": "single user, one-page PDF, 40 sequential uploads", "p50_s": 0.169, "p95_s": 0.2, "max_s": 0.263}
+before_redis.txt       churn: 3 IPs x 2 loops, fresh account per reader turn   201/total per run [(18, 27), (23, 29), (19, 28)] rate median 0.68 range 0.67-0.79 median 201 latency 0.25 slowest answer 1.31
+before_redis.txt       6 accounts x 2 loops, 6 IPs                             201/total per run [(9, 22), (4, 19), (5, 20)] rate median 0.25 range 0.21-0.41 median 201 latency 0.34 slowest answer 1.37
+before_redis.txt       8 accounts x 2 loops, 8 IPs                             201/total per run [(0, 19), (6, 20), (1, 19)] rate median 0.05 range 0.00-0.30 median 201 latency 0.7575 slowest answer 1.23
+before_redis.txt       16 accounts x 2 loops, 16 IPs                           201/total per run [(0, 18), (0, 18), (0, 18)] rate median 0.00 range 0.00-0.00 median 201 latency None slowest answer 1.39
+results/after_redis.txt idle: {"scenario": "single user, one-page PDF, 40 sequential uploads", "p50_s": 0.27, "p95_s": 0.361, "max_s": 0.414}
+after_redis.txt        churn: 3 IPs x 2 loops, fresh account per reader turn   201/total per run [(23, 23), (24, 24), (24, 24)] rate median 1.00 range 1.00-1.00 median 201 latency 0.73 slowest answer 1.74
+after_redis.txt        6 accounts x 2 loops, 6 IPs                             201/total per run [(20, 20), (22, 22), (20, 20)] rate median 1.00 range 1.00-1.00 median 201 latency 0.715 slowest answer 4.66
+after_redis.txt        8 accounts x 2 loops, 8 IPs                             201/total per run [(19, 19), (18, 18), (20, 20)] rate median 1.00 range 1.00-1.00 median 201 latency 0.69 slowest answer 6.96
+after_redis.txt        16 accounts x 2 loops, 16 IPs                           201/total per run [(12, 12), (11, 11), (11, 11)] rate median 1.00 range 1.00-1.00 median 201 latency 0.75 slowest answer 15.13
+results/after_noredis.txt idle: {"scenario": "single user, one-page PDF, 40 sequential uploads", "p50_s": 0.219, "p95_s": 0.25, "max_s": 0.279}
+after_noredis.txt      churn: 3 IPs x 2 loops, fresh account per reader turn   201/total per run [(23, 23), (23, 23), (24, 24)] rate median 1.00 range 1.00-1.00 median 201 latency 0.72 slowest answer 1.61
+after_noredis.txt      6 accounts x 2 loops, 6 IPs                             201/total per run [(20, 20), (20, 20), (19, 19)] rate median 1.00 range 1.00-1.00 median 201 latency 0.73 slowest answer 4.71
+after_noredis.txt      8 accounts x 2 loops, 8 IPs                             201/total per run [(12, 12), (14, 14), (18, 18)] rate median 1.00 range 1.00-1.00 median 201 latency 0.78 slowest answer 6.9
+after_noredis.txt      16 accounts x 2 loops, 16 IPs                           201/total per run [(2, 3), (5, 6), (5, 6)] rate median 0.83 range 0.67-0.83 median 201 latency 1.74 slowest answer 15.75
+results/tuning_quantum2_wait12_redis.txt idle: {"scenario": "single user, one-page PDF, 40 sequential uploads", "p50_s": 0.183, "p95_s": 0.244, "max_s": 0.318}
+tuning_quantum2_wait12_redis.txt churn: 3 IPs x 2 loops, fresh account per reader turn   201/total per run [(13, 13), (16, 16), (16, 16)] rate median 1.00 range 1.00-1.00 median 201 latency 1.67 slowest answer 3.32
+tuning_quantum2_wait12_redis.txt 6 accounts x 2 loops, 6 IPs                             201/total per run [(11, 11), (10, 10), (10, 10)] rate median 1.00 range 1.00-1.00 median 201 latency 1.685 slowest answer 9.39
+tuning_quantum2_wait12_redis.txt 8 accounts x 2 loops, 8 IPs                             201/total per run [(8, 9), (9, 9), (9, 9)] rate median 1.00 range 0.89-1.00 median 201 latency 1.67 slowest answer 12.02
+tuning_quantum2_wait12_redis.txt 16 accounts x 2 loops, 16 IPs                           201/total per run [(3, 4), (3, 4), (6, 6)] rate median 0.75 range 0.75-1.00 median 201 latency 1.75 slowest answer 12.04
+tuning_quantum1_wait15_redis_ips16_ips8.txt 16 accounts x 2 loops, 16 IPs                           201/total per run [(12, 12), (12, 12), (10, 11)] rate median 1.00 range 0.91-1.00 median 201 latency 0.715 slowest answer 15.02
+tuning_quantum1_wait15_redis_ips16_ips8.txt 8 accounts x 2 loops, 8 IPs                             201/total per run [(16, 16), (19, 19), (18, 18)] rate median 1.00 range 1.00-1.00 median 201 latency 0.76 slowest answer 6.69

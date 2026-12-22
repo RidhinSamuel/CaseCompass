@@ -18,30 +18,34 @@ Fair sharing of the reader slots (T-A3-7), per API process:
 * when the client hangs up (`is_disconnected`), the wait is dropped or the running child is
   killed (`PdfClientGoneError`), so abandoned uploads stop using a slot.
 
-Fairness between accounts (T-A3-11), also per API process (no shared state):
+Fairness between clients (T-A3-11, T-A3-14, D8), per API process, with the reader time shared
+through Redis when it is configured:
 
 * one client IP may hold at most `PDF_EXTRACT_MAX_PER_IP` parses (running or waiting), however
   many accounts it registers (`429`);
-* the last `PDF_EXTRACT_RESERVED_SLOTS` slots are an express lane. A parse there is stopped
-  after `PDF_EXTRACT_EXPRESS_SECONDS` (`503`, retry), and only a user who used less than that
-  much reader time in the last minute may take it. Accounts that keep slow PDFs in the reader
-  use up their reader time, so they cannot hold the express lane, and a user with no recent
-  reader use can start a normal parse even when the other slots are full;
-* when a slot frees up, the waiter whose user or address was served least recently gets it
-  (round-robin), not the one that asked first;
-* the express allowance (reader time in the last minute) is charged to the client IP as well as to
-  the account (T-A3-14), so new accounts from one address share one allowance instead of getting
-  a fresh one each. A lane turn needs BOTH the account and the IP to have used less than
-  `PDF_EXTRACT_EXPRESS_SECONDS` in the window, so one address gets up to two turns a minute (the
-  lane closes when the used time reaches the box; a turn that is cut off at the box closes it at
-  once). The usage is also written to Redis when it is configured (`cc:{env}:pdfr:...`, a
-  60 s window per key) and read at admission, so the API processes (`WEB_CONCURRENCY`) of one
-  deployment share it; without Redis, or when it is slow or down, each process counts alone.
+* the last `PDF_EXTRACT_RESERVED_SLOTS` slots are an express lane: a parse there is stopped after
+  `PDF_EXTRACT_EXPRESS_SECONDS` (`503`, retry);
+* global fair share (max-min fairness over reader time, rules in `app.services.pdf_fairshare`):
+  a client's usage is the reader time its account or its IP (the larger) used in the last 60 s.
+  A free slot goes to the waiter with the LEAST usage (ties: served least recently, then first
+  come), and a parse in the express lane that has run `PDF_EXTRACT_QUANTUM_SECONDS` is stopped
+  (`503`, retry) when a waiter with less usage is queued. So a client that uses little waits about
+  one quantum for the lane, however many addresses flood it, and a waiter is queued for up to
+  `PDF_EXTRACT_QUEUE_WAIT_SECONDS` (it is delayed, not refused). Nobody waiting: the parse keeps
+  the lane up to the box, so the lane is never idle while there is demand. Old versions closed
+  the lane to a client that had used its allowance; that left it idle for the user of a busy
+  minute and each new address got a fresh allowance, so it is gone;
+* the usage is charged to the client IP as well as the account, so new accounts from one address
+  share it. It is written to Redis (`cc:{env}:pdfr:...`, a 60 s window per key) and read at
+  admission, so the API processes (`WEB_CONCURRENCY`) of one deployment share it; without Redis,
+  or when it is slow or down, each process counts alone and a figure already read is kept (the
+  caps and the order stay in force: Redis outage fails safe, not open).
 
-Residual risk: an attacker with many addresses (a /64 of IPv6, proxies, a botnet) still gets one
-allowance per address, so enough addresses keep the express lane busy; and a Redis that is down
-puts the per-process counting back, so a user can hold one slot in each of `WEB_CONCURRENCY`
-processes. A per-IP upload rate limit would be the next step.
+Guarantee, per API process and express slot: a waiting client with the lowest usage gets the next
+free slot, which is at most one quantum after it arrives (plus the reader's start-up, about 0.4 s),
+and a client that keeps asking gets at least 1/(N+1) of the lane time against N others. It does
+not cover the general slots (a long legitimate PDF may hold one for the whole time box) and it is
+per process: the lane time of the other API processes serves the clients they receive.
 
 The child gets a minimal environment, an empty working directory, a capped result size and no
 stderr (T-A3-8, T-A3-9); see `child_environment` and `_read_capped`.
@@ -66,6 +70,7 @@ from pathlib import Path
 from app.core.config import settings
 from app.core.redis_client import RedisUnavailableError, key_prefix, redis_gate
 from app.services.pdf_extract import ExtractionReport, PdfExtractionError
+from app.services.pdf_fairshare import order_key, should_preempt
 
 # The child imports `app.services.pdf_worker`, so `app/` must be importable (the child runs
 # with `-I`, which ignores PYTHONPATH and the working directory, so the path is passed in code).
@@ -280,30 +285,41 @@ async def _store_shared(user: str, ip: str | None, seconds: float) -> None:
         )
 
 
-def _lane_for(state: _Slots, user: str, ip: str | None = None) -> _Lane | None:
-    """The lane this user may take right now, or None if every slot it may use is busy."""
+def _lane_for(state: _Slots) -> _Lane | None:
+    """The lane a waiter may take right now, or None if every slot is busy.
+
+    Who gets a free slot is decided by `_dispatch` (least usage first), not here (T-A3-14): the
+    express lane is no longer closed to a client that used its allowance, because a lane that
+    is closed to the last user of a busy minute is a lane that sits idle while that user waits.
+    The protection against a flood is that a parse in the lane is preempted for waiters that
+    have used less (`_preempt_due`)."""
     express = _express_slots()
     if state.general_busy < settings.pdf_extract_max_parallel - express:
         return _Lane.GENERAL
-    if (
-        state.express_busy < express
-        and _used_seconds(user, time.monotonic(), ip) < settings.pdf_extract_express_seconds
-    ):
+    if state.express_busy < express:
         return _Lane.EXPRESS
     return None
 
 
+def _waiter_usage(w: _Waiter, now: float) -> float:
+    return _used_seconds(w.user, now, w.ip)
+
+
 def _dispatch(state: _Slots) -> None:
-    """Hand free slots to waiters, least recently served user first (round-robin by user)."""
+    """Hand free slots to waiters, least reader time used in the last minute first (max-min
+    fairness, T-A3-14); ties go to the one served least recently, then to the first to ask."""
     def last_served(w: _Waiter) -> float:
         by_ip = _recent_ip.get(w.ip) if w.ip is not None else None
         by_user = _recent.get(w.user)
         return max(by_user.last_served if by_user else 0.0, by_ip.last_served if by_ip else 0.0)
 
-    for waiter in sorted(state.waiters, key=lambda w: (last_served(w), w.since)):
-        lane = _lane_for(state, waiter.user, waiter.ip)
+    now = time.monotonic()
+    for waiter in sorted(
+        state.waiters, key=lambda w: order_key(_waiter_usage(w, now), last_served(w), w.since)
+    ):
+        lane = _lane_for(state)
         if lane is None:
-            continue
+            break
         state.waiters.remove(waiter)
         if lane is _Lane.GENERAL:
             state.general_busy += 1
@@ -313,6 +329,18 @@ def _dispatch(state: _Slots) -> None:
         if waiter.ip is not None:
             _recent_ip.setdefault(waiter.ip, _Recent()).last_served = time.monotonic()
         waiter.future.set_result(lane)
+
+
+def _preempt_due(state: _Slots, user: str, ip: str | None, running_for: float) -> bool:
+    """Should the express parse of this client stop now because somebody who used less waits?"""
+    now = time.monotonic()
+    usage = _used_seconds(user, now, ip) + running_for  # this run is not charged yet
+    return should_preempt(
+        running_for,
+        usage,
+        [_waiter_usage(w, now) for w in state.waiters],
+        settings.pdf_extract_quantum_seconds,
+    )
 
 
 def _release(state: _Slots, lane: _Lane) -> None:
@@ -506,8 +534,20 @@ class _ExpressTimeoutError(Exception):
     """The reader did not finish inside the express lane's short time box."""
 
 
+class _PreemptedError(Exception):
+    """The express slot was taken back because a client that used less reader time was waiting."""
+
+
+PREEMPT_CHECK_SECONDS = 0.25  # how often a parse in the express lane looks at the waiters
+
+
 async def _run_child(
-    data: bytes, check: Callable[[], Awaitable[bool]] | None, lane: _Lane
+    data: bytes,
+    check: Callable[[], Awaitable[bool]] | None,
+    lane: _Lane,
+    state: _Slots | None = None,
+    user: str = "",
+    ip: str | None = None,
 ) -> bytes:
     timeout = settings.pdf_extract_timeout_seconds
     if lane is _Lane.EXPRESS:
@@ -524,11 +564,24 @@ async def _run_child(
     reader = asyncio.ensure_future(_read_capped(proc, max_output_bytes()))
     gone = asyncio.ensure_future(_until_disconnected(check)) if check else None
     try:
-        await asyncio.wait(
-            [t for t in (reader, gone) if t is not None],
-            timeout=timeout,
-            return_when=asyncio.FIRST_COMPLETED,
-        )
+        began = time.monotonic()
+        while True:
+            left = timeout - (time.monotonic() - began)
+            if left <= 0:
+                break
+            await asyncio.wait(
+                [t for t in (reader, gone) if t is not None],
+                timeout=min(left, PREEMPT_CHECK_SECONDS) if lane is _Lane.EXPRESS else left,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if reader.done() or (gone is not None and gone.done()):
+                break
+            if (
+                lane is _Lane.EXPRESS
+                and state is not None
+                and _preempt_due(state, user, ip, time.monotonic() - began)
+            ):
+                raise _PreemptedError
         if reader.done():
             return reader.result()  # raises PdfExtractionError if the output was over the cap
         if gone is not None and gone.done():
@@ -569,7 +622,13 @@ async def extract_pdf_text_isolated(
         state, lane = await _acquire_slot(user_id or "", is_disconnected, client_ip)
         started = time.monotonic()
         try:
-            stdout = await _run_child(data, is_disconnected, lane)
+            stdout = await _run_child(data, is_disconnected, lane, state, user_id or "", client_ip)
+        except _PreemptedError:
+            raise PdfReaderBusyError(
+                503,
+                "The PDF reader is shared with other users right now and this file needs "
+                "more than its turn; try again in a few seconds",
+            ) from None
         except _ExpressTimeoutError:
             raise PdfReaderBusyError(
                 503,
