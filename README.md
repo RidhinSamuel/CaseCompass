@@ -5,7 +5,7 @@
 [![CI](https://github.com/RidhinSamuel/CaseCompass/actions/workflows/ci.yml/badge.svg)](https://github.com/RidhinSamuel/CaseCompass/actions)
 ![Python](https://img.shields.io/badge/python-3.11+-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688)
-![React](https://img.shields.io/badge/react-18-61dafb)
+![React](https://img.shields.io/badge/react-19-61dafb)
 ![Postgres](https://img.shields.io/badge/postgres-16%20%2B%20pgvector-336791)
 
 **Video walkthrough (2:49, narrated):** [`docs/CaseCompass_Walkthrough.mp4`](docs/CaseCompass_Walkthrough.mp4)  
