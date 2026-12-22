@@ -16,6 +16,8 @@ Reliability rules (all enforced here, see README "Ingestion reliability"):
   consumer retries with backoff; after `MAX_INGEST_ATTEMPTS` the document is
   `failed` with a stored reason. Other errors fail the document at once.
 - Graceful shutdown: SIGTERM/SIGINT let the in-flight job finish, then exit.
+- Logs and metrics: every log line of a job carries `job=<document id>` (the id is the job id);
+  job count/duration/failures are served on `WORKER_METRICS_PORT` (`app.workers.metrics_server`).
 - A sweeper (`app.workers.requeue`) re-publishes stuck documents; it runs
   inside this process every `INGEST_SWEEP_INTERVAL_SECONDS` unless set to 0.
 
@@ -23,6 +25,7 @@ Start locally:
     uv run python -m app.workers.ingest_worker
 """
 import asyncio
+import contextvars
 import logging
 import signal
 import threading
@@ -39,6 +42,7 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.core.config import settings
 from app.core.logging import setup_logging
+from app.core.observability import job_id_var, metrics
 from app.db.session import SessionLocal
 from app.models.chunk import DocumentChunk
 from app.models.document import Document
@@ -157,7 +161,11 @@ class _HeartbeatTimer:
         self._document_id = document_id
         self._stop = threading.Event()
         self.started = time.monotonic()
-        self._thread = threading.Thread(target=self._run, name="ingest-heartbeat", daemon=True)
+        # A thread does not inherit context variables: run it in a copy so its log lines carry the job id.
+        ctx = contextvars.copy_context()
+        self._thread = threading.Thread(
+            target=ctx.run, args=(self._run,), name="ingest-heartbeat", daemon=True
+        )
 
     def _run(self) -> None:
         interval = max(1.0, settings.processing_timeout_seconds / 3)
@@ -295,7 +303,27 @@ def process_document(
     """Chunk + embed one document. Returns "ingested", "skipped", "not_found" or "failed".
 
     Raises `TransientError` when the failure is worth retrying and attempts remain.
+    The document id is the job id: it is put in `job_id_var` so every log line of this job
+    carries it, and the job's outcome and duration go to the worker metrics (CC-104).
     """
+    token = job_id_var.set(str(document_id))
+    start = time.perf_counter()
+    outcome = "failed"
+    try:
+        try:
+            outcome = _process_document(document_id, session_factory)
+        except TransientError:
+            outcome = "retry"
+            raise
+        return outcome
+    finally:
+        metrics.observe_ingest_job(outcome, time.perf_counter() - start)
+        job_id_var.reset(token)
+
+
+def _process_document(
+    document_id: uuid.UUID, session_factory: Callable[[], Any]
+) -> str:
     try:
         with session_factory() as db:
             claim = _claim(db, document_id)
@@ -373,6 +401,16 @@ async def _sweep_forever(stop: asyncio.Event) -> None:
 async def main() -> None:
     setup_logging(settings.log_level, settings.log_format)
     log.info("Starting Case Compass ingest worker")
+    metrics_server = None
+    if settings.worker_metrics_port > 0:
+        from app.workers.metrics_server import start_metrics_server
+
+        try:
+            metrics_server = start_metrics_server(
+                settings.worker_metrics_host, settings.worker_metrics_port
+            )
+        except (OSError, OverflowError) as exc:  # busy or invalid port/host: ingest matters more
+            log.warning("Worker metrics listener not started (%s); running without metrics", exc)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -391,6 +429,9 @@ async def main() -> None:
         if sweeper:
             await sweeper
         await rabbitmq.close()
+        if metrics_server is not None:
+            metrics_server.shutdown()
+            metrics_server.server_close()
     log.info("Ingest worker stopped")
 
 

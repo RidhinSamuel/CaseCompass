@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     )
     # GET /metrics (Prometheus text). Not proxied by the shipped nginx; see README section 12.
     metrics_enabled: bool = Field(default=True, alias="METRICS_ENABLED")
+    # The ingest worker is a separate process, so the API's /metrics cannot see its counters. When
+    # this is > 0 the worker serves its own `/metrics` on this port (0 = off, the default).
+    worker_metrics_port: int = Field(default=0, ge=0, le=65535, alias="WORKER_METRICS_PORT")
+    # Bind address of that listener. Use 0.0.0.0 inside a container; never publish the port.
+    worker_metrics_host: str = Field(default="127.0.0.1", alias="WORKER_METRICS_HOST")
 
     # --- Database (Postgres + pgvector) ---
     database_url: str = Field(

@@ -11,6 +11,11 @@ extra task or body buffering to the request path). For every HTTP request it:
 - counts the request in `metrics`, labelled by method, **route template** (so ids in the path
   and scanner URLs do not create series) and status.
 
+Besides HTTP, `metrics` also holds ingest job count/duration/failures, re-rank latency/failures
+and LLM latency/errors (labels only from closed sets, never per user). The API process and the
+ingest worker are separate processes, each with its own `metrics`: the API serves its own on
+`/metrics`; the worker serves its own on `WORKER_METRICS_PORT` (`app.workers.metrics_server`).
+
 Metrics are kept in memory per process (uvicorn runs `WEB_CONCURRENCY` processes, so a scrape
 sees one of them; sum or scrape each when it matters). Series are bounded by `max_series`.
 No label holds a user, email, case or document id, and no query text.
@@ -32,11 +37,21 @@ from app.core.config import settings
 access_log = logging.getLogger("app.access")
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
+# Set by the ingest worker around one document (the "job"); every log line written in that
+# context carries it (CC-104 criterion 4). The job id is the document id: there is no separate id.
+job_id_var: ContextVar[str | None] = ContextVar("job_id", default=None)
 
 _ID_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")  # used with fullmatch: `$` accepts "abc\n"
 BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0)
 UNMATCHED = "unmatched"
 OVERFLOW = "overflow"
+OTHER = "other"
+# Closed label sets for the non-HTTP series: any other value is counted as "other", so the
+# number of series cannot grow with input.
+INGEST_OUTCOMES = ("ingested", "skipped", "not_found", "failed", "retry")
+LLM_ERROR_KINDS = (
+    "not_configured", "local_rate_limit", "rate_limit", "connection", "http_5xx", "http_4xx", "empty",
+)
 
 
 def escape_control(text: str) -> str:
@@ -80,6 +95,60 @@ class Metrics:
         # (method, route) -> [bucket counts..., +Inf count, sum]
         self._latency: dict[tuple[str, str], list[float]] = {}
         self.queue_published_total = 0
+        # Histograms without labels: name -> [bucket counts..., +Inf count, sum].
+        self._hist: dict[str, list[float]] = {
+            name: [0.0] * (len(BUCKETS) + 2) for name in ("ingest_job", "rerank", "llm_request")
+        }
+        self._ingest_jobs: dict[str, int] = {}
+        self._llm_errors: dict[str, int] = {}
+        self.rerank_failures = 0
+
+    def _observe_hist(self, name: str, seconds: float) -> None:
+        row = self._hist[name]
+        for i, bound in enumerate(BUCKETS):
+            if seconds <= bound:
+                row[i] += 1
+        row[len(BUCKETS)] += 1
+        row[len(BUCKETS) + 1] += seconds
+
+    def _count(self, name: str) -> int:
+        return int(self._hist[name][len(BUCKETS)])
+
+    @property
+    def rerank_count(self) -> int:
+        with self._lock:
+            return self._count("rerank")
+
+    @property
+    def llm_count(self) -> int:
+        with self._lock:
+            return self._count("llm_request")
+
+    def observe_ingest_job(self, outcome: str, seconds: float) -> None:
+        """One ingest job (one document) finished with `outcome` after `seconds`."""
+        outcome = outcome if outcome in INGEST_OUTCOMES else OTHER
+        with self._lock:
+            self._ingest_jobs[outcome] = self._ingest_jobs.get(outcome, 0) + 1
+            self._observe_hist("ingest_job", seconds)
+
+    def observe_rerank(self, seconds: float, ok: bool) -> None:
+        with self._lock:
+            self._observe_hist("rerank", seconds)
+            if not ok:
+                self.rerank_failures += 1
+
+    def observe_llm(self, seconds: float, error: str | None) -> None:
+        """One call to the LLM provider took `seconds`; `error` is the kind when it failed."""
+        with self._lock:
+            self._observe_hist("llm_request", seconds)
+        if error is not None:
+            self.count_llm_error(error)
+
+    def count_llm_error(self, kind: str) -> None:
+        """An answer could not be generated; no provider call was made (or it has no latency)."""
+        kind = kind if kind in LLM_ERROR_KINDS else OTHER
+        with self._lock:
+            self._llm_errors[kind] = self._llm_errors.get(kind, 0) + 1
 
     def observe_request(self, method: str, route: str, status: int, seconds: float) -> None:
         with self._lock:
@@ -106,6 +175,10 @@ class Metrics:
             requests = dict(self._requests)
             latency = {k: list(v) for k, v in self._latency.items()}
             published = self.queue_published_total
+            hist = {k: list(v) for k, v in self._hist.items()}
+            ingest_jobs = dict(self._ingest_jobs)
+            llm_errors = dict(self._llm_errors)
+            rerank_failures = self.rerank_failures
         out = [
             "# HELP casecompass_http_requests_total HTTP requests by method, route template, status.",
             "# TYPE casecompass_http_requests_total counter",
@@ -138,6 +211,42 @@ class Metrics:
             "# TYPE casecompass_queue_published_total counter",
             f"casecompass_queue_published_total {published}",
         ]
+
+        def histogram(metric: str, help_text: str, row: list[float]) -> None:
+            out.append(f"# HELP {metric} {help_text}")
+            out.append(f"# TYPE {metric} histogram")
+            for bound, n in zip(BUCKETS, row, strict=False):
+                out.append(f'{metric}_bucket{{le="{bound}"}} {int(n)}')
+            total = int(row[len(BUCKETS)])
+            out.append(f'{metric}_bucket{{le="+Inf"}} {total}')
+            out.append(f"{metric}_sum {row[len(BUCKETS) + 1]:.6f}")
+            out.append(f"{metric}_count {total}")
+
+        out += [
+            "# HELP casecompass_ingest_jobs_total Ingest jobs this process finished, by outcome.",
+            "# TYPE casecompass_ingest_jobs_total counter",
+        ]
+        for outcome, n in sorted(ingest_jobs.items()):
+            out.append(f'casecompass_ingest_jobs_total{{outcome="{outcome}"}} {n}')
+        out += [
+            "# HELP casecompass_ingest_failures_total Ingest jobs that ended with a failed document.",
+            "# TYPE casecompass_ingest_failures_total counter",
+            f"casecompass_ingest_failures_total {ingest_jobs.get('failed', 0)}",
+        ]
+        histogram("casecompass_ingest_job_duration_seconds", "Ingest job duration.", hist["ingest_job"])
+        histogram("casecompass_rerank_duration_seconds", "Cross-encoder re-rank latency.", hist["rerank"])
+        out += [
+            "# HELP casecompass_rerank_failures_total Re-rank calls that failed (fused order kept).",
+            "# TYPE casecompass_rerank_failures_total counter",
+            f"casecompass_rerank_failures_total {rerank_failures}",
+        ]
+        histogram("casecompass_llm_request_duration_seconds", "LLM call latency.", hist["llm_request"])
+        out += [
+            "# HELP casecompass_llm_errors_total LLM calls that failed, by error kind.",
+            "# TYPE casecompass_llm_errors_total counter",
+        ]
+        for kind, n in sorted(llm_errors.items()):
+            out.append(f'casecompass_llm_errors_total{{kind="{kind}"}} {n}')
         return "\n".join(out) + "\n"
 
 
@@ -194,4 +303,4 @@ def metrics_response_body() -> str:
     return metrics.render()
 
 
-__all__ = ["Metrics", "escape_control", "RequestContextMiddleware", "metrics", "new_request_id", "request_id_var", "settings"]
+__all__ = ["Metrics", "escape_control", "RequestContextMiddleware", "job_id_var", "metrics", "new_request_id", "request_id_var", "settings"]

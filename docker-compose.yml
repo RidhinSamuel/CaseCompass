@@ -147,6 +147,10 @@ services:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       JWT_SECRET_KEY: docker-dev-secret-key-change-me   # DEV ONLY
       EMBEDDING_CACHE_DIR: /app/models   # model baked into the image; overrides backend/.env
+      # The worker's own Prometheus /metrics (job count/duration/failures). Not published to the
+      # host: scrape it from the compose network (worker:9101/metrics), e.g. `docker compose exec`.
+      WORKER_METRICS_PORT: "9101"
+      WORKER_METRICS_HOST: 0.0.0.0
     # The worker's event loop touches a heartbeat file every 15 s (app/workers/heartbeat.py);
     # unhealthy when it is older than 90 s (hung loop or consumer). A broker outage is not
     # detected here: the robust connection reconnects by itself and the worker logs it.
