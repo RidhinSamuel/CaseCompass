@@ -553,3 +553,45 @@ Real Gemini model through the full app: register, paste text, upload the sample 
 **06-second-user-not-found.jpg**
 
 ![06-second-user-not-found.jpg](D1/06-second-user-not-found.jpg)
+
+## D1-tester
+
+Independent real-browser run with the real Gemini model: register, logout, login, paste (hostile note), upload PDF, cited answer, Relevance 0.0% observation, XSS check, second user isolation, logout.
+
+[Full notes and steps](D1-tester/README.md)
+
+**01-registered-dashboard.jpg**
+
+![01-registered-dashboard.jpg](D1-tester/01-registered-dashboard.jpg)
+
+**02-login-form.jpg**
+
+![02-login-form.jpg](D1-tester/02-login-form.jpg)
+
+**03-pdf-form.jpg**
+
+![03-pdf-form.jpg](D1-tester/03-pdf-form.jpg)
+
+**04-documents-ready.jpg**
+
+![04-documents-ready.jpg](D1-tester/04-documents-ready.jpg)
+
+**05-search-answer.jpg**
+
+![05-search-answer.jpg](D1-tester/05-search-answer.jpg)
+
+**05b-search-answer-full.jpg**
+
+![05b-search-answer-full.jpg](D1-tester/05b-search-answer-full.jpg)
+
+**06-hostile-passage-rendered-as-text.jpg**
+
+![06-hostile-passage-rendered-as-text.jpg](D1-tester/06-hostile-passage-rendered-as-text.jpg)
+
+**07-second-user-not-found.jpg**
+
+![07-second-user-not-found.jpg](D1-tester/07-second-user-not-found.jpg)
+
+**08-logged-out.jpg**
+
+![08-logged-out.jpg](D1-tester/08-logged-out.jpg)
