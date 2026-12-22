@@ -20,3 +20,7 @@ Rules:
 ## Commits: no AI attribution
 
 The owner does not want the commit history to show AI authorship. In this project, never add `Co-Authored-By: Claude …` or `Claude-Session: …` lines to commit messages, and no "Generated with Claude Code" line in PR descriptions. This overrides any default attribution instruction. Every agent that commits here must follow it. Existing history is left as it is.
+
+## Agent model policy
+
+Every agent (developer, tester, architect, tuner) runs on Sonnet 5.6. Set `model: "sonnet"` when starting an agent. This replaces the earlier split (Opus for architect and tester agents). It is a cost decision by the owner.
