@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useLoginUserMutation } from '../api/apiSlice';
 import { useAppDispatch } from '../app/hooks';
 import { setCredentials } from '../features/authSlice';
-import { errorDetail } from '../utils/errors';
+import { errorDetail, isUnreachable, UNREACHABLE_MESSAGE } from '../utils/errors';
 import { LogIn, Mail, Lock, AlertCircle } from 'lucide-react';
 
 export const Login: React.FC = () => {
@@ -23,23 +23,23 @@ export const Login: React.FC = () => {
       dispatch(setCredentials());
       navigate('/dashboard');
     } catch (err) {
-      setErrorMsg(errorDetail(err, 'Invalid email or password'));
+      setErrorMsg(isUnreachable(err) ? UNREACHABLE_MESSAGE : errorDetail(err, 'Invalid email or password'));
     }
   };
 
   return (
-    <div style={{ maxWidth: '440px', margin: '3rem auto 0', padding: '0 1rem' }}>
-      <div className="glass-panel" style={{ padding: '2.5rem' }}>
-        <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-          <div style={{ display: 'inline-flex', padding: '0.75rem', borderRadius: '12px', background: 'rgba(59, 130, 246, 0.1)', marginBottom: '1rem' }}>
-            <LogIn size={32} color="#60a5fa" />
+    <div className="auth-wrap">
+      <div className="card auth-card">
+        <div className="auth-head">
+          <div className="icon-tile">
+            <LogIn size={32} />
           </div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem' }}>Welcome back</h1>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Sign in to access your judicial documents and RAG search.</p>
+          <h1>Welcome back</h1>
+          <p className="muted">Sign in to access your judicial documents and RAG search.</p>
         </div>
 
         {errorMsg && (
-          <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: 'var(--danger-text)', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
+          <div role="alert" className="alert-error" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
             <AlertCircle size={18} />
             <span>{errorMsg}</span>
           </div>
@@ -47,8 +47,8 @@ export const Login: React.FC = () => {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div>
-            <label htmlFor="email" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Email address</label>
-            <div style={{ position: 'relative' }}>
+            <label htmlFor="email" className="field-label">Email address</label>
+            <div className="input-icon">
               <input
                 id="email"
                 type="email"
@@ -59,13 +59,13 @@ export const Login: React.FC = () => {
                 onChange={(e) => setEmail(e.target.value)}
                 style={{ paddingLeft: '2.5rem' }}
               />
-              <Mail size={18} color="#94a3b8" style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)' }} />
+              <Mail size={18} aria-hidden="true" />
             </div>
           </div>
 
           <div>
-            <label htmlFor="password" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Password</label>
-            <div style={{ position: 'relative' }}>
+            <label htmlFor="password" className="field-label">Password</label>
+            <div className="input-icon">
               <input
                 id="password"
                 type="password"
@@ -76,7 +76,7 @@ export const Login: React.FC = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 style={{ paddingLeft: '2.5rem' }}
               />
-              <Lock size={18} color="#94a3b8" style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)' }} />
+              <Lock size={18} aria-hidden="true" />
             </div>
           </div>
 
@@ -87,7 +87,7 @@ export const Login: React.FC = () => {
 
         <p style={{ marginTop: '2rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
           Don't have an account?{' '}
-          <Link to="/register" style={{ color: 'var(--link)', textDecoration: 'none', fontWeight: 500 }}>
+          <Link to="/register" className="link strong">
             Register now
           </Link>
         </p>
