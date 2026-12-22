@@ -1017,3 +1017,41 @@ Production compose over HTTPS (self-signed certificate, nginx terminating TLS), 
 **05-logged-out.jpg**
 
 ![05-logged-out.jpg](D9/05-logged-out.jpg)
+
+## D9-tester
+
+Tester run of the production compose over HTTPS: TLS scan, header forgery, cookies and CSRF, ACME path, secrets, exposure, restart and redeploy behaviour, certificate replacement, plus a Chromium click-through over HTTPS. Defects T-D9-1 to T-D9-10.
+
+[Full notes and steps](D9-tester/README.md)
+
+**01-http-entry-lands-on-https-login.jpg**
+
+![01-http-entry-lands-on-https-login.jpg](D9-tester/01-http-entry-lands-on-https-login.jpg)
+
+**02-registered-dashboard.jpg**
+
+![02-registered-dashboard.jpg](D9-tester/02-registered-dashboard.jpg)
+
+**03-logged-in-again.jpg**
+
+![03-logged-in-again.jpg](D9-tester/03-logged-in-again.jpg)
+
+**04-pasted-text-ready.jpg**
+
+![04-pasted-text-ready.jpg](D9-tester/04-pasted-text-ready.jpg)
+
+**05-pdf-selected.jpg**
+
+![05-pdf-selected.jpg](D9-tester/05-pdf-selected.jpg)
+
+**06-after-pdf-upload.jpg**
+
+![06-after-pdf-upload.jpg](D9-tester/06-after-pdf-upload.jpg)
+
+**07-search-answer.jpg**
+
+![07-search-answer.jpg](D9-tester/07-search-answer.jpg)
+
+**08-after-logout-back.jpg**
+
+![08-after-logout-back.jpg](D9-tester/08-after-logout-back.jpg)

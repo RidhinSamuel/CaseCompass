@@ -1,0 +1,94 @@
+D9 tester run, 2026-12-22. Stack: docker-compose.prod.yml + docker-compose.prod-ci.yml (fake LLM), self-signed cert for
+localhost, throwaway random secrets in a file outside git, project name wt-testd9, images reused from the developer's
+local build (see ../D9/README.md for why the Dockerfiles could not be built unmodified here). Values below are copied
+from the terminal; secrets are never printed.
+
+## Required variables (compose config -q)
+no env          -> required variable DOMAIN is missing a value: set DOMAIN (and POSTGRES_PASSWORD, JWT_SECRET_KEY ... each reported)
+JWT empty       -> error ... JWT_SECRET_KEY is missing a value
+each of the four removed one at a time -> refused with the matching message; all set -> ok
+JWT_SECRET_KEY=x is accepted by compose; the API itself refuses it in production:
+  "Unsafe production configuration: JWT_SECRET_KEY must be a random string of at least 32 characters"
+
+## TLS (openssl s_client)
+-tls1 / -tls1_1 : handshake refused (Cipher is (NONE))
+-tls1_2         : ECDHE-RSA-AES256-GCM-SHA384, secure renegotiation supported, extended master secret, no session ticket line
+-tls1_3         : TLS_AES_256_GCM_SHA384, ALPN h2 negotiated, no OCSP stapling (none configured)
+-cipher AES128-SHA:DES-CBC3-SHA:RC4 on 1.2 : "sslv3 alert handshake failure"
+ci/prod_tls_check.sh : PROD TLS CHECKS OK
+
+## Host / forwarded headers
+Host: evil.example on 443               -> 200 (served as the app; see T-D9-5)
+X-Forwarded-Proto: http on 443          -> HSTS still sent (nginx uses $scheme, not the header)
+X-Forwarded-Proto: https on 80          -> 301 to https://localhost..., no HSTS
+port 80 redirect of //evil.com, /%0d%0aSet-Cookie:x=1, /\evil.com, /a%20b?x=%0a : Location always https://localhost + the raw path; no header injection
+Host: evil.example on /api/documents/   -> 307 location: https://evil.example/api/documents   (T-D9-5)
+X-Forwarded-For / X-Real-IP spoofing, LOGIN limit 5/min (limits overlay): 8 different spoofed XFF values with different
+  users: 401 x5 then 429 x3 (limit counted on the real address); same user, 8 spoofed XFF: all 429; register 201 x5 then 429 x3
+
+## Cookies / CSRF
+cc_access: HttpOnly; Secure; SameSite=lax; Path=/ ; Max-Age=900     cc_refresh: HttpOnly; Secure; SameSite=lax; Path=/api/auth; Max-Age=604800
+Cache-Control: no-store on login. document.cookie in the page is "".
+POST /api/auth/logout, /refresh, /documents with Origin https://evil.example, http://localhost, null, or no Origin: 403 each.
+Preflight from https://evil.example: 400, no allow-origin; from https://localhost: 200 allow-origin https://localhost.
+
+## Sizes / smuggling-ish
+header 7 kB: 200; 9 kB: 200; 70 kB: connection reset; 200 headers x 100 B: 200
+body 9 MB to /api/documents: 401 (reaches the API); 11 MB: 413
+CL+TE on :80: 400; duplicate Content-Length: 400; TE "xchunked" over TLS: 501; chunked+CL pipelined over TLS: 400
+Security headers (CSP, HSTS, nosniff, DENY) present on 404, 405, 413 and 502 responses on 443.
+
+## ACME path (webroot volume filled by hand)
+/.well-known/acme-challenge/tok1                      200 application/octet-stream
+..%2f, %2e%2e, ../ traversal to a file one level up    301 (normalised) or 404; never the file
+symlink to a file inside the webroot                   404
+symlink to /etc/passwd (absolute)                      200, content of the nginx container's /etc/passwd  (T-D9-10 c)
+directory URL                                          403; PUT/POST 405
+frontend mounts the webroot read-only (touch: Read-only file system)
+
+## Secrets
+docker compose config prints JWT_SECRET_KEY 4x, POSTGRES_PASSWORD 5x, RABBITMQ_PASSWORD 5x (plain text, by design of compose)
+container logs of all 8 containers (also with postgres and rabbitmq stopped for 45 s): 0 hits for each secret; aio_pika logs amqp://case_compass:***@rabbitmq
+image history of backend and frontend, and a scan of the saved backend image tar: 0 hits; no .env* file inside the backend image
+
+## Exposure
+host listeners from this stack: 80 and 443 only (docker-proxy)
+from another container (fake-llm) on the compose network: redis PING -> +PONG (no password); backend:8000 /metrics 200 (15 kB);
+  worker:9101 /metrics 200; rabbitmq 15672 refused; backend /docs 404
+
+## Restart behaviour (kill -9 of the host pid, docker kill does not trigger the restart policy here)
+nginx master killed, backend killed: both back, RestartCount 1, healthy in <20 s, /healthz 200
+daemon stopped and started again (simulated host restart): frontend, backend, postgres, redis, rabbitmq Up (healthy);
+  worker-1 "Exited (0)" and NOT restarted (restart: on-failure:5)                                          -> T-D9-2
+
+## Redeploy
+docker compose up -d (backend and worker recreated after a config change):  backend IP 172.29.251.5 -> 172.29.251.7
+GET /api/system/info through nginx: 502 x3; nginx error log: connect() failed ... upstream: "http://172.29.251.5:8000/"
+after `nginx -s reload`: 401 (API answers)                                                                 -> T-D9-1
+
+## Fixed address
+docker compose up -d --scale worker=6: frontend "Error response from daemon: failed to set up container networking: Address
+already in use"; worker-4 had taken 172.29.251.10                                                           -> T-D9-4
+
+## Certificate replacement
+new cert written, no reload: served serial unchanged (675F...); after `nginx -s reload`: serial 1532A3AE... (new)
+unparseable privkey.pem then reload: "[emerg] cannot load certificate key", reload refused, nginx keeps serving the old cert (200)
+the 12 h loop runs as PID 27 of the nginx container (sleep 12h); its output goes to /dev/null                -> T-D9-9
+
+## tls_bootstrap.sh, stub `docker` that only records calls, CERTS_DIR already holding a "real" cert (REALCERT)
+make_dev_cert overwrote live/example.org/fullchain.pem, then `rm -rf live/example.org` ran before certbot; calls: up -d frontend,
+run ... certbot certonly, exec frontend nginx -s reload. The old live/ directory is gone (archive/ stays)     -> T-D9-3
+
+## certbot service loop, simulated (alpine, fake certbot, sleep 2 instead of 12h)
+6 renew calls in ~12 s, a failing certbot (exit 1) does not stop the loop, SIGTERM ends it in 0 ms.
+certbot/certbot:v3.0.1 exists on Docker Hub, runs as root, `renew --webroot -w ... --quiet` with no certificates exits 0.
+
+## Passwords in URLs
+POSTGRES_PASSWORD=p@ss/w:rd#1 renders DATABASE_URL=postgresql+psycopg://case_compass:p@ss/w:rd#1@postgres:5432/case_compass
+SQLAlchemy make_url -> host "ss", password "p"; amqp URL -> host "ss"                                       -> T-D9-6
+
+## .gitignore
+ignored: certs/**, .env.prod, frontend/certs/*.pem.   NOT ignored: privkey.pem, tls/live/x/privkey.pem, server.key, cert.pem, letsencrypt/live/a/privkey.pem  -> T-D9-8
+
+## ci/api_smoke.sh as in README (BASE, ORIGIN, READY_URL=http://<backend IP>:8000/ready): SMOKE OK
+## Playwright click-through: see README.md (click.js output)
