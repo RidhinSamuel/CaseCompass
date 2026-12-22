@@ -36,6 +36,7 @@ def main() -> None:
             raw = (DATASET / "corpus" / f"{meta['doc_id']}.txt").read_text()
             doc = Document(user_id=EVAL_USER_ID, title=meta["title"], raw_text=raw,
                            status="ready", source_filename=f"{meta['doc_id']}.txt",
+                           source="paste", permissions="private", tags=[],
                            doc_metadata={"eval_doc_id": meta["doc_id"]})
             db.add(doc)
             db.flush()
@@ -44,6 +45,7 @@ def main() -> None:
             for i, (c, v) in enumerate(zip(chunks, vectors, strict=True)):
                 db.add(DocumentChunk(document_id=doc.id, user_id=EVAL_USER_ID, chunk_index=i,
                                      content=c, embedding=v,
+                                     source="paste", permissions="private", tags=[],
                                      chunk_metadata={"eval_doc_id": meta["doc_id"]}))
             doc.chunk_count = len(chunks)
             total += len(chunks)

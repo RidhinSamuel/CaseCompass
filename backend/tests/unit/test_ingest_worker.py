@@ -70,6 +70,7 @@ def _doc(text="alpha beta", status="pending", meta=None):
     return SimpleNamespace(
         id=uuid.uuid4(), user_id=USER, case_id=CASE, source_filename="a.pdf",
         raw_text=text, status=status, chunk_count=0, doc_metadata=meta or {},
+        permissions="private", tags=[], source="upload",
     )
 
 

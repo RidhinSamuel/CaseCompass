@@ -29,6 +29,9 @@ export interface Document {
   extraction?: ExtractionReport | null;
   // Short fixed sentence, set only when status is "failed".
   failure_reason?: string | null;
+  // CC-034: how the document arrived and its free-label tags (copied onto its chunks).
+  source?: 'upload' | 'paste';
+  tags?: string[];
 }
 
 // A case is derived from `case_id`: the caller's documents that share it.
@@ -64,6 +67,8 @@ export interface SearchHit {
   rerank_score?: number | null;
   case_id?: string | null;
   chunk_index: number;
+  source?: 'upload' | 'paste' | null;
+  tags?: string[];
 }
 
 export interface SearchResponse {
@@ -95,12 +100,16 @@ export interface CreateDocumentRequest {
   raw_text: string;
   case_id?: string;
   metadata?: Record<string, unknown>;
+  tags?: string[];
 }
 
 export interface SearchRequest {
   query: string;
   case_id?: string;
   top_k?: number;
+  // Optional filters: only chunks with ANY of these tags, and/or from this source.
+  tags?: string[];
+  source?: 'upload' | 'paste';
 }
 
 // API base URL: same-origin "/api" by default (nginx / Vite proxy forward it).

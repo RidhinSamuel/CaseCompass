@@ -8,6 +8,8 @@ import {
   type ExtractionReport,
 } from '../api/apiSlice';
 import { Upload, FileText, Plus, RefreshCw, Trash2, RotateCcw, AlertTriangle } from 'lucide-react';
+import { TagInput } from '../components/TagInput';
+import { SourceBadge, TagChips } from '../components/DocMeta';
 import { errorDetail } from '../utils/errors';
 import { describeSkippedPages, formatPageList } from '../utils/extraction';
 
@@ -67,6 +69,7 @@ export const Documents: React.FC = () => {
   const [title, setTitle] = useState('');
   const [caseId, setCaseId] = useState('');
   const [rawText, setRawText] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -88,6 +91,7 @@ export const Documents: React.FC = () => {
         const formData = new FormData();
         formData.append('title', title);
         if (caseId) formData.append('case_id', caseId);
+        tags.forEach((t) => formData.append('tags', t));
         formData.append('file', file);
         report = (await uploadDocument(formData).unwrap()).extraction;
         setFile(null);
@@ -99,11 +103,13 @@ export const Documents: React.FC = () => {
           title,
           case_id: caseId || undefined,
           raw_text: rawText,
+          tags: tags.length > 0 ? tags : undefined,
         }).unwrap();
         setRawText('');
       }
       setTitle('');
       setCaseId('');
+      setTags([]);
       const skipped = report ? describeSkippedPages(report) : null;
       if (report && skipped) {
         setWarningMsg(
@@ -179,6 +185,8 @@ export const Documents: React.FC = () => {
                   onChange={(e) => setCaseId(e.target.value)}
                 />
               </div>
+
+              <TagInput id="doc-tags" tags={tags} onChange={setTags} />
 
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <button
@@ -295,6 +303,12 @@ export const Documents: React.FC = () => {
                         {doc.status}
                       </span>
                     </div>
+                    {(doc.source || (doc.tags && doc.tags.length > 0)) && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
+                        <SourceBadge source={doc.source} />
+                        <TagChips tags={doc.tags} />
+                      </div>
+                    )}
 
                     {doc.status === 'failed' && doc.failure_reason && (
                       <p data-testid="failure-reason" style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: 'var(--danger-text)' }}>

@@ -10,8 +10,9 @@ from sqlalchemy import Text, case, cast, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core.chunk_meta import PERMISSION_PRIVATE, SOURCE_PASTE, SOURCE_UPLOAD
 from app.core.config import settings
-from app.core.text_safety import has_nul
+from app.core.text_safety import clean_tags, has_nul
 from app.db.session import get_db
 from app.models.document import Document
 from app.models.user import User
@@ -66,6 +67,7 @@ def _check_quota(db: Session, user: User, new_chars: int) -> None:
 def _persist(
     db: Session, user: User, *, title: str, case_id: str | None, raw_text: str,
     metadata: dict, source_filename: str | None, mime_type: str | None,
+    tags: list[str], source: str,
 ) -> Document:
     """Blocking part of a save (quota query, insert, commit); run it in a worker thread."""
     _check_quota(db, user, len(raw_text))
@@ -79,6 +81,9 @@ def _persist(
         raw_text=raw_text,
         status="pending",
         doc_metadata=metadata,
+        tags=tags,
+        source=source,
+        permissions=PERMISSION_PRIVATE,
     )
     db.add(doc)
     bump_docs_version(db, user.id)  # same transaction: cached answers of this user go stale
@@ -95,6 +100,8 @@ async def _save_and_queue(
     case_id: str | None,
     raw_text: str,
     metadata: dict,
+    tags: list[str] | None = None,
+    source: str = SOURCE_PASTE,
     source_filename: str | None = None,
     mime_type: str | None = None,
 ) -> Document:
@@ -107,6 +114,7 @@ async def _save_and_queue(
     doc = await asyncio.to_thread(
         _persist, db, user, title=title, case_id=case_id, raw_text=raw_text,
         metadata=metadata, source_filename=source_filename, mime_type=mime_type,
+        tags=list(tags or []), source=source,
     )
     await _queue(doc.id)
     return doc
@@ -149,6 +157,8 @@ async def create_document(
         case_id=payload.case_id,
         raw_text=payload.raw_text,
         metadata=payload.metadata,
+        tags=payload.tags,
+        source=SOURCE_PASTE,
     )
 
 
@@ -157,6 +167,7 @@ async def upload_document(
     request: Request,
     title: str = Form(..., min_length=1, max_length=512),
     case_id: str | None = Form(None, max_length=128),
+    tags: list[str] | None = Form(None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -165,6 +176,8 @@ async def upload_document(
 
     The response's `extraction` field reports pages that could not be read
     (scanned or blank), so a partly scanned PDF is not mistaken for complete.
+    `tags` may be repeated form fields (`tags=a&tags=b`); they are normalised like the tags of
+    a JSON document and the stored `source` is `upload`.
     """
     if title is not None and has_nul(title):
         raise HTTPException(
@@ -173,6 +186,10 @@ async def upload_document(
         )
     try:
         case_id = clean_case_id(case_id)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    try:
+        clean = clean_tags(tags, "tags")
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     filename = (file.filename or "").replace("\x00", "")  # Postgres text cannot hold NUL
@@ -222,6 +239,8 @@ async def upload_document(
         title=title,
         case_id=case_id,
         raw_text=text,
+        tags=clean,
+        source=SOURCE_UPLOAD,
         # The extraction report is returned to the client so the user can see
         # which pages were not read, instead of assuming the whole file was.
         metadata={"page_count": report.page_count, "extraction": report.to_dict()},
@@ -252,7 +271,8 @@ def _safe_read_rows(db: Session, *where: Any) -> list[DocumentRead]:
         select(
             Document.id, Document.user_id, Document.case_id, Document.title,
             Document.source_filename, Document.status, Document.chunk_count,
-            Document.created_at, code.label("code"), extraction.label("extraction"),
+            Document.created_at, Document.source, Document.tags,
+            code.label("code"), extraction.label("extraction"),
         )
         .where(*where)
         .order_by(Document.created_at.desc())
@@ -269,6 +289,7 @@ def _safe_read_rows(db: Session, *where: Any) -> list[DocumentRead]:
                 id=row.id, user_id=row.user_id, case_id=row.case_id, title=row.title,
                 source_filename=row.source_filename, status=row.status,
                 chunk_count=row.chunk_count, created_at=row.created_at,
+                source=row.source, tags=list(row.tags or []),
                 extraction=report, failure_reason=reason,
             )
         )

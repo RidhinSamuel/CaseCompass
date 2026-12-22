@@ -6,6 +6,8 @@ import {
   useUploadDocumentMutation,
 } from '../api/apiSlice';
 import { StatusBadge } from '../components/StatusBadge';
+import { TagInput } from '../components/TagInput';
+import { SourceBadge, TagChips } from '../components/DocMeta';
 import { errorDetail } from '../utils/errors';
 import { ArrowLeft, Upload, Search as SearchIcon } from 'lucide-react';
 import { POLL_INTERVAL_MS } from './Documents';
@@ -28,6 +30,7 @@ export const CaseDetail: React.FC = () => {
   const [uploadDocument, { isLoading: uploading }] = useUploadDocumentMutation();
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
   const [uploadMsg, setUploadMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const onUpload = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -38,12 +41,14 @@ export const CaseDetail: React.FC = () => {
     const form = new FormData();
     form.append('title', title);
     form.append('case_id', caseId);
+    tags.forEach((t) => form.append('tags', t));
     form.append('file', file);
     try {
       await uploadDocument(form).unwrap();
       setUploadMsg({ ok: true, text: 'Uploaded. It will be chunked and embedded shortly.' });
       setTitle('');
       setFile(null);
+      setTags([]);
       formEl.reset();
     } catch (err) {
       setUploadMsg({ ok: false, text: 'Upload failed: ' + errorDetail(err, 'Unknown error') });
@@ -117,6 +122,12 @@ export const CaseDetail: React.FC = () => {
                   <tr key={d.id}>
                     <td style={{ overflowWrap: 'anywhere' }}>
                       <span style={{ fontWeight: 500 }}>{d.title}</span>
+                      {(d.source || (d.tags && d.tags.length > 0)) && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.4rem', marginTop: '0.35rem' }}>
+                          <SourceBadge source={d.source} />
+                          <TagChips tags={d.tags} />
+                        </div>
+                      )}
                       {d.status === 'failed' && d.failure_reason && (
                         <div style={{ color: 'var(--danger-text)', fontSize: '0.8rem', marginTop: '0.25rem' }}>{d.failure_reason}</div>
                       )}
@@ -150,6 +161,7 @@ export const CaseDetail: React.FC = () => {
               <input id="case-doc-title" className="input-field" required maxLength={512} value={title} onChange={(e) => setTitle(e.target.value)} />
               <label htmlFor="case-doc-file">PDF file</label>
               <input id="case-doc-file" className="input-field" type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              <TagInput id="case-doc-tags" tags={tags} onChange={setTags} />
               <button type="submit" className="btn-primary" disabled={uploading} style={{ justifyContent: 'center' }}>
                 {uploading ? 'Uploading...' : 'Upload'}
               </button>
@@ -180,6 +192,10 @@ export const CaseDetail: React.FC = () => {
                     <li key={h.chunk_id} className="glass-panel" style={{ padding: '0.9rem', background: 'var(--surface-inset)' }}>
                       <strong style={{ color: 'var(--link)' }}>[{i + 1}] {h.document_title}</strong>
                       <span className="muted" style={{ marginLeft: '0.5rem', fontSize: '0.8rem' }}>{(h.score * 100).toFixed(1)}%</span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.4rem' }}>
+                        <SourceBadge source={h.source} />
+                        <TagChips tags={h.tags} />
+                      </div>
                       <p style={{ fontSize: '0.9rem', marginTop: '0.4rem' }}>"{h.content}"</p>
                     </li>
                   ))}

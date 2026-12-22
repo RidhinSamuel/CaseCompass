@@ -290,17 +290,23 @@ class QueryCache:
 
     # ---- lookups -------------------------------------------------------------------------
     def begin(
-        self, user_id: object, case_id: str | None, query: str, top_k: int, docs_version: int
+        self, user_id: object, case_id: str | None, query: str, top_k: int, docs_version: int,
+        *, tags: list[str] | None = None, source: str | None = None,
     ) -> CacheContext | None:
         """Build the keys for one search, or None when the cache cannot be used right now
         (disabled, Redis down or in its cooldown). `docs_version` is the user's
-        `users.docs_version`, read before the search retrieves anything. No Redis call here."""
+        `users.docs_version`, read before the search retrieves anything. `tags` and `source` are
+        the search filters (CC-034): they are part of the scope slot of the key, so an answer
+        for one filter is never served for another. No Redis call here."""
         if not self.enabled or self._gate.cooling_down:
             return None
         try:
             uid = str(user_id)
             version = int(docs_version)
             case = _digest(case_id) if case_id else "-"
+            if tags or source:  # filters narrow what is searched: same slot rules as the case
+                wanted = json.dumps([sorted(set(tags or [])), source or ""])
+                case = f"{case}.{_digest(wanted, 12)}"
             fp = settings_fingerprint(top_k)
             p = key_prefix()
             question = _digest(normalise_question(query))
