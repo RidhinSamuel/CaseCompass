@@ -28,8 +28,15 @@ fallback font, not Zalando Sans; the CSP lets the two font hosts through unchang
 - `scrollWidth - innerWidth <= 0` on every screenshot, on all 26 screenshots (nine of them at 375 px).
 - Default theme white on first visit despite an OS dark preference; dark persisted over reload and logout; `aria-current="page"` on exactly the current nav item (Dashboard, Cases).
 - Search shows "Match n of N" and the passage text; reduced motion removes all animation.
-- The Playwright e2e job script (`e2e/tests/journey.spec.ts`, untouched) also passed against the same stack with a real ingest worker (1 test passed, trace off): its selectors (labels, `Paste text`, `Queue Ingestion Job`, `.badge` `ready`, `Run Search`, `Logout` title, `Sign In`) still match.
-- Not covered: axe-core was not run in the browser (not installed in this repo or sandbox); contrast is checked from the CSS tokens in `frontend/tests/theme-contrast.test.ts`. The Docker image was not built (no Docker daemon); the CI `docker-images` and `e2e-browser` jobs do that.
+- The Playwright e2e job script (`e2e/tests/journey.spec.ts`; its one selector change: the logout button is found by its name "Log out" instead of its title) also passed against the same stack with a real ingest worker (1 test passed, trace off): its selectors (labels, `Paste text`, `Queue Ingestion Job`, `.badge` `ready`, `Run Search`, `Log out` button, `Sign In`) match.
+- Contrast is also checked from the CSS tokens in `frontend/tests/theme-contrast.test.ts`. The Docker image was not built (no Docker daemon); the CI `docker-images` and `e2e-browser` jobs do that.
+
+## Follow-up after the independent tester (defects T-D6-1..10)
+
+- `axe_longstrings_run.js` (run with `AXE=<axe-core 4.14 axe.min.js>`; the context uses `bypassCSP` only so axe can be injected, the CSP is asserted by `playwright_run.js`): a document with a 100-character case id and a 40-character unbroken tag is created through the API, the real ingest worker makes both documents ready, then login, register, dashboard, documents, case (long id), case (normal), search (long case selected, and with a result) and settings are opened at 320 px and 1360 px in light and dark. **78 of 78 checks passed**: zero horizontal overflow and axe-core (wcag2a, 2aa, 21a, 21aa, 22aa, best-practice) zero violations on every page, and at 320 px Escape returns focus to the Menu button and following a menu link focuses `<main>`.
+- `backend_down_run.js` (the API process is stopped and restarted by the script's shell commands): 4 of 4 passed. Reload of a signed-in `/documents` with the API down shows "Cannot reach the server, try again." with Retry and stays on `/documents`; Retry works once the API is back; Login with the API down shows the same message; a wrong password with the API up shows the server's own message (`backend-down-reload.jpg`, `backend-down-login.jpg`).
+- `playwright_run.js` re-run after the fixes: 53 of 53; all screenshots below were retaken.
+- Not looked at in a browser: forced-colors mode and the print layout (the CSS rules exist and one test checks each; the tester's screenshots of the old behaviour are in `docs/test-evidence/D6-tester/`).
 
 | File | What it shows |
 |---|---|
@@ -59,3 +66,5 @@ fallback font, not Zalando Sans; the CSP lets the two font hosts through unchang
 | `mobile-register.jpg` | Register at 375 px |
 | `mobile-search-result.jpg` | Search result at 375 px |
 | `mobile-settings.jpg` | Settings at 375 px |
+| `backend-down-reload.jpg` | Reload of Documents with the API stopped: "Cannot reach the server" and Retry |
+| `backend-down-login.jpg` | Login with the API stopped |

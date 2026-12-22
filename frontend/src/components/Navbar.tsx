@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { logout } from '../features/authSlice';
@@ -31,7 +31,14 @@ export const Navbar: React.FC = () => {
 
   const [logoutUser] = useLogoutUserMutation();
   const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const closeMenu = () => setOpen(false);
+  // After a menu link is followed, keyboard focus goes to the page content (the link it sat
+  // on is hidden again on small screens, which would drop focus to <body>).
+  const followLink = () => {
+    setOpen(false);
+    document.getElementById('main')?.focus({ preventScroll: true });
+  };
 
   const handleLogout = async () => {
     closeMenu();
@@ -54,7 +61,11 @@ export const Navbar: React.FC = () => {
   // Escape closes the open mobile menu.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      toggleRef.current?.focus();
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
@@ -87,6 +98,7 @@ export const Navbar: React.FC = () => {
         <Link to="/" className="brand"><Logo /><span>Case Compass</span></Link>
         <button
           type="button"
+          ref={toggleRef}
           className="btn-secondary nav-toggle"
           aria-label="Menu"
           aria-expanded={open}
@@ -98,7 +110,7 @@ export const Navbar: React.FC = () => {
       </div>
 
       <div id="nav-links" data-testid="nav-links" className={`nav-links${open ? ' open' : ''}`}>
-        <nav aria-label="Main" className="nav-link-list" onClick={closeMenu}>
+        <nav aria-label="Main" className="nav-link-list" onClick={followLink}>
           {items.map((i) => (
             <Link key={i.label} to={i.to} className="nav-item" aria-current={i.active ? 'page' : undefined}>
               {i.label}
@@ -115,7 +127,7 @@ export const Navbar: React.FC = () => {
             <button type="button" onClick={handleTheme} className="btn-secondary btn-small" aria-label={`Switch to ${nextTheme} theme`} title={`Switch to ${nextTheme} theme`}>
               {themeMode === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
             </button>
-            <button type="button" onClick={handleLogout} className="btn-secondary btn-small" title="Logout" aria-label="Logout">
+            <button type="button" onClick={handleLogout} className="btn-secondary btn-small" title="Log out">
               <LogOut size={16} aria-hidden="true" /> <span>Log out</span>
             </button>
           </div>

@@ -29,7 +29,7 @@ describe('Navbar logout', () => {
   it('calls POST /auth/logout, clears the session and goes to /login', async () => {
     const { calls } = mockApi({ 'POST /auth/logout': { status: 204 } });
     const { store } = renderPage(<Navbar />, { route: '/dashboard', authed: true });
-    await userEvent.click(screen.getByTitle('Logout'));
+    await userEvent.click(screen.getByRole('button', { name: 'Log out' }));
     await waitFor(() => expect(store.getState().auth.isAuthenticated).toBe(false));
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /auth/logout']);
     expect(calls[0].credentials).toBe('include');
@@ -39,7 +39,7 @@ describe('Navbar logout', () => {
   it('signs out locally even if the logout call fails', async () => {
     mockApi({ 'POST /auth/logout': { status: 500, body: { detail: 'boom' } } });
     const { store } = renderPage(<Navbar />, { route: '/dashboard', authed: true });
-    await userEvent.click(screen.getByTitle('Logout'));
+    await userEvent.click(screen.getByRole('button', { name: 'Log out' }));
     await waitFor(() => expect(store.getState().auth.isAuthenticated).toBe(false));
   });
 });

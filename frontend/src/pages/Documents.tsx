@@ -293,7 +293,7 @@ export const Documents: React.FC = () => {
                   <div key={doc.id} className="card" style={{ padding: '1.25rem', borderRadius: '10px' }}>
                     <div className="doc-card-head">
                       <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        <h4 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.25rem' }}>{doc.title}</h4>
+                        <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.25rem' }}>{doc.title}</h3>
                         {doc.source_filename && (
                           <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.4rem' }}>{doc.source_filename}</p>
                         )}

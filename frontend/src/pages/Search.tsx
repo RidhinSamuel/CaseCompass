@@ -69,7 +69,7 @@ export const Search: React.FC = () => {
               >
                 <option value="">All My Cases</option>
                 {caseIds.map((cid) => (
-                  <option key={cid} value={cid!}>{cid}</option>
+                  <option key={cid} value={cid!} title={cid!}>{cid!.length > 40 ? `${cid!.slice(0, 39)}…` : cid}</option>
                 ))}
               </select>
             </div>

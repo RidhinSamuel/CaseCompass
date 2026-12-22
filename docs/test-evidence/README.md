@@ -757,6 +757,14 @@ UI redesign (sidebar layout, blue/lavender palette, dark theme, mobile): every p
 
 ![light-documents.jpg](D6/light-documents.jpg)
 
+**backend-down-reload.jpg**
+
+![backend-down-reload.jpg](D6/backend-down-reload.jpg)
+
+**backend-down-login.jpg**
+
+![backend-down-login.jpg](D6/backend-down-login.jpg)
+
 **light-login.jpg**
 
 ![light-login.jpg](D6/light-login.jpg)

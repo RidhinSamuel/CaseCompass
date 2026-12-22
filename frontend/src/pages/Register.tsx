@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useRegisterUserMutation, useLoginUserMutation } from '../api/apiSlice';
 import { useAppDispatch } from '../app/hooks';
 import { setCredentials } from '../features/authSlice';
-import { errorDetail } from '../utils/errors';
+import { errorDetail, isUnreachable, UNREACHABLE_MESSAGE } from '../utils/errors';
 import { UserPlus, Mail, Lock, User, AlertCircle } from 'lucide-react';
 
 export const Register: React.FC = () => {
@@ -26,7 +26,7 @@ export const Register: React.FC = () => {
       dispatch(setCredentials());
       navigate('/dashboard');
     } catch (err) {
-      setErrorMsg(errorDetail(err, 'Registration failed. Please try again.'));
+      setErrorMsg(isUnreachable(err) ? UNREACHABLE_MESSAGE : errorDetail(err, 'Registration failed. Please try again.'));
     }
   };
 

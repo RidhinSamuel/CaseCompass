@@ -72,7 +72,10 @@ describe.each([['light', light], ['dark', dark]] as const)('%s theme meets WCAG 
   });
   it('input text and placeholder on the input background', () => {
     expect(ratio(c('input-text'), c('input-bg'))).toBeGreaterThanOrEqual(AA);
-    expect(ratio(c('placeholder'), c('input-bg'))).toBeGreaterThanOrEqual(AA);
+    // the rule's own opacity counts: the placeholder is drawn over the input background
+    const opacity = Number(css.match(/::placeholder\s*\{[^}]*opacity:\s*([\d.]+)/)?.[1] ?? 1);
+    const drawn = over(`rgba(${c('placeholder').join(', ')}, ${opacity})`, c('input-bg'));
+    expect(ratio(drawn, c('input-bg'))).toBeGreaterThanOrEqual(AA);
   });
   it('secondary button text on its background and hover background', () => {
     expect(ratio(c('text-main'), c('btn-sec-bg'))).toBeGreaterThanOrEqual(AA);

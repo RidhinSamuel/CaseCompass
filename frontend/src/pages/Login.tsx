@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useLoginUserMutation } from '../api/apiSlice';
 import { useAppDispatch } from '../app/hooks';
 import { setCredentials } from '../features/authSlice';
-import { errorDetail } from '../utils/errors';
+import { errorDetail, isUnreachable, UNREACHABLE_MESSAGE } from '../utils/errors';
 import { LogIn, Mail, Lock, AlertCircle } from 'lucide-react';
 
 export const Login: React.FC = () => {
@@ -23,7 +23,7 @@ export const Login: React.FC = () => {
       dispatch(setCredentials());
       navigate('/dashboard');
     } catch (err) {
-      setErrorMsg(errorDetail(err, 'Invalid email or password'));
+      setErrorMsg(isUnreachable(err) ? UNREACHABLE_MESSAGE : errorDetail(err, 'Invalid email or password'));
     }
   };
 

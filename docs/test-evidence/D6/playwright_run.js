@@ -133,7 +133,7 @@ async function tour(page, suffix, mobile) {
   check('dark theme persisted over a reload', (await theme(page)) === 'dark');
   check('localStorage holds the choice', (await page.evaluate(() => localStorage.getItem('casecompass.theme'))) === 'dark');
   await tour(page, 'dark', false);
-  await page.getByTitle('Logout').click();
+  await page.getByRole('button', { name: 'Log out' }).click();
   await page.waitForURL(/login/);
   check('dark theme still applied on the login page after logout', (await theme(page)) === 'dark');
   await shot(page, 'dark-login');
@@ -141,7 +141,7 @@ async function tour(page, suffix, mobile) {
   await login(page, email);
   await goVia(page, 'Settings'); await page.getByRole('radio', { name: /light/i }).click();
   check('Settings radio switches back to light', (await theme(page)) === 'light');
-  await page.getByTitle('Logout').click(); await page.waitForURL(/login/);
+  await page.getByRole('button', { name: 'Log out' }).click(); await page.waitForURL(/login/);
   await page.context().close();
 
   // Mobile, 375 px wide

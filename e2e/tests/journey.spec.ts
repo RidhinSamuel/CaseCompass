@@ -41,7 +41,7 @@ test('register, upload, poll to ready, search, logout', async ({ page }) => {
   await page.screenshot(shot('04-search-result'));
 
   // Logout, then a protected page redirects to login.
-  await page.getByTitle('Logout').click();
+  await page.getByRole('button', { name: 'Log out' }).click();
   await page.goto('/documents');
   await expect(page).toHaveURL(/\/login/);
   await page.screenshot(shot('05-logged-out'));

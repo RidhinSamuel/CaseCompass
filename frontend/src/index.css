@@ -259,7 +259,7 @@ input, select, textarea, button { font: inherit; }
   font-size: 0.95rem;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
-.input-field::placeholder { color: var(--placeholder); opacity: 0.85; }
+.input-field::placeholder { color: var(--placeholder); opacity: 1; }
 .input-field:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 1px; }
 input[type='text'].input-field, input[type='email'].input-field, input[type='password'].input-field { border-radius: var(--radius-pill); padding-left: 1.25rem; padding-right: 1.25rem; }
 textarea.input-field { border-radius: 18px; }
@@ -294,11 +294,11 @@ select.input-field { border-radius: var(--radius-pill); }
 .badge-amber { background: var(--badge-pending-bg); color: var(--badge-pending-fg); }
 .badge-red { background: var(--badge-fail-bg); color: var(--badge-fail-fg); }
 .badge-source { background: var(--source-bg); color: var(--source-fg); }
-.tag-list { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; }
-.tag-chip { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.15rem 0.7rem; border-radius: var(--radius-pill); font-size: 0.75rem; background: transparent; color: var(--chip-fg); border: 1px solid var(--chip-border); }
+.tag-list { min-width: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; }
+.tag-chip { max-width: 100%; overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.15rem 0.7rem; border-radius: var(--radius-pill); font-size: 0.75rem; background: transparent; color: var(--chip-fg); border: 1px solid var(--chip-border); }
 .tag-remove { display: inline-flex; align-items: center; background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 0.15rem; border-radius: var(--radius-pill); }
 .tag-remove:hover { color: var(--text-strong); }
-.case-chip { display: inline-block; margin-bottom: 0.5rem; padding: 0.15rem 0.7rem; border-radius: var(--radius-pill); font-size: 0.8rem; color: var(--link); border: 1px solid var(--badge-info-border); }
+.case-chip { max-width: 100%; overflow-wrap: anywhere; display: inline-block; margin-bottom: 0.5rem; padding: 0.15rem 0.7rem; border-radius: var(--radius-pill); font-size: 0.8rem; color: var(--link); border: 1px solid var(--badge-info-border); }
 
 /* ---- Alerts ---- */
 .alert-error, .alert-success, .alert-warn { border-radius: 14px; padding: 0.75rem 1rem; font-size: 0.9rem; border: 1px solid; }
@@ -310,6 +310,7 @@ select.input-field { border-radius: var(--radius-pill); }
 .link:hover { color: var(--link-hover); text-decoration: underline; }
 .link.strong { font-weight: 600; }
 .muted { color: var(--text-muted); }
+.nowrap { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 img, svg { max-width: 100%; }
 
@@ -354,6 +355,8 @@ img, svg { max-width: 100%; }
 .search-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 1rem; }
 .search-row > div { flex: 1 1 320px; min-width: 0; }
 .search-row .btn-primary { height: 52px; padding: 0 1.75rem; font-size: 1rem; }
+.search-options > div { min-width: 0; max-width: 100%; }
+.search-options select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .search-options { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; font-size: 0.85rem; color: var(--text-muted); }
 .answer-card { padding: 26px 28px; border-color: var(--border-strong); border-radius: 20px; }
 .hit-header { display: flex; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; font-size: 0.85rem; }
@@ -401,4 +404,24 @@ img, svg { max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .btn-primary:hover:not(:disabled), .btn-secondary:hover:not(:disabled), .card-interactive:hover { transform: none; }
+}
+
+/* Windows high-contrast / forced colours: background colours are dropped, so mark the current
+   nav item with an outline and give controls a real border. */
+@media (forced-colors: active) {
+  .nav-item { border: 1px solid transparent; }
+  .nav-item[aria-current='page'] { outline: 2px solid CanvasText; outline-offset: -2px; border-left: 6px solid Highlight; }
+  .btn-primary, .btn-secondary, .input-field { border: 1px solid ButtonText; }
+  .badge { border: 1px solid CanvasText; }
+}
+
+/* Print: just the content, black on white */
+@media print {
+  .sidebar, .topbar, .skip-link, .btn-primary, .btn-secondary, .search-card, .theme-toggle { display: none !important; }
+  body::before, body::after { display: none !important; }
+  body, .card { background: #ffffff !important; color: #000000 !important; box-shadow: none !important; }
+  .card { border-color: #000000; animation: none; break-inside: avoid; }
+  .app-shell { display: block; }
+  .app-main { padding: 0; width: 100%; }
+  .muted, .eyebrow, .link, .badge, .tag-chip { color: #000000 !important; }
 }

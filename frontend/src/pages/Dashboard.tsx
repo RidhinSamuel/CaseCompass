@@ -123,7 +123,7 @@ export const Dashboard: React.FC = () => {
             <Link to="/documents" className="btn-primary"><PlusCircle size={18} aria-hidden="true" /> Upload Document</Link>
           </div>
         ) : (
-          <div className="table-scroll">
+          <div className="table-scroll" role="region" aria-label="Recent documents table" tabIndex={0}>
             <table className="doc-table">
               <caption className="sr-only">Five most recent documents</caption>
               <thead>
@@ -133,7 +133,7 @@ export const Dashboard: React.FC = () => {
                 {documents.slice(0, 5).map((d) => (
                   <tr key={d.id}>
                     <td style={{ fontWeight: 500, overflowWrap: 'anywhere' }}>{d.title}</td>
-                    <td className="muted">
+                    <td className="muted nowrap">
                       {d.case_id ? <Link className="link" to={`/cases/${encodeURIComponent(d.case_id)}`}>{d.case_id}</Link> : 'No case'}
                     </td>
                     <td>{d.chunk_count}</td>

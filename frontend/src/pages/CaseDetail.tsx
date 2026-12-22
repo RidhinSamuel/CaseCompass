@@ -113,7 +113,7 @@ export const CaseDetail: React.FC = () => {
       <div className="case-layout">
         <section className="card" style={{ padding: '1.5rem' }} aria-labelledby="case-docs-heading">
           <h2 id="case-docs-heading" style={{ fontSize: '1.2rem', fontWeight: 600, marginBottom: '1rem' }}>Documents</h2>
-          <div className="table-scroll">
+          <div className="table-scroll" role="region" aria-label="Case documents table" tabIndex={0}>
             <table className="doc-table">
               <caption className="sr-only">Documents in this case</caption>
               <thead><tr><th scope="col">Title</th><th scope="col">Chunks</th><th scope="col">Status</th></tr></thead>
