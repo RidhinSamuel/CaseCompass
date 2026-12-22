@@ -30,6 +30,7 @@ ALLOWED = {
     "backend/tests/unit/test_d5_hygiene.py",
     "backend/tests/unit/test_u1_tester.py",
     "backend/tests/unit/test_r2_tester.py",
+    "backend/tests/unit/test_r3_tester.py",
     "docs/REQUIREMENTS.md",
 }
 

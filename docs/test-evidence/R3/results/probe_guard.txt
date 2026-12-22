@@ -1,0 +1,13 @@
+first write: OSError disk full
+files: ['final_run.lock.json', 'final_run.lock.json.flock', 'final_run.lock.json.head.tmp']
+check_split_allowed(vA again) after interrupted first write    REFUSED: final_run.lock.json: the final test-split run of vA was already done (
+check_split_allowed(vB)                                        ok
+write_lock vB repairs                                          ok
+files: ['final_run.lock.json', 'final_run.lock.json.flock', 'final_run.lock.json.head'] {'head': 'c1643fff053883a50485e8dbb74689686d1e009d470bf605a3fa2453f3db04de', 'count': 2}
+check vA (recorded) refused?                                   REFUSED: final_run.lock.json: the final test-split run of vA was already done (
+check vC allowed                                               ok
+2 entries, .head deleted                                       REFUSED: final_run.lock.json has hash-chained entries but final_run.lock.json.h
+1 entry, .head deleted, flock kept                             REFUSED: final_run.lock.json has hash-chained entries but final_run.lock.json.h
+1 entry, .head AND .flock deleted                              ok
+   ... and same variant again                                  REFUSED: final_run.lock.json: the final test-split run of vA was already done (
+interrupted first write; second final run of vA                REFUSED: final_run.lock.json: the final test-split run of vA was already done (

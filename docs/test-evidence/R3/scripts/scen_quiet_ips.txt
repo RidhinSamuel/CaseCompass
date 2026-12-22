@@ -1,0 +1,2 @@
+ips16|--n 16 --loops 2 --dur 30
+mp16|--n 16 --loops 2 --attack-file mp_400_0.5_text.pdf --dur 30

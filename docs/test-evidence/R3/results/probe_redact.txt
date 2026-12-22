@@ -1,0 +1,37 @@
+kv                   masked 'password=***'
+dq                   masked 'password="***"'
+sq                   masked "password='***'"
+dq_space             masked 'password="***"'
+dict                 masked "{'password': '***'}"
+dict_dq              masked '{"password": "***"}'
+json_nospace         masked '{"api_key":"***"}'
+redis_empty_user     masked 'redis://:***@host:6379/0'
+url_user             masked 'postgresql://u:***@h/db'
+amqp                 masked 'amqp://guest:***@h:5672/'
+auth_token           masked 'Authorization: ***'
+auth_bearer          masked 'Authorization: ***'
+auth_basic           masked 'authorization: ***'
+auth_digest          LEAK  'Authorization: ***"bob", response="S3cr3tVALUE9"'
+auth_raw             masked 'Authorization: ***'
+key_query            masked 'GET /v1/models?key=***&alt=json'
+key_amp              masked 'https://x/y?a=1&key=***'
+x-goog               masked 'x-goog-api-key: ***'
+cookie               LEAK  'Cookie: session=S3cr3tVALUE9; other=1'
+set-cookie           masked 'Set-Cookie: refresh_token=***; HttpOnly'
+env                  masked 'GEMINI_API_KEY=***'
+env_colon            masked 'JWT_SECRET_KEY: ***'
+clientsecret         masked 'client_secret=***'
+quote_inside         LEAK  'password="***"S3cr3tVALUE9"'
+pydantic             LEAK  "input_value='S3cr3tVALUE9', input_type=str  (password)"
+bearer_lower         masked 'bearer ***'
+tuple                LEAK  "('password', 'S3cr3tVALUE9')"
+dict_token_nested    masked "{'auth': {'token': '***'}}"
+json_key_secret_key  masked '{"secret_key": "***"}'
+hf                   masked 'HF_TOKEN=***'
+x-api-key            masked 'X-Api-Key: ***'
+apikeyhdr            masked 'apikey: ***'
+newline_val          masked 'password=\n***'
+unicode              masked 'password=***'
+privatekey           LEAK  'private_key=S3cr3tVALUE9'
+bearer_in_json       masked '{"Authorization": "***"}'
+LEAKS: ['auth_digest', 'cookie', 'quote_inside', 'pydantic', 'tuple', 'privatekey']

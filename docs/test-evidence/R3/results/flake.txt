@@ -1,0 +1,4 @@
+direct redis=redis://localhost:16393/4 runs=65 pass=65 fail=0
+delay60 redis=redis://localhost:16395/4 runs=65 pass=65 fail=0
+delay100pm95 redis=redis://localhost:16394/4 runs=65 pass=65 fail=0
+noredis redis= runs=65 pass=65 fail=0

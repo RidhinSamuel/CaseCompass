@@ -1,0 +1,8 @@
+== 16393
+allowed {6: 30}
+redis zcard after storm (limit 6) {6: 30}
+hit_all (allowed, zcard a(limit 3), zcard b(limit 100)) {(3, 3, 3): 30}
+== 16394
+allowed {6: 30}
+redis zcard after storm (limit 6) {0: 2, 1: 13, 2: 6, 3: 6, 4: 3}
+hit_all (allowed, zcard a(limit 3), zcard b(limit 100)) {(3, 0, 0): 30}
