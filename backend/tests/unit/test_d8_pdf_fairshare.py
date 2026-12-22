@@ -317,3 +317,31 @@ def test_a_full_queue_pushes_out_the_waiter_that_used_most_and_refuses_a_heavier
 
     pushed, worse = asyncio.run(scenario())
     assert pushed[0] == 503 and worse[0] == 503 and "queue is full" in worse[1]
+
+
+def test_progress_grace_needs_a_file_that_finishes_inside_the_express_box(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(pdf_isolation.time, "monotonic", lambda: clock[0])
+    prog = pdf_isolation._Progress()
+    prog.note(b"N 100\nP\n")
+    clock[0] = 100.1
+    prog.note(b"N 100\nP\nP\n")
+    assert not prog.finishes_within(0.5, 8.0)            # only 2 pages done: no verdict yet
+    clock[0] = 101.0
+    prog.note(b"N 100\n" + b"P\n" * 30)                  # ~30 pages/s: the rest takes 2.3 s
+    assert prog.finishes_within(1.2, 8.0)                # honest 100-page file
+    prog2 = pdf_isolation._Progress()
+    clock[0] = 200.0
+    prog2.note(b"N 400\nP\n")
+    clock[0] = 201.0
+    prog2.note(b"N 400\n" + b"P\n" * 30)                 # same rate, 400 pages: 12 s in all
+    assert not prog2.finishes_within(1.2, 8.0)           # many cheap pages: no grace (T-R3-6)
+    prog3 = pdf_isolation._Progress()
+    prog3.note(b"P\n" * 10)                              # page count never announced
+    assert not prog3.finishes_within(1.0, 8.0)
+
+
+def test_the_page_count_line_is_found_after_a_notice_the_library_printed():
+    prog = pdf_isolation._Progress()
+    prog.note(b"MuPDF warning: something\nN 100\nP\n")
+    assert prog.total == 100 and prog.pages == 1

@@ -10,7 +10,7 @@ process, writes the PDF bytes to its stdin and kills it if it overruns the time 
 
 Protocol: stdin = the PDF bytes; the last line of stdout = one JSON object, either
 `{"text": ..., "report": {...}}` or `{"error": "<message for the user>"}`. The library may print
-a notice before it, and the process writes one line `P` per page it has read before the
+a notice before it, and the process writes `N <page count>` and one line `P` per page it has read before the
 result (progress for the fair share, T-D8-3); stderr is discarded by the parent, so no document text can reach a log.
 The process limits its own memory (`RLIMIT_AS`) and CPU time (`RLIMIT_CPU`) before it opens the
 file (0 = no cap); a process that hits a limit dies and the parent answers `422`.
@@ -63,7 +63,7 @@ def apply_limits(memory_mb: int, cpu_seconds: int) -> None:
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
 
 
-def run(data: bytes, max_pages: int, max_chars: int, progress: Callable[[], None] | None = None) -> dict:
+def run(data: bytes, max_pages: int, max_chars: int, progress: Callable[[int, int], None] | None = None) -> dict:
     """Extract the text and return the JSON-able result described in the module docstring."""
     try:
         text, report = extract_pdf_text(
@@ -81,9 +81,13 @@ def main() -> int:
     apply_limits(int(sys.argv[3]), int(sys.argv[4]))
     data = sys.stdin.buffer.read()
 
-    def progress() -> None:
-        # One line "P" per page read: the API counts them to tell a file that is being read page
-        # by page from one stuck inside a single page (T-D8-3). The result is still the last line.
+    def progress(number: int, count: int) -> None:
+        # The first call writes "N <page count>", then one line "P" per page read: the API uses
+        # them to tell a file that is read page by page and will be done soon from one stuck in a
+        # single page or one with too many pages for the express lane (T-D8-3, T-R3-6). The
+        # result is still the last line.
+        if number == 1:
+            sys.stdout.write(f"N {count}\n")
         sys.stdout.write("P\n")
         sys.stdout.flush()
 
