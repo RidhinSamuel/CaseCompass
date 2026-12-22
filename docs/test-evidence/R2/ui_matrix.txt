@@ -1,0 +1,34 @@
+light-320/dashboard {"overflow":0,"axe":[]}
+light-320/documents {"overflow":0,"axe":[]}
+light-320/case-long {"overflow":0,"axe":[]}
+light-320/case-normal {"overflow":0,"axe":[]}
+light-320/search {"overflow":0,"axe":[]}
+light-320/settings {"overflow":0,"axe":[]}
+light-320/search-result {"overflow":0,"axe":[],"text":"SEARCH |  | AI Judicial Research Assistant |  | Perform hybrid vector + keyword search over your user-isolated legal documents and synthesize cited answers. |  | Run Search | Filter Case ID: | All My Cases | CASE-11 | CA"}
+light-320/csp-violations ["Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol"]
+light-1360/dashboard {"overflow":0,"axe":[]}
+light-1360/documents {"overflow":0,"axe":[]}
+light-1360/case-long {"overflow":0,"axe":[]}
+light-1360/case-normal {"overflow":0,"axe":[]}
+light-1360/search {"overflow":0,"axe":[]}
+light-1360/settings {"overflow":0,"axe":[]}
+light-1360/search-result {"overflow":0,"axe":[],"text":"SEARCH |  | AI Judicial Research Assistant |  | Perform hybrid vector + keyword search over your user-isolated legal documents and synthesize cited answers. |  | Run Search | Filter Case ID: | All My Cases | CASE-11 | CA"}
+T-D6-3 button named "Log out" 1
+T-D6-3 button named "Logout" 0
+light-1360/csp-violations ["Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol"]
+dark-320/dashboard {"overflow":0,"axe":[]}
+dark-320/documents {"overflow":0,"axe":[]}
+dark-320/case-long {"overflow":0,"axe":[]}
+dark-320/case-normal {"overflow":0,"axe":[]}
+dark-320/search {"overflow":0,"axe":[]}
+dark-320/settings {"overflow":0,"axe":[]}
+dark-320/search-result {"overflow":0,"axe":[],"text":"SEARCH |  | AI Judicial Research Assistant |  | Perform hybrid vector + keyword search over your user-isolated legal documents and synthesize cited answers. |  | Run Search | Filter Case ID: | All My Cases | CASE-11 | CA"}
+dark-320/csp-violations ["Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol"]
+dark-1360/dashboard {"overflow":0,"axe":[]}
+dark-1360/documents {"overflow":0,"axe":[]}
+dark-1360/case-long {"overflow":0,"axe":[]}
+dark-1360/case-normal {"overflow":0,"axe":[]}
+dark-1360/search {"overflow":0,"axe":[]}
+dark-1360/settings {"overflow":0,"axe":[]}
+dark-1360/search-result {"overflow":0,"axe":[],"text":"SEARCH |  | AI Judicial Research Assistant |  | Perform hybrid vector + keyword search over your user-isolated legal documents and synthesize cited answers. |  | Run Search | Filter Case ID: | All My Cases | CASE-11 | CA"}
+dark-1360/csp-violations ["Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol","Connecting to 'https://fonts.googleapis.com/css2?family=Zalando+Sans:wght@400;500;600;700&display=swap' violates the fol"]

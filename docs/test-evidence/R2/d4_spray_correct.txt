@@ -1,0 +1,7 @@
+150 wrong at 150 unknown: {401: 8, 429: 142}  next: 429
+inflight after: {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '1', '19967')}
+5 {200: 5} {}
+8 {200: 8} {}
+10 {429: 2, 200: 8} {}
+20 {200: 8, 429: 12} {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '1', '19386')}
+20 parallel logins of ONE account {200: 20} {'cc:development:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('zset', '1', '19622')}

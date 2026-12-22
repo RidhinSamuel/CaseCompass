@@ -1,0 +1,10 @@
+Redis at localhost:6452 is unavailable (ConnectionError); the query cache is skipped and rate limits are counted in this process until it is back
+  while Redis skipped/dead: allowed 3 (in process)
+T-D7-2 hit_all real Redis: total allowed 5 (limit 5)
+Redis at localhost:6452 is unavailable (ConnectionError); the query cache is skipped and rate limits are counted in this process until it is back
+T-D7-2 .hit real Redis: total allowed 5
+T-D7-8 mode=none: per process [21, 19] total 40 (limit 40, 2 procs; old: pause 120)
+Redis at localhost:6452 is unavailable (TimeoutError); the query cache is skipped and rate limits are counted in this process until it is back
+Redis at localhost:6452 is unavailable (TimeoutError); the query cache is skipped and rate limits are counted in this process until it is back
+T-D7-8 mode=pause: per process [40, 40] total 80 (limit 40, 2 procs; old: pause 120)
+T-D7-8 mode=flush: per process [40, 40] total 80 (limit 40, 2 procs; old: pause 120)
