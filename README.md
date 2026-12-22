@@ -452,7 +452,7 @@ Recorded run, December 2026. Δ is against V0, with a 95% paired-bootstrap inter
 - **The re-ranker gives the biggest single gain.**
 
 **Caveats**
-- The questions were written by Claude subagents and only partly checked by a person.
+- The questions were written by Claude subagents. An agent audit of all 150 (gold quotes, labels, duplicates, dev/test overlap, unanswerable checks) is in `docs/eval_question_review.md`: one reference-answer error was fixed and 12 items are marked doubtful. It lists 30 items for the owner to confirm; that human confirmation (CC-112) is still pending, so the caveat stays.
 - The corpus is small, 376 chunks.
 - Answer-level metrics (faithfulness, answer relevancy) need an LLM judge and were **not** run.
 

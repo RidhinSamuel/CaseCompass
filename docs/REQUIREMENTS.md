@@ -881,8 +881,8 @@ CC-043 (live Gemini verification), CC-044 (live end-to-end run). Everything else
 
 - **Type:** Eval. **Role:** Owner.
 - **Source:** README sections 11, 15; `docs/SESSION_HANDOFF.md` item 2.
-- **Status:** Blocked - needs the owner
-- **Evidence:** questions were machine-written and only partly checked; README states this caveat.
+- **Status:** Agent-reviewed, owner confirmation pending (D10). Not Done: the acceptance criteria need the owner.
+- **Evidence:** D10 agent audit of all 150 questions in `docs/eval_question_review.md` (verdict table, 30-item owner list with document excerpts, seeded random sample). Result: 137 ok, 1 fix, 12 doubtful; the fix (cap_20-q11 reference answer omitted dissenting judge Benham) was applied in its own commit, `check_questions.py` passes, the 50/100 split manifest and its `test_sha256` are unchanged, and no `final_run.lock.json` exists yet, so no locked file was touched. Doubtful items (a dev/test shared quote, gold quotes ending just before a cited figure, five close-together `multi_chunk` labels, an OCR "1-675" spelled "I-675" in two questions) were left unchanged for the owner. Before this, questions were machine-written and only partly checked; the README caveat stays until the owner confirms.
 - **Acceptance criteria:** the owner reviews about 30 questions (the handoff asks for 20%); corrections are applied; `check_questions.py` passes; results are re-recorded if any evidence quote changed; README caveat updated to say who reviewed what.
 - **Test plan:** `check_questions.py`.
 - **Dependencies:** owner. Do this before the final test run (CC-115) if possible, because fixing a test-split question afterwards invalidates the number.

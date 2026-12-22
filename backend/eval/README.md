@@ -36,7 +36,7 @@ Results are in [`results/`](results/).
   tamper-evident, not tamper-proof). `load_questions("dev")` skips test-split
   lines before parsing them.
   One dev question (cap_08-q10) cites the same evidence passage as a test question.
-- **Caveat:** the questions were machine-written and only partly checked by a
+- **Caveat:** the questions were machine-written. An agent audit of all 150 is in `docs/eval_question_review.md` (owner confirmation of its 30-item list is still pending), and they were only partly checked by a
   person. Treat small differences with care.
 
 ## How relevance is defined

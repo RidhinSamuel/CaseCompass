@@ -9,7 +9,7 @@ Defect rows (T-...) are tracked in REQUIREMENTS.md, not here. In flight now: D4 
 | In testing (batch D5) | 2 |
 | Not started (partly built) | 5 |
 | Not started | 1 |
-| Blocked (needs you) | 1 |
+| Agent-reviewed, owner confirmation pending | 1 |
 | Won't do | 2 |
 | Done | 61 |
 | **Total** | **72** |
@@ -31,9 +31,9 @@ Defect rows (T-...) are tracked in REQUIREMENTS.md, not here. In flight now: D4 
 
 - **CC-115** Final single test-split measurement - Not built
 
-## Blocked (needs you) (1)
+## Agent-reviewed, owner confirmation pending (1)
 
-- **CC-112** Human review of the 150 evaluation questions - Blocked - needs the owner
+- **CC-112** Human review of the 150 evaluation questions - Agent-reviewed, owner confirmation pending (`docs/eval_question_review.md`)
 
 ## Won't do (2)
 
