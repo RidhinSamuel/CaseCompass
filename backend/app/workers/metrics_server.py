@@ -19,6 +19,8 @@ log = logging.getLogger(__name__)
 
 
 class _Handler(BaseHTTPRequestHandler):
+    timeout = 10  # seconds: a client that connects and stalls cannot hold a thread forever
+
     def do_GET(self) -> None:  # noqa: N802 - http.server API
         if self.path.split("?", 1)[0] != "/metrics":
             self.send_error(404)

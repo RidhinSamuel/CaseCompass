@@ -25,6 +25,7 @@ Start locally:
     uv run python -m app.workers.ingest_worker
 """
 import asyncio
+import contextvars
 import logging
 import signal
 import threading
@@ -160,7 +161,11 @@ class _HeartbeatTimer:
         self._document_id = document_id
         self._stop = threading.Event()
         self.started = time.monotonic()
-        self._thread = threading.Thread(target=self._run, name="ingest-heartbeat", daemon=True)
+        # A thread does not inherit context variables: run it in a copy so its log lines carry the job id.
+        ctx = contextvars.copy_context()
+        self._thread = threading.Thread(
+            target=ctx.run, args=(self._run,), name="ingest-heartbeat", daemon=True
+        )
 
     def _run(self) -> None:
         interval = max(1.0, settings.processing_timeout_seconds / 3)
@@ -400,7 +405,12 @@ async def main() -> None:
     if settings.worker_metrics_port > 0:
         from app.workers.metrics_server import start_metrics_server
 
-        metrics_server = start_metrics_server(settings.worker_metrics_host, settings.worker_metrics_port)
+        try:
+            metrics_server = start_metrics_server(
+                settings.worker_metrics_host, settings.worker_metrics_port
+            )
+        except (OSError, OverflowError) as exc:  # busy or invalid port/host: ingest matters more
+            log.warning("Worker metrics listener not started (%s); running without metrics", exc)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):

@@ -2,7 +2,7 @@
 
 Run after `python -m eval.run ... --out <file>` on a 3-document dev subset. Checks that every
 named result file exists, is a dev-split run over exactly the expected documents' questions,
-has scores in range. Exit 1 on the
+has scores in range, hit@5 of at least 0.5 and a non-empty retrieval for every scored question. Exit 1 on the
 first problem. Plain stdlib, no eval extra needed.
 
     python ../ci/eval_smoke_check.py ci_smoke_v0.json ci_smoke_v3.json
@@ -34,7 +34,13 @@ def check(path: Path) -> list[str]:
         value = mean.get("mean") if isinstance(mean, dict) else mean
         if value is None or not 0.0 <= float(value) <= 1.0:
             errors.append(f"{path.name}: summary {key} missing or out of range ({mean!r})")
+    hit = data.get("summary", {}).get("hit@5")
+    hit = hit.get("mean") if isinstance(hit, dict) else hit
+    if hit is None or float(hit) < 0.5:
+        errors.append(f"{path.name}: hit@5 is {hit!r}, expected at least 0.5 on this subset")
     for r in rows:
+        if "context_precision" in r and not r.get("retrieved"):
+            errors.append(f"{path.name}: {r.get('qid')} retrieved nothing")
         if len(r.get("retrieved", [])) > 10:
             errors.append(f"{path.name}: {r.get('qid')} retrieved more than 10 chunks")
     if "p50" not in data.get("latency_ms", {}):

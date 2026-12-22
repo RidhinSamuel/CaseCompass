@@ -258,6 +258,8 @@ jobs:
         env:
           JWT_SECRET_KEY: ci-secret
         run: |
+          # fingerprint of the final-run lock (absent = "none"): the smoke run must not touch it
+          (sha256sum eval/results/final_run.lock.json 2>/dev/null || echo none) > "$RUNNER_TEMP/lock.before"
           uv run python -m eval.ingest --docs "$EVAL_DOCS"
           uv run python -m eval.run --variant v0 --split dev --docs "$EVAL_DOCS" --out ci_smoke_v0.json
           uv run python -m eval.run --variant v3 --split dev --docs "$EVAL_DOCS" --out ci_smoke_v3.json
@@ -267,7 +269,8 @@ jobs:
 
       - name: The held-out test split was not touched
         run: |
-          test ! -e eval/results/final_run.lock.json
+          (sha256sum eval/results/final_run.lock.json 2>/dev/null || echo none) > "$RUNNER_TEMP/lock.after"
+          diff "$RUNNER_TEMP/lock.before" "$RUNNER_TEMP/lock.after"
           git diff --exit-code -- eval/results
 
   # ------------------------------------------------------------------
