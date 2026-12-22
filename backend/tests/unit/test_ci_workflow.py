@@ -74,3 +74,19 @@ def test_eval_smoke_job_runs_the_cli_on_three_dev_documents_only():
     assert len(job["env"]["EVAL_DOCS"].split(",")) == 3
     assert "eval_smoke_check.py" in text
     assert "actions/cache" in text  # the embedding model is not downloaded on every run
+
+
+def test_every_action_is_pinned_by_full_commit_sha():
+    """T-A8-3: a moving tag (`@v4`) can be re-pointed; a 40-character SHA cannot."""
+    import re
+
+    uses = [s["uses"] for job in CI["jobs"].values() for s in job["steps"] if "uses" in s]
+    assert uses
+    bad = [u for u in uses if not re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u)]
+    assert bad == []
+
+
+def test_lint_step_covers_alembic_and_ci_helpers():
+    """N6: the migrations and ci/ helpers are linted so they cannot rot."""
+    text = _steps_text("backend-fast")
+    assert "ruff check app tests eval alembic ../ci" in text

@@ -112,12 +112,12 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
 <section class="page">
 <h2>5. Product walkthrough</h2>
 <p class="small">Captured from a real, fully local run: FastAPI, ingest worker, PostgreSQL + pgvector, RabbitMQ and the Vite dev server, with MiniLM embeddings and the open-source <b>Qwen2.5-3B-Instruct</b> model served by llama.cpp through the same OpenAI-compatible interface used for Gemini. No code changes, only configuration.</p>
-<figure><img src="file:///home/user/CaseCompass/docs/screenshots/03-documents.jpg"><figcaption><b>Documents.</b> The sample judgment uploaded as a PDF with a case ID. It was queued, picked up by a worker, split into 5 chunks, embedded, and marked <code>READY</code> within seconds. Failed documents get a Retry button; any document can be deleted.</figcaption></figure>
-<figure><img src="file:///home/user/CaseCompass/docs/screenshots/04-dashboard.jpg"><figcaption><b>Dashboard.</b> Document count, embedded chunks, the ingestion queue, and recent uploads with their status.</figcaption></figure>
+<figure><img src="../screenshots/03-documents.jpg"><figcaption><b>Documents.</b> The sample judgment uploaded as a PDF with a case ID. It was queued, picked up by a worker, split into 5 chunks, embedded, and marked <code>READY</code> within seconds. Failed documents get a Retry button; any document can be deleted.</figcaption></figure>
+<figure><img src="../screenshots/04-dashboard.jpg"><figcaption><b>Dashboard.</b> Document count, embedded chunks, the ingestion queue, and recent uploads with their status.</figcaption></figure>
 </section>
 <section class="page">
-<figure><img src="file:///home/user/CaseCompass/docs/screenshots/05-search-answer.jpg"><figcaption><b>AI Search.</b> Question: <i>"Did the COVID-19 pandemic excuse the whole delay in handing over possession?"</i> The answer, generated locally, is correct: only the 6-month lockdown period was excused. Below it are the retrieved passages with their scores. The judgment's ISSUES and HELD paragraphs were ranked 1st and 3rd. (Screenshot taken with the earlier retrieval version.)</figcaption></figure>
-<figure><img src="file:///home/user/CaseCompass/docs/screenshots/07-isolation.jpg"><figcaption><b>Privacy check.</b> A second account asks the same question. Retrieval is filtered by <code>user_id</code> in SQL, so 0 passages come back and the assistant says "I could not find that in your documents".</figcaption></figure>
+<figure><img src="../screenshots/05-search-answer.jpg"><figcaption><b>AI Search.</b> Question: <i>"Did the COVID-19 pandemic excuse the whole delay in handing over possession?"</i> The answer, generated locally, is correct: only the 6-month lockdown period was excused. Below it are the retrieved passages with their scores. The judgment's ISSUES and HELD paragraphs were ranked 1st and 3rd. (Screenshot taken with the earlier retrieval version.)</figcaption></figure>
+<figure><img src="../screenshots/07-isolation.jpg"><figcaption><b>Privacy check.</b> A second account asks the same question. Retrieval is filtered by <code>user_id</code> in SQL, so 0 passages come back and the assistant says "I could not find that in your documents".</figcaption></figure>
 </section>
 
 <section class="page">

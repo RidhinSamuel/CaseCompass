@@ -159,3 +159,34 @@ def test_the_tuner_loads_only_the_dev_split():
     assert 'load_questions("dev")' in src
     assert "summary_test" not in src and "v4.json" not in src
     assert '"test"' not in src.replace('"""', "")
+
+
+def test_loading_dev_never_constructs_or_decodes_a_test_question(monkeypatch):
+    """T-A6-4: test-split lines are skipped on the raw text, before json decoding and
+    before a Question is built."""
+    import json as _json
+
+    import eval.common as common
+
+    test_ids = {q.qid for q in load_questions("test")}
+    assert test_ids, "the dataset must have test questions for this test to mean anything"
+
+    built, decoded = [], []
+    real_question, real_loads = common.Question, common.json.loads
+
+    def spy_question(**kw):
+        built.append(kw["qid"])
+        return real_question(**kw)
+
+    def spy_loads(text, *a, **k):
+        d = real_loads(text, *a, **k)
+        decoded.append(d["qid"] if isinstance(d, dict) and "qid" in d else None)
+        return d
+
+    monkeypatch.setattr(common, "Question", spy_question)
+    monkeypatch.setattr(common.json, "loads", spy_loads)
+    dev = common.load_questions("dev")
+    assert dev and not (set(built) & test_ids)
+    assert not (set(decoded) & test_ids)
+    assert {q.qid for q in dev} == set(built)
+    assert _json  # keep the import used

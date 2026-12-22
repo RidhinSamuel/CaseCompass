@@ -29,7 +29,7 @@ class Echo(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    do_GET = do_POST = _answer
+    do_GET = do_POST = _answer  # noqa: N815  (names fixed by BaseHTTPRequestHandler)
 
     def log_message(self, *args) -> None:  # keep CI output quiet
         pass

@@ -31,7 +31,10 @@ Results are in [`results/`](results/).
   and 100 in `test`. The split is frozen in `dataset/split_manifest.json` and a
   unit test checks it. Tuning may look only at `dev`. Headline numbers are on
   `test`. `eval.run` defaults to `--split dev`; `--split test` or `all` needs
-  `--final` and each variant can be run that way once (`results/final_run.lock.json`).
+  `--final` and each variant can be run that way once (`results/final_run.lock.json` plus its `.head` and `.flock` files: a hash chain, an exclusive file lock and atomic writes; so a deleted,
+  edited or corrupt lock stops the run instead of letting a second final run through;
+  tamper-evident, not tamper-proof). `load_questions("dev")` skips test-split
+  lines before parsing them.
   One dev question (cap_08-q10) cites the same evidence passage as a test question.
 - **Caveat:** the questions were machine-written and only partly checked by a
   person. Treat small differences with care.
