@@ -1,0 +1,63 @@
+D4 tester measurements (real services: Postgres 16 + pgvector, Redis 7.0, uvicorn; MiniLM embedder; stand-in LLM that
+answers at once; RERANK_ENABLED=false because the re-ranker model is not cached offline). Machine shared with other
+test runs, so absolute times carry noise of a few ms.
+
+== T-B1-6: search latency, 8 questions each asked twice (first ask, second ask), median ms, single uvicorn, 150 ms budget
+Redis                first ask   second ask   X-Cache seen
+no Redis                 44.6        41.0     bypass x16
+Redis direct             27.8         6.2     miss x8, hit x8
++60 ms per reply        170.5       161.3     bypass x16
++100 ms per reply       147.8       149.7     bypass x16
++240 ms per reply       291.8       288.8     bypass x16
+Earlier (retest B1, before the fix): +100 ms: miss 1036 ms, exact hit 517 ms, no Redis 122 ms.
+A search now pays about one Redis round trip (the search-limit call) plus the budget skip; the cache is
+not used at all once replies take 60 ms or more (bypass on every request).
+
+== T-B1-11: with +100 ms replies the limiters stay shared through Redis (keys cc:d4s:rl:search-day:* exist in Redis
+while every search was `bypass`), i.e. the gate's breaker is not tripped by the budget.
+
+== LLM cap under a slow Redis (LLM_REQUESTS_PER_MINUTE=4, 2 uvicorn workers, 60 parallel searches, fresh minute):
+direct Redis: 4 x 200, 56 x 429.   +100 ms Redis: 8 x 200 (bypass), 52 x 429.  (the second request of the budget is
+skipped, so each worker counts in process: 2 workers = 2 x the cap; N workers = N x)
+
+== T-R1-2 (login_spray.py; uvicorn --workers 2, limit 5, margin 3, Redis direct):
+A. 150 parallel wrong guesses at 150 unknown e-mails from one IP: 8 x 401, 142 x 429, next guess 429
+   (three fresh server starts: 8/142 each; one run on a machine busy with another test suite: 24/126, next guess 401)
+   Before the fix (retest R1): 84 x 401, 66 x 429.
+B. N simultaneous CORRECT logins of N different users from one IP (counters empty):
+   N=3,5,7,8 -> all 200; N=9 -> 8 x 200, 1 x 429; 10 -> 8/2; 15 -> 8/7; 20 -> 8/12; 30 -> 8/22; 50 -> 8/42
+C. 20 parallel correct logins of ONE account: 8 x 200, 12 x 429 (10 parallel: 8/2; 5: 5/0)
+D. after a burst of 10 correct logins a sequential correct login is 200.
+So at most limit + margin = 8 simultaneous logins pass; every recent failure of the IP takes one place away.
+
+== T-D4-1 (inflight_leak_kill_worker.py): kill -9 of one of the 2 workers while 40 parallel correct logins run.
+Shared in-flight count of the IP in Redis after the burst: 5 (round 1), 7 (round 2), 7 (round 3); a correct login every
+5 s afterwards: the count stays 7 and the key's TTL is back at about 60 s after every login (see
+inflight_leak_kill_worker_run3.txt); it only started to run down (54 s, 49 s, 44 s) once the logins stopped.
+
+== Case-list SQL rule vs Python rule (blank_sql_vs_python.py): 192 single code points are blank in both (0 only in
+SQL, 0 only in Python, over U+0001..U+10FFFF without surrogates); 3,017 random and hand-picked strings
+(U+0085, U+2028/2029, U+FEFF, U+200B/E/F, bidi controls, U+00AD, U+180E, U+061C, tag characters, mixed blank + 'a')
+agree; 200,000 rows scanned in 0.08 s (old trim() version 0.05 s).
+
+== Migration 0006 lock_timeout: with another session holding a lock on users (open transaction after SELECT), `alembic
+upgrade head` from 0005 failed after 10.8 s with LockNotAvailable ("canceling statement due to lock timeout"),
+`alembic current` stayed 0005, and a second `upgrade head` once the lock was gone applied 0006 and 0007.
+
+== T-A3-14 (A3d harness `docs/test-evidence/A3d/scripts/fair.py`, hostile file bombA200.pdf from the earlier rounds, real uvicorn
+2 workers, defaults, Redis shared, victim every 0.5 s for 30 s, one run each, machine shared with other test runs):
+6 accounts on 6 IPs:   victim 201 = 2 of 19  (developer: 4 of 17)   attackers got 4 x 201
+8 accounts on 8 IPs:   victim 201 = 16 of 27 (developer: 0 of 17)   attackers got 4 x 201
+fresh account per turn, 3 IPs: victim 201 = 18 of 28 (developer: 13 of 22)
+Reading: the result is noisy from run to run; with 6 distinct IPs the victim was still refused 17 of 19 times, so the open part
+the developer documents (many distinct addresses) is confirmed; the "8 IPs: 0 of 17" number was not reproduced in one run.
+
+== Suites (split like CI, Redis 7.0 on its own port, Postgres 16 + pgvector, RUN_FUNCTIONAL_TESTS=1):
+smoke 9 passed; security 260 passed; unit 999 passed, 1 failed, 25 xfailed (18 of them the new strict xfails of this tester);
+functional + integration 188 passed, 7 skipped (no RabbitMQ test URL, E2E broker). ruff on app tests eval alembic ../ci: clean.
+The 1 failure, tests/unit/test_ci_workflow.py::test_every_action_is_pinned_by_full_commit_sha, is not a D4 defect: the ticket branch
+carries `actions/checkout@v4` / `setup-uv@v3` in the e2e-mock job, which main (65922f5) already pins by SHA.
+Run in ONE pytest process (functional first) 4 log-capture tests fail (test_observability x2, test_redis_gate x2) plus 3 more
+under load; they fail the same way without the tester's files, are order-dependent (a functional test configures logging), and pass
+alone and when unit and functional run separately as in CI.
+alembic downgrade base / upgrade head / downgrade -1 / upgrade head: clean (7 revisions, head 0007_chunk_metadata).

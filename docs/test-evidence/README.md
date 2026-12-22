@@ -736,3 +736,10 @@ Real Chromium (Playwright) against a local stack with the stub LLM on 2026-12-22
 **07-logged-out.jpg**
 
 ![07-logged-out.jpg](R1/07-logged-out.jpg)
+
+## D4-tester
+
+Batch D4 (backend defects), independent tester. No UI is touched, so there are no screenshots: the evidence is
+scripts and their recorded output against real services (Postgres + pgvector, Redis, uvicorn with 2 workers).
+
+[Full notes](D4-tester/README.md) · [measurements](D4-tester/results.txt) · [guard attack output](D4-tester/guard_attack.txt)
