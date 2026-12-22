@@ -13,7 +13,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length) or b"{}")
-        user = next((m["content"] for m in body.get("messages", []) if m["role"] == "user"), "")
         payload = {
             "id": "fake-1",
             "object": "chat.completion",
@@ -25,7 +24,7 @@ class Handler(BaseHTTPRequestHandler):
                     "finish_reason": "stop",
                     "message": {
                         "role": "assistant",
-                        "content": f"FAKE-LLM-ANSWER [1]",
+                        "content": "FAKE-LLM-ANSWER [1]",
                     },
                 }
             ],
