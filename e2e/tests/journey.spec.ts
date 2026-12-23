@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { logOut } from './helpers';
 
 const email = `e2e-${Date.now()}@example.com`;
 const password = 'correct-horse-battery';
@@ -41,7 +42,7 @@ test('register, upload, poll to ready, search, logout', async ({ page }) => {
   await page.screenshot(shot('04-search-result'));
 
   // Logout, then a protected page redirects to login.
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await logOut(page);
   await page.goto('/documents');
   await expect(page).toHaveURL(/\/login/);
   await page.screenshot(shot('05-logged-out'));

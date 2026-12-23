@@ -1,0 +1,12 @@
+PASS register lands on dashboard 
+PASS paste and PDF documents both reach ready 
+PASS answer is not the stub text 
+PASS answer carries an inline [n] citation 
+PASS answer states the 6-month extension 
+PASS HELD paragraph shown as a retrieved passage 
+PASS passages are labelled "Match n of 5" and no percentage is printed 
+PASS "I could not find" is not shown for user A 
+PASS logout answered 204 
+PASS after logout a protected page redirects to /login 
+PASS second user gets "I could not find that in your documents." 
+{"passed":11,"total":11}

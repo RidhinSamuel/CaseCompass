@@ -7,6 +7,11 @@ Reports written before D12 refer to "the README" and its section numbers; that f
 Open each folder's README for the steps and the pass/fail table. The images below are the same files, grouped by folder.
 
 
+## D14
+Batch D14: the logout step of the production-compose browser test (race in the test, fixed with a wait for the logout response) and the end-to-end run against the real Gemini model (`scripts/e2e.sh --live`, plus a Playwright click-through: register, paste text, upload a PDF, search, log out, second user). Chromium on the Vite dev server with the real API and worker.
+
+[Notes](D14/README.md) · [register](D14/01-register.jpg) · [paste form](D14/02-paste-form.jpg) · [PDF form](D14/03-pdf-form.jpg) · [documents ready](D14/04-documents-ready.jpg) · [search answer](D14/05-search-answer.jpg) · [logged out](D14/06-logged-out.jpg) · [second user](D14/07-second-user-not-found.jpg)
+
 ## D13
 Batch D13 (T-R3-1..5, 7). T-R3-4 touches the UI: the Search case filter at 320 px with two long case ids that differ only in the middle. Real Chromium (Playwright) on the Vite dev server with the `/api` calls answered by route stubs (rendering only).
 

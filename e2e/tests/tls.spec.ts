@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { logOut } from './helpers';
 
 // Production compose (docker-compose.prod.yml) over HTTPS with a self-signed certificate:
 //   E2E_BASE_URL=https://localhost E2E_IGNORE_HTTPS_ERRORS=1 E2E_TLS=1 npx playwright test tls
@@ -55,7 +56,10 @@ test('HTTPS: register, upload, search, Secure cookies, HSTS, metrics hidden', as
   const m = await page.request.get('/metrics');
   expect(m.status()).toBe(404);
 
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await logOut(page);
+  // Both auth cookies are gone from the browser, and a protected page now redirects to the login form.
+  const left = (await context.cookies()).filter((c) => c.name === 'cc_access' || c.name === 'cc_refresh');
+  expect(left).toEqual([]);
   await page.goto('/documents');
   await expect(page).toHaveURL(/\/login/);
   await page.screenshot(shot('05-logged-out'));

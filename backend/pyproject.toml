@@ -19,7 +19,8 @@ dependencies = [
     "aio-pika>=9.4",
     "python-multipart>=0.0.9",
     "pymupdf>=1.24",
-    "fastembed>=0.4",
+    "onnxruntime>=1.20",
+    "tokenizers>=0.20",
     "PyJWT>=2.10",
     "bcrypt>=4.2",
     "pydantic[email]>=2.6",
@@ -81,9 +82,3 @@ markers = [
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI's dependency-injection markers are meant to be used as defaults.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Query"]
-
-[tool.uv]
-# fastembed 0.9.0 pins pillow<13, but Pillow 12.3.0 carries CRITICAL advisories fixed in 13.0.0
-# (CC-127). fastembed only uses Pillow for image embeddings, which this app never calls; the text
-# embedder and re-ranker used here do not touch it. Remove once fastembed allows Pillow 13.
-override-dependencies = ["pillow>=13.0.0"]

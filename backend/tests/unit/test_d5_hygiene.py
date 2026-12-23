@@ -114,7 +114,7 @@ def waivers_near_expiry(waivers: list[dict], today: dt.date, days: int = WARN_DA
 
 
 def test_no_audit_waiver_is_within_14_days_of_expiry():
-    """Fails 14 days before the earliest waiver expires (the Pillow one, 2027-01-22) so the
+    """Fails 14 days before the earliest waiver expires (now the Pillow one, eval extra only, 2027-01-22) so the
     owner decides (re-triage, extend with a reason, or replace the dependency) before the
     CI audit itself turns red."""
     waivers = json.loads((ROOT / "ci" / "pip_audit_waivers.json").read_text())["waivers"]

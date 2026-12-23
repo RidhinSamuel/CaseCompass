@@ -35,7 +35,7 @@ Legal work is document-heavy. A single matter can involve dozens of long judgmen
 | Avoid made-up answers | LLM prompt restricts it to the retrieved passages and tells it to say *"I could not find that in your documents"* otherwise; the passages are returned to the UI as citations |
 | Keep users' data separate | `user_id` copied onto every chunk; **every** retrieval query has `WHERE user_id = :current_user` |
 | Uploads must stay fast | API saves the document and publishes a job to **RabbitMQ**; separate **worker** processes do the slow chunk + embed work and can be scaled horizontally |
-| Run without paid embedding APIs | Embeddings run **locally** via `fastembed` (ONNX Runtime, CPU or GPU); a Hugging Face Inference API backend is available as an alternative |
+| Run without paid embedding APIs | Embeddings run **locally** via ONNX Runtime and `tokenizers` (CPU or GPU); a Hugging Face Inference API backend is available as an alternative |
 | PDFs | Text extracted with **PyMuPDF**; size, type and "is this really a PDF" checks; scanned and password-protected files are rejected with clear errors |
 
 ## 4. Screenshots
