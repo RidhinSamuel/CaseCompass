@@ -1,5 +1,5 @@
 {
-  "comment": "Waivers for ci/pip_audit_gate.py. Each needs a reason and an expiry; after the date the finding fails CI again. Triaged 2026-12-20, reachability reasoned from code, not tested. Pillow waiver added 2026-12-22, narrowed to the eval extra by T-D15 (2026-12-23).",
+  "comment": "Waivers for ci/pip_audit_gate.py. Each needs a reason and an expiry; after the date the finding fails CI again. Triaged 2026-12-20, reachability reasoned from code, not tested. Pillow waiver added 2026-12-22, narrowed to the eval extra by T-D15 (2026-12-23); expiry stays at the 2027-01-22 the owner approved, any extension needs the owner.",
   "waivers": [
     {
       "id": "PYSEC-2026-2447",
@@ -293,7 +293,7 @@
       "id": "CVE-2026-137940",
       "package": "pillow",
       "reason": "Eval extra only: ragas -> pillow. The API and worker image no longer install Pillow (T-D15 replaced fastembed, its only runtime dependent, with onnxruntime + tokenizers). The advisory is ImageMath integer divide/modulo overflow on a crafted TIFF; the eval harness never opens an image or calls ImageMath. No fixed Pillow release exists (13.0.0 is the latest and is affected), so a Pillow upgrade or constraint cannot clear it; re-triage when one is released.",
-      "expires": "2027-03-20"
+      "expires": "2027-01-22"
     }
   ]
 }
