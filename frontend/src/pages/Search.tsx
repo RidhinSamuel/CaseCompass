@@ -10,23 +10,21 @@ function caseLabel(id: string): string {
   return id.length > 40 ? `${id.slice(0, 20)}…${id.slice(-17)}` : id
 }
 
-/** Short stable tag of an id (first 4 hex digits of its FNV-1a hash). */
-function idTag(id: string): string {
-  let h = 0x811c9dc5
-  for (let i = 0; i < id.length; i++) {
-    h ^= id.charCodeAt(i)
-    h = Math.imul(h, 0x01000193) >>> 0
-  }
-  return h.toString(16).padStart(8, '0').slice(0, 4)
-}
-
-/** Labels for the case filter. Two ids whose shortened labels are equal (they differ only in the
- *  middle) get ` #<tag>` appended, so every option is unambiguous (T-R3-4). */
+/** Labels for the case filter. Ids whose shortened labels are equal (they differ only in the
+ *  middle) are numbered ` #1`, ` #2`, ... in the order of their full ids, so every option is
+ *  unambiguous whatever the ids are (a hash tag could collide; T-R3-4, T-R4-4). */
 function caseLabels(ids: string[]): Map<string, string> {
-  const base = ids.map((id) => [id, caseLabel(id)] as const)
-  const count = new Map<string, number>()
-  base.forEach(([, l]) => count.set(l, (count.get(l) ?? 0) + 1))
-  return new Map(base.map(([id, l]) => [id, (count.get(l) ?? 0) > 1 ? `${l} #${idTag(id)}` : l]))
+  const groups = new Map<string, string[]>()
+  ids.forEach((id) => {
+    const l = caseLabel(id)
+    groups.set(l, [...(groups.get(l) ?? []), id])
+  })
+  const out = new Map<string, string>()
+  groups.forEach((members, l) => {
+    if (members.length === 1) out.set(members[0], l)
+    else [...members].sort().forEach((id, i) => out.set(id, `${l} #${i + 1}`))
+  })
+  return out
 }
 
 export const Search: React.FC = () => {

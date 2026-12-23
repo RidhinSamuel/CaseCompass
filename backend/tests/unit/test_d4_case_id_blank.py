@@ -46,8 +46,9 @@ def test_the_sql_pattern_matches_exactly_what_python_calls_blank():
         if 0xD800 <= cp <= 0xDFFF:
             continue
         ch = chr(cp)
-        expected = (ch.isspace() or unicodedata.category(ch) in ("Cf", "Mn")
-                    or cp in (0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0))
+        # NUL is refused before this rule applies and is left out of the SQL class (T-R4-1)
+        expected = cp != 0 and (ch.isspace() or unicodedata.category(ch) in ("Cf", "Mn", "Cc")
+                                or cp in (0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0, 0xFFFC))
         assert bool(pattern.search(ch)) is expected, hex(cp)
 
 

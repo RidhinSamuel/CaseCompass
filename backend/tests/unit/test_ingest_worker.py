@@ -126,6 +126,14 @@ def test_invisible_only_text_that_reaches_the_worker_fails(env):
     assert doc.status == "failed" and store.chunks == []
 
 
+def test_control_character_only_text_that_reaches_the_worker_fails(env):
+    """T-R4-1: \x01\x02 and \x7f draw nothing; the stored document must not end `ready`."""
+    doc = _doc("\x01\x02\x7f")
+    store = Store(doc)
+    assert env.run(store, doc) == "failed"
+    assert doc.status == "failed" and store.chunks == []
+
+
 def test_unknown_document_is_skipped_without_raising(env):
     store = Store()
     assert w.process_document(uuid.uuid4(), session_factory=lambda: FakeSession(store)) == "not_found"

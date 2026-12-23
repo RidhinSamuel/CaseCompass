@@ -32,6 +32,7 @@ ALLOWED = {
     "backend/tests/unit/test_u1_tester.py",
     "backend/tests/unit/test_r2_tester.py",
     "backend/tests/unit/test_r3_tester.py",
+    "backend/tests/unit/test_r4_tester.py",
     "docs/REQUIREMENTS.md",
 }
 
@@ -58,8 +59,10 @@ def decode_text(data: bytes, name: str = "") -> str | None:
         return data.decode("utf-16", errors="replace")
     if data.startswith(b"\xef\xbb\xbf"):
         return data.decode("utf-8-sig", errors="replace")
-    if name.lower().endswith(_BINARY_EXT) or data.startswith(_BINARY_MAGIC):
+    if name.lower().endswith(_BINARY_EXT):
         return None
+    if data.startswith(_BINARY_MAGIC) and not (data.startswith(b"%PDF-") and b"\0" not in data):
+        return None  # a text file that merely starts with `%PDF-` (no NUL byte) is scanned (T-R4-7 e)
     if b"\0" in data:
         odd, even = data[1::2].count(0), data[0::2].count(0)
         half = max(len(data) // 2, 1)

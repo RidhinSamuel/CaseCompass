@@ -12,6 +12,11 @@ Batch D14: the logout step of the production-compose browser test (race in the t
 
 [Notes](D14/README.md) · [register](D14/01-register.jpg) · [paste form](D14/02-paste-form.jpg) · [PDF form](D14/03-pdf-form.jpg) · [documents ready](D14/04-documents-ready.jpg) · [search answer](D14/05-search-answer.jpg) · [logged out](D14/06-logged-out.jpg) · [second user](D14/07-second-user-not-found.jpg)
 
+## D16
+Batch D16 (T-R4-1, T-R4-4). Real Chromium (Playwright) at 320 px on the Vite dev server with the `/api` calls answered by route stubs (rendering only): the paste form with control-character-only text shows the 422 message, and the Search case filter numbers two long ids that differ only in the middle.
+
+[Notes](D16/README.md) · [paste error](D16/T-R4-1-paste-control-chars-error-320.jpg) · [case filter](D16/T-R4-4-search-320-numbered-labels.jpg)
+
 ## D13
 Batch D13 (T-R3-1..5, 7). T-R3-4 touches the UI: the Search case filter at 320 px with two long case ids that differ only in the middle. Real Chromium (Playwright) on the Vite dev server with the `/api` calls answered by route stubs (rendering only).
 

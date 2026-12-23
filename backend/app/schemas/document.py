@@ -48,17 +48,17 @@ def _depth(value: Any) -> int:
     return deepest
 
 
-# Characters that show nothing although they are not whitespace, Cf or Mn (T-D4-3): the Hangul
-# and Braille fillers.
-_FILLERS = frozenset({0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0})
+# Characters that show nothing although they are not whitespace, Cc, Cf or Mn (T-D4-3): the Hangul
+# and Braille fillers and U+FFFC (object replacement character).
+_FILLERS = frozenset({0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0, 0xFFFC})
 
 
 def _is_invisible(ch: str) -> bool:
     """Whitespace of any kind, a format character (Unicode category Cf: zero-width space,
-    joiner, BOM, soft hyphen, bidi marks, ...), a combining mark on its own (Mn: variation
+    joiner, BOM, soft hyphen, bidi marks, ...), a control character (Cc: \x01, \x7f, \x85, ...; T-R4-1), a combining mark on its own (Mn: variation
     selectors, the combining grapheme joiner, Khmer inherent vowels, ...) or a filler character:
     nothing a person can see."""
-    return ch.isspace() or unicodedata.category(ch) in ("Cf", "Mn") or ord(ch) in _FILLERS
+    return ch.isspace() or unicodedata.category(ch) in ("Cf", "Mn", "Cc") or ord(ch) in _FILLERS
 
 
 def is_blank_case_id(value: str) -> bool:
@@ -76,7 +76,7 @@ def blank_case_id_pattern() -> str:
     unassigned or private use)."""
     points = [
         cp for cp in (*range(0x20000), *range(0xE0000, 0xE1000))
-        if not 0xD800 <= cp <= 0xDFFF and _is_invisible(chr(cp))
+        if cp != 0 and not 0xD800 <= cp <= 0xDFFF and _is_invisible(chr(cp))  # NUL is refused earlier
     ]
     ranges: list[tuple[int, int]] = []
     for cp in points:

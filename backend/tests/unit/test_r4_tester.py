@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[3]
 
 # --- T-R4-1: raw_text of control characters only (category Cc, not whitespace) is accepted ----
 
-@pytest.mark.xfail(strict=True, reason="T-R4-1: only whitespace, Cf, Mn and fillers count as invisible")
 @pytest.mark.parametrize("text", ["\x01\x02\x03", "\x7f", "\x85\x9f", "\x01\u200b"])
 def test_control_character_only_raw_text_is_refused(text):
     with pytest.raises(ValueError):
@@ -60,12 +59,10 @@ def _run_bootstrap(tmp_path, sig, group, certbot_writes_cert_after=None):
     return certs / "live" / "example.org" / "fullchain.pem"
 
 
-@pytest.mark.xfail(strict=True, reason="T-R4-3: SIGHUP (closed terminal, dropped ssh) is not trapped")
 def test_bootstrap_restores_the_placeholder_on_sighup(tmp_path):
     assert _run_bootstrap(tmp_path, signal.SIGHUP, group=True).exists()
 
 
-@pytest.mark.xfail(strict=True, reason="T-R4-2: a late trap deletes the certificate certbot just issued")
 def test_bootstrap_keeps_a_certificate_issued_before_the_trap_ran(tmp_path):
     # SIGTERM reaches the script only; bash runs the trap when the foreground command ends, and
     # by then certbot has written the real certificate into live/<DOMAIN>.
@@ -73,7 +70,6 @@ def test_bootstrap_keeps_a_certificate_issued_before_the_trap_ran(tmp_path):
     assert cert.exists() and cert.read_text().startswith("REAL")
 
 
-@pytest.mark.xfail(strict=True, reason="T-R4-1: a case_id of control characters becomes a case with an invisible title")
 @pytest.mark.parametrize("case_id", ["\x01\x02", "\x7f", "\x85\x9f"])
 def test_control_character_only_case_id_is_not_stored(case_id):
     doc = DocumentCreate(title="t", raw_text="hello", case_id=case_id)
@@ -150,3 +146,31 @@ def test_one_page_upload_is_served_while_32_addresses_send_a_fast_start_slow_tai
     finally:
         redis_gate.reset()
     assert len(served) >= 6, f"served {len(served)} times in 10 s"
+
+
+# --- T-R4-7 (c): more secret forms -----------------------------------------------------------
+from app.core.logging import redact_secrets  # noqa: E402
+
+
+@pytest.mark.parametrize("text", [
+    "Cookie: session=S3cr3tVALUE9; theme=dark",
+    "Set-Cookie: session=S3cr3tVALUE9; Path=/; HttpOnly",
+    'Authorization: Digest username="bob",\r\n    response="S3cr3tVALUE9"',
+    "GET /x?a=1&cc_refresh%3DS3cr3tVALUE9&b=2",
+])
+def test_more_secret_forms_are_masked(text):
+    assert "S3cr3tVALUE9" not in redact_secrets(text)
+
+
+def test_hygiene_scan_reads_a_text_file_that_starts_with_pdf_magic(tmp_path):
+    from tests.unit.test_d5_hygiene import user_path_hits
+    (tmp_path / "x.txt").write_bytes(b"%PDF-1.4 notes\nsee C:/Users/bob/x.exe\n")
+    assert user_path_hits(["x.txt"], tmp_path) == ["x.txt:2"]
+    (tmp_path / "y.bin").write_bytes(b"%PDF-1.4\n\x00\x01C:/Users/bob\n")
+    assert user_path_hits(["y.bin"], tmp_path) == []  # a real binary stays skipped
+
+
+@pytest.mark.parametrize("name", ["id_dsa", "a.jks", "k.p8", ".netrc", "a.keystore", "a.ppk", "a.der", "a.cer",
+                                  "a.csr", "prod.env", "secrets.json", "credentials.json", "K.JKS"])
+def test_more_secret_file_names_are_git_ignored(name):
+    assert subprocess.run(["git", "check-ignore", "-q", name], cwd=ROOT).returncode == 0

@@ -6,7 +6,7 @@ request_id, job_id when a worker job runs, exc). Every line goes through `Secret
 the value of an `Authorization:` header, `password=`/`token=`/`api_key=`-style values (quoted
 or not, also in a Python dict repr), JSON secret fields, `?key=` query parameters, cookie
 tokens (the app's own `cc_access` and `cc_refresh` included), `private_key=`, a
-`Digest` Authorization line, tuple reprs such as `('password', 'x')` and the password in connection URLs (also with an empty user). The request id comes from `app.core.observability`.
+`Digest` Authorization value (also continued on indented lines), the whole value of a `Cookie:` or `Set-Cookie:` header (any cookie name), URL-encoded `name%3Dvalue` pairs, tuple reprs such as `('password', 'x')` and the password in connection URLs (also with an empty user). The request id comes from `app.core.observability`.
 """
 import json
 import logging
@@ -23,7 +23,11 @@ _PATTERNS = [
     # Authorization: Bearer xxx / Basic xxx
     (re.compile(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+"), rf"\1 {_MASK}"),
     # Authorization: Digest username="..", response=".." : everything to the end of the line
-    (re.compile(r"(?i)(\bauthorization\s*:\s*digest\s+)[^\r\n]*"), rf"\1{_MASK}"),
+    (re.compile(r"(?i)(\bauthorization\s*:\s*digest\s+)[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*"), rf"\1{_MASK}"),
+    # Cookie: / Set-Cookie: any cookie name (a generic `session=`), the whole header value
+    (re.compile(r"(?i)(\b(?:set-)?cookie\s*:\s*)[^\r\n]*"), rf"\1{_MASK}"),
+    # URL-encoded pair: cc_refresh%3Dvalue
+    (re.compile(rf"(?i)(\b[A-Za-z0-9_]*{_SECRET_WORDS}[A-Za-z0-9_]*%3d)[^\s&;,\"']+"), rf"\1{_MASK}"),
     # Authorization: <any scheme> xxx (Token, Digest, ...): the whole value is masked
     (re.compile(r"(?i)(\bauthorization\s*:\s*)(?:[A-Za-z]+\s+)?[^\s;,\"']+"), rf"\1{_MASK}"),
     # "password": "xxx"  (JSON)

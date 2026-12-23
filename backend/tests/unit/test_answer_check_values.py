@@ -203,13 +203,23 @@ def test_more_wrong_answers_are_replaced(name, passage, answer):
 
 @pytest.mark.parametrize("shape", [" ", "\n", "\t", "1 ", "1,", "1.", "12345", " 1", "(", "[", "a ", "1\n"])
 def test_check_is_linear_on_adversarial_input(shape):
+    """Linear, not quadratic, without a flat wall-clock limit (it flaked under load, T-R4-7 d):
+    the best of three runs at 20,000 characters must be under 1 s OR at most 8x the best of three
+    at 5,000 (4x the input: about 4 if linear, about 16 if quadratic)."""
     import time
 
-    chunk = shape * (20000 // len(shape))
-    for answer in (f"1{chunk}[1]", f"[1] {chunk}", f"Rs {chunk} 9%[1]"):
-        t0 = time.perf_counter()
-        check_answer(answer, ["The rate is 9% per annum."])
-        assert time.perf_counter() - t0 < 0.5, (shape, answer[:5])
+    def best(n_chars: int, make) -> float:
+        chunk = shape * (n_chars // len(shape))
+        times = []
+        for _ in range(3):
+            t0 = time.perf_counter()
+            check_answer(make(chunk), ["The rate is 9% per annum."])
+            times.append(time.perf_counter() - t0)
+        return min(times)
+
+    for make in (lambda c: f"1{c}[1]", lambda c: f"[1] {c}", lambda c: f"Rs {c} 9%[1]"):
+        small, big = best(5000, make), best(20000, make)
+        assert big < 1.0 or big <= 8 * small, (shape, make("")[:5], small, big)
 
 
 def test_numeric_date_written_the_same_way_in_answer_and_passage_is_kept():
