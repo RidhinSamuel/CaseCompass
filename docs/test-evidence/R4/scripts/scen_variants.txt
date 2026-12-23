@@ -1,0 +1,9 @@
+v1_16|--n 16 --loops 2 --attack-file v1.pdf
+v1_32|--n 32 --loops 2 --attack-file v1.pdf
+v2_16|--n 16 --loops 2 --attack-file v2.pdf
+v1b_16|--n 16 --loops 2 --attack-file v1b.pdf
+v3_16|--n 16 --loops 2 --attack-file v3.pdf
+v3_32|--n 32 --loops 2 --attack-file v3.pdf
+v4_16|--n 16 --loops 2 --attack-file v4.pdf
+v6_16|--n 16 --loops 2 --attack-file v6.pdf
+v6_32|--n 32 --loops 2 --attack-file v6.pdf

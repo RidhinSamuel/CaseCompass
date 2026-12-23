@@ -1,0 +1,35 @@
+register 201
+login 200
+zwsp                               -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+feff                               -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+zwj                                -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+softhyphen                         -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+mixed_ws_zw                        -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+wordjoiner                         -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+lrm                                -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+bidi                               -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+arabic_mark                        -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+tag_chars                          -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+invis_math                         -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+hangul_filler                      -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+braille_blank                      -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+variation                          -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+combining_grapheme_joiner          -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+c1_ctrl                            -> 201 
+del                                -> 201 
+obj_replacement                    -> 201 
+private_use                        -> 201 
+mongolian_vs                       -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+combining_only                     -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+noncharacter                       -> 201 
+interlinear                        -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+ctrl_plus_zw                       -> 201 
+nbsp                               -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+ideographic_space                  -> 422 {"detail":[{"type":"value_error","loc":["body","raw_text"],"msg":"Value error, raw_text must contain visible t
+control_only                       -> 201 
+nul                                -> 422 {"detail":[{"type":"limit_exceeded","loc":["body","raw_text"],"msg":"raw_text must not contain the NUL charact
+ZW_then_letter (should 201)        -> 201 
+plain (should 201)                 -> 201 
+digit_only (should 201)            -> 201 
+punct_only (?)                     -> 201 
+emoji (?)                          -> 201 

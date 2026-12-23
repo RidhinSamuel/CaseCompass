@@ -1,0 +1,5 @@
+## res_bigmine.jsonl
+big8     run 1: honest100 time to 201 31.7 s, tries 2  codes [503, 201]
+big8     run 2: honest100 time to 201 9.6 s, tries 1  codes [201]
+big16    run 1: honest100 time to 201 17.0 s, tries 1  codes [201]
+big16    run 2: honest100 time to 201 19.0 s, tries 1  codes [201]

@@ -1,0 +1,2 @@
+big8|--n 8 --loops 2 --victim big --deadline 150
+big16|--n 16 --loops 2 --victim big --deadline 150

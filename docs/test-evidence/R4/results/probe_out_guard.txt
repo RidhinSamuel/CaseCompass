@@ -1,0 +1,18 @@
+committed results: {'v0.json': ('v0', 'all'), 'v1.json': ('v1', 'all'), 'v2.json': ('v2', 'all'), 'v3.json': ('v3', 'all'), 'v4.json': ('v4', 'all'), 'v5.json': ('v5', 'all')}
+v6 all  --out v4.json (the reported case)                      refused: --out v4.json: refusing to overwrite the result of variant 'v4' with a
+v6 test --out v4.json                                          refused: --out v4.json: refusing to overwrite the result of variant 'v4' with a
+v4 dev  --out v4.json (other split)                            refused: --out v4.json: refusing to overwrite an existing result of split 'all'
+v4 test --out v4.json (same variant, same split: legit final)  refused: --out v4.json: refusing to overwrite an existing result of split 'all'
+v5 dev  --out v4_dev.json                                      ALLOWED -> v4_dev.json
+v4 dev  --out v4_dev.json (same)                               ALLOWED -> v4_dev.json
+v4 dev  --out ../v4.json                                       refused: --out must be a plain file name in results/, not a path: ../v4.json
+v4 dev  --out /etc/passwd                                      refused: --out must be a plain file name in results/, not a path: /etc/passwd
+v4 dev  --out .                                                refused: --out must be a plain file name in results/, not a path: .
+v4 dev  --out ..                                               refused: --out ..: refusing to overwrite an existing result of split None with 
+v4 dev  --out new.json                                         ALLOWED -> new.json
+v6 dev  --out summary_dev.md (non-json file)                   refused: --out summary_dev.md: refusing to overwrite an existing result of spli
+v6 dev  --out tuning_ledger.json (not a run result)            refused: --out tuning_ledger.json: refusing to overwrite an existing result of 
+v6 dev  --out v4.json via different case V4.json               ALLOWED -> V4.json
+variant-less old file {split: test}, v6 test --out old.json    ALLOWED -> old.json
+corrupt file, v6 dev --out bad.json                            refused: --out bad.json: refusing to overwrite an existing result of split None
+symlink l.json -> committed v4.json, v6 test                   refused: --out l.json: refusing to overwrite the result of variant 'v4' with a 

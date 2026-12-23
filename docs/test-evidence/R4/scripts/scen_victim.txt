@@ -1,0 +1,4 @@
+ips16|--n 16 --loops 2
+ips32|--n 32 --loops 2
+mp16|--n 16 --loops 2 --attack-file many400.pdf
+mp32|--n 32 --loops 2 --attack-file many400.pdf

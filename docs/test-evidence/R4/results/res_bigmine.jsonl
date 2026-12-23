@@ -1,0 +1,9 @@
+# bigmine redis=redis://localhost:16394/5
+{"series":"bigmine","scenario":"big8","run":1,"result":{"label": "big8", "n": 8, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 71, "503": 71, "201": 5}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 60.3, "big": [[503, 10.7, 0.0], [201, 16.0, 15.7]], "big_time_to_success_s": 31.7, "big_attempts": 2}
+}
+{"series":"bigmine","scenario":"big8","run":2,"result":{"label": "big8", "n": 8, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 29, "503": 30, "201": 3}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 32.9, "big": [[201, 9.6, 0.0]], "big_time_to_success_s": 9.6, "big_attempts": 1}
+}
+{"series":"bigmine","scenario":"big16","run":1,"result":{"label": "big16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 67, "503": 66, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 39.5, "big": [[201, 17.0, 0.0]], "big_time_to_success_s": 17.0, "big_attempts": 1}
+}
+{"series":"bigmine","scenario":"big16","run":2,"result":{"label": "big16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 67, "503": 72, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 42.6, "big": [[201, 19.0, 0.0]], "big_time_to_success_s": 19.0, "big_attempts": 1}
+}
