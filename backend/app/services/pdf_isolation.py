@@ -40,11 +40,15 @@ through Redis when it is configured:
   admission, so the API processes (`WEB_CONCURRENCY`) of one deployment share it; without Redis,
   or when it is slow or down, each process counts alone and a figure already read is kept (the
   caps and the order stay in force: Redis outage fails safe, not open);
-* progress grace (T-D8-3, T-R3-6): the reader child writes `N <page count>` and one `P` line per
-  page. A parse that finished a page lately and is projected to be done inside the express box
-  (`_Progress.finishes_within`) may stay up to `PDF_EXTRACT_EXPRESS_SECONDS / 2` ahead of the
-  lightest waiter; one stuck inside a page, or made of so many cheap pages that the box would
-  stop it anyway, gets no grace.
+* progress grace (T-D8-3, T-R3-6, T-R4-6): the reader child writes `N <page count>` and one `P`
+  line per page. At every check (each 0.25 s) a parse may stay up to
+  `PDF_EXTRACT_EXPRESS_SECONDS / 2` ahead of the lightest waiter only if `_Progress.finishes_within`
+  holds: the page count is known, at least 3 pages are done, no page is overdue by more than half
+  a quantum (a stall drops the grace at once), and the time per page over the LAST 6 pages times
+  the pages still to read fits in the express box together with the time already spent. A
+  parse stuck inside a page, a file of many cheap pages, and one that starts cheap and then slows
+  down all lose it. Time the grace actually kept a parse in the lane is charged to the client at
+  twice its length (`GRACE_WEIGHT`), so the usage order pushes such a client back;
 
 Guarantee, per API process and express slot: a waiting client with the lowest usage gets the next
 free slot, which is at most one quantum after it arrives (plus the reader's start-up, about 0.4 s),
@@ -550,17 +554,22 @@ async def _feed(proc: asyncio.subprocess.Process, data: bytes) -> None:
         pass
 
 
+GRACE_WEIGHT = 2.0  # a parse that was kept in the express lane by the grace is charged this many times its time
+RECENT_PAGES = 6  # the page rate is measured over the last pages, not since the first one (T-R4-6)
+
+
 class _Progress:
     """What the reader child reported: the page count (`N <count>` line), one `P` line per page,
-    and when the first and the last page were finished."""
+    and when the latest pages were finished."""
 
-    __slots__ = ("pages", "total", "first_at", "at")
+    __slots__ = ("pages", "total", "at", "recent", "graced")
 
     def __init__(self) -> None:
         self.pages = 0
         self.total = 0
-        self.first_at = 0.0
         self.at = 0.0
+        self.recent: list[float] = []  # arrival times of the last RECENT_PAGES pages
+        self.graced = False  # the grace kept this parse in the lane against a waiter
 
     def note(self, buffer: bytes) -> None:
         if not self.total:
@@ -570,23 +579,28 @@ class _Progress:
         pages = buffer.count(b"P\n")
         if pages > self.pages:
             now = time.monotonic()
-            if self.pages == 0:
-                self.first_at = now
+            for _ in range(min(pages - self.pages, RECENT_PAGES)):
+                self.recent.append(now)
+            del self.recent[:-RECENT_PAGES]
             self.pages, self.at = pages, now
 
     def active(self, within: float) -> bool:
         return self.pages > 0 and time.monotonic() - self.at <= within
 
-    def finishes_within(self, elapsed: float, limit: float) -> bool:
-        """Will the whole file be read before `limit` seconds of reader time (T-R3-6)?
+    def finishes_within(self, elapsed: float, limit: float, max_gap: float) -> bool:
+        """Is this parse reading pages at a pace that ends inside `limit` seconds of reader time?
 
-        The page rate is measured between the first and the latest page (so the start-up of the
-        child does not count) and the pages still to read are added to the time spent. A file
-        whose page count is unknown, or with fewer than 3 pages done, is not on track."""
-        if self.total <= 0 or self.pages < 3 or self.at <= self.first_at:
+        Judged again at every check (T-R3-6, T-R4-6), on the RECENT pace only, so a file that
+        starts cheap and slows down loses the grace as soon as the slow pages show:
+        * no page for `max_gap` seconds (a stall) is no grace at once;
+        * the time per page over the last `RECENT_PAGES` pages times the pages still to read,
+          added to the time already spent, must fit in `limit`;
+        * the page count must be known and at least 3 pages done."""
+        now = time.monotonic()
+        if self.total <= 0 or self.pages < 3 or len(self.recent) < 3 or now - self.at > max_gap:
             return False
-        rate = (self.pages - 1) / (self.at - self.first_at)
-        return elapsed + max(self.total - self.pages, 0) / rate <= limit
+        per_page = (self.recent[-1] - self.recent[0]) / (len(self.recent) - 1)
+        return elapsed + max(self.total - self.pages, 0) * per_page <= limit
 
 
 _TOTAL_LINE = re.compile(rb"(?:^|\n)N (\d+)\n")
@@ -633,6 +647,7 @@ async def _run_child(
     state: _Slots | None = None,
     user: str = "",
     ip: str | None = None,
+    prog: "_Progress | None" = None,
 ) -> bytes:
     timeout = settings.pdf_extract_timeout_seconds
     if lane is _Lane.EXPRESS:
@@ -646,7 +661,7 @@ async def _run_child(
         env=child_environment(),
     )
     feeder = asyncio.ensure_future(_feed(proc, data))
-    prog = _Progress()
+    prog = prog if prog is not None else _Progress()
     reader = asyncio.ensure_future(_read_capped(proc, max_output_bytes(), prog))
     gone = asyncio.ensure_future(_until_disconnected(check)) if check else None
     try:
@@ -662,18 +677,16 @@ async def _run_child(
             )
             if reader.done() or (gone is not None and gone.done()):
                 break
-            if (
-                lane is _Lane.EXPRESS
-                and state is not None
-                and _preempt_due(
-                    state, user, ip, time.monotonic() - began,
-                    prog.active(settings.pdf_extract_quantum_seconds * 2)
-                    and prog.finishes_within(
-                        time.monotonic() - began, settings.pdf_extract_express_seconds
-                    ),
+            if lane is _Lane.EXPRESS and state is not None:
+                ran = time.monotonic() - began
+                quantum = settings.pdf_extract_quantum_seconds
+                graced = prog.active(quantum * 2) and prog.finishes_within(
+                    ran, settings.pdf_extract_express_seconds, quantum / 2
                 )
-            ):
-                raise _PreemptedError
+                if graced and ran >= quantum and state.waiters:
+                    prog.graced = True  # charged at GRACE_WEIGHT when the run ends
+                if _preempt_due(state, user, ip, ran, graced):
+                    raise _PreemptedError
         if reader.done():
             return reader.result()  # raises PdfExtractionError if the output was over the cap
         if gone is not None and gone.done():
@@ -713,8 +726,11 @@ async def extract_pdf_text_isolated(
         await _load_shared(user_id or "", client_ip)
         state, lane = await _acquire_slot(user_id or "", is_disconnected, client_ip)
         started = time.monotonic()
+        prog = _Progress()
         try:
-            stdout = await _run_child(data, is_disconnected, lane, state, user_id or "", client_ip)
+            stdout = await _run_child(
+                data, is_disconnected, lane, state, user_id or "", client_ip, prog
+            )
         except _PreemptedError:
             raise PdfReaderBusyError(
                 503,
@@ -728,7 +744,7 @@ async def extract_pdf_text_isolated(
                 "try again in a few seconds",
             ) from None
         finally:
-            used = time.monotonic() - started
+            used = (time.monotonic() - started) * (GRACE_WEIGHT if prog.graced else 1.0)
             _charge(user_id or "", used, client_ip)
             _release(state, lane)
             _spawn(_store_shared(user_id or "", client_ip, used))

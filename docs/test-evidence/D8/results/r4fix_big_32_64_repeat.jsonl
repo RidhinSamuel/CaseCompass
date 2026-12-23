@@ -1,0 +1,13 @@
+# big2 redis=redis://localhost:6379/7
+{"series":"big2","scenario":"big32","run":1,"result":{"label": "big32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 142, "503": 152, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 49.8, "big": [[503, 15.2, 0.0], [201, 4.3, 20.2]], "big_time_to_success_s": 24.5, "big_attempts": 2}
+}
+{"series":"big2","scenario":"big32","run":2,"result":{"label": "big32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 162, "503": 174, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 52.4, "big": [[503, 15.2, 0.0], [201, 8.9, 20.2]], "big_time_to_success_s": 29.1, "big_attempts": 2}
+}
+{"series":"big2","scenario":"big32","run":3,"result":{"label": "big32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 113, "503": 133, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 47.8, "big": [[201, 18.4, 0.0]], "big_time_to_success_s": 18.4, "big_attempts": 1}
+}
+{"series":"big2","scenario":"big64","run":1,"result":{"label": "big64", "n": 64, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"503": 726, "201": 11}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 128.1, "big": [[503, 15.0, 0.0], [503, 14.5, 20.0], [503, 15.0, 39.5], [503, 14.8, 59.6], [503, 15.0, 79.4], [201, 4.4, 99.4]], "big_time_to_success_s": 103.80000000000001, "big_attempts": 6}
+}
+{"series":"big2","scenario":"big64","run":2,"result":{"label": "big64", "n": 64, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"503": 185, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 52.4, "big": [[201, 18.0, 0.0]], "big_time_to_success_s": 18.0, "big_attempts": 1}
+}
+{"series":"big2","scenario":"big64","run":3,"result":{"label": "big64", "n": 64, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"503": 207, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 42.0, "big": [[503, 0.0, 0.0], [201, 12.3, 5.0]], "big_time_to_success_s": 17.3, "big_attempts": 2}
+}

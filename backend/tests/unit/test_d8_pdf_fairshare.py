@@ -319,26 +319,45 @@ def test_a_full_queue_pushes_out_the_waiter_that_used_most_and_refuses_a_heavier
     assert pushed[0] == 503 and worse[0] == 503 and "queue is full" in worse[1]
 
 
-def test_progress_grace_needs_a_file_that_finishes_inside_the_express_box(monkeypatch):
+def _feed(prog, clock, pages, gap, total):
+    """Deliver `pages` more pages to `prog`, one every `gap` seconds, like the reader's pipe does."""
+    for _ in range(pages):
+        clock[0] += gap
+        prog.note(f"N {total}\n".encode() + b"P\n" * (prog.pages + 1))
+
+
+def test_progress_grace_needs_a_file_that_finishes_inside_the_express_box_at_its_recent_pace(monkeypatch):
     clock = [100.0]
     monkeypatch.setattr(pdf_isolation.time, "monotonic", lambda: clock[0])
+    gap = 0.125  # the stall limit the run loop passes: quantum / 2
+    honest = pdf_isolation._Progress()
+    _feed(honest, clock, 2, 0.02, 100)
+    assert not honest.finishes_within(0.5, 8.0, gap)         # 2 pages done: no verdict yet
+    _feed(honest, clock, 28, 0.02, 100)                      # 50 pages/s: the rest takes 1.4 s
+    assert honest.finishes_within(1.0, 8.0, gap)             # honest 100-page file
+    many = pdf_isolation._Progress()
+    _feed(many, clock, 30, 0.03, 400)                        # 33 pages/s, 400 pages: 12 s in all
+    assert not many.finishes_within(1.0, 8.0, gap)           # many cheap pages: no grace (T-R3-6)
+    unknown = pdf_isolation._Progress()
+    unknown.note(b"P\n" * 10)                                # page count never announced
+    assert not unknown.finishes_within(1.0, 8.0, gap)
+
+
+def test_a_file_that_starts_cheap_and_then_slows_down_loses_the_grace(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(pdf_isolation.time, "monotonic", lambda: clock[0])
+    gap = 0.125
     prog = pdf_isolation._Progress()
-    prog.note(b"N 100\nP\n")
-    clock[0] = 100.1
-    prog.note(b"N 100\nP\nP\n")
-    assert not prog.finishes_within(0.5, 8.0)            # only 2 pages done: no verdict yet
-    clock[0] = 101.0
-    prog.note(b"N 100\n" + b"P\n" * 30)                  # ~30 pages/s: the rest takes 2.3 s
-    assert prog.finishes_within(1.2, 8.0)                # honest 100-page file
-    prog2 = pdf_isolation._Progress()
-    clock[0] = 200.0
-    prog2.note(b"N 400\nP\n")
-    clock[0] = 201.0
-    prog2.note(b"N 400\n" + b"P\n" * 30)                 # same rate, 400 pages: 12 s in all
-    assert not prog2.finishes_within(1.2, 8.0)           # many cheap pages: no grace (T-R3-6)
-    prog3 = pdf_isolation._Progress()
-    prog3.note(b"P\n" * 10)                              # page count never announced
-    assert not prog3.finishes_within(1.0, 8.0)
+    _feed(prog, clock, 3, 0.0, 12)                            # 3 instant pages (T-R4-6)
+    assert prog.finishes_within(0.1, 8.0, gap)               # looks fine so far
+    clock[0] += 0.2                                          # no page for longer than the gap
+    assert not prog.finishes_within(0.3, 8.0, gap)           # a stall drops it at once
+    _feed(prog, clock, 2, 1.7, 12)                            # slow pages: recent pace 1.7 s/page
+    assert not prog.finishes_within(3.7, 8.0, gap)
+    paced = pdf_isolation._Progress()
+    _feed(paced, clock, 3, 0.0, 300)
+    _feed(paced, clock, 6, 0.1, 300)                         # 10 pages/s, 300 pages: 30 s
+    assert not paced.finishes_within(0.7, 8.0, gap)
 
 
 def test_the_page_count_line_is_found_after_a_notice_the_library_printed():

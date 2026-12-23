@@ -7,6 +7,9 @@ Section 15 of the former single-file README, plus the open defects.
 **Chunk metadata**
 - **Tags and source (CC-034):** tags can be set only when a document is created (there is no edit endpoint), the search tag and source filters exist in the API but the Search page has no control for them yet, and `permissions` has the single value `private`: no sharing between users exists. Migration `0007` rewrites the chunks of PDF documents once to set `source`, which is slow on a very large table.
 
+**PDF reader under a flood (T-R4-7)**
+- The PDF express lane's 8 s box is wall-clock, so CPU contention shortens what a file can do in it. An honest file that needs 4 to 5 s of reader time alone on a 4-core box is not reliable at 8 to 16 flooding addresses (it is stopped at the box or at a quantum and the user must upload again); a 100-page text PDF of about 2 to 3 s is served at 3 to 64 flooding addresses (see `docs/test-evidence/D8/README.md`). Details: `docs/ai-ml-pipeline.md`.
+
 **Evaluation**
 - Have a person review all 150 evaluation questions (today only spot-checked), and grow the corpus beyond 376 chunks. One dev question (cap_08-q10) cites the same evidence passage as a test question.
 - Add answer-level metrics (faithfulness, answer relevancy) with an LLM judge from a different model family than the generator, and run the full retrieval evaluation in CI (only a 3-document dev-split smoke runs there today).

@@ -101,7 +101,6 @@ _SLOW_TAIL = [sys.executable, "-c",
 _QUICK = [sys.executable, "-c", f"print({_ANSWER!r})"]
 
 
-@pytest.mark.xfail(strict=True, reason="T-R4-6: 32 addresses sending a 3-cheap-pages-then-slow file starve a one-page upload")
 def test_one_page_upload_is_served_while_32_addresses_send_a_fast_start_slow_tail_file(monkeypatch):
     for table in (pdf_isolation._recent, pdf_isolation._recent_ip, pdf_isolation._shared_seen,
                   pdf_isolation._per_user, pdf_isolation._per_ip):

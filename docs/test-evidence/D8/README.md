@@ -77,3 +77,33 @@ Same machine and method (uvicorn 2 workers, Redis on, defaults, tester harness `
 Results: `results/r3fix_mp.jsonl`, `results/r3fix_big.jsonl` (scenario files `r3fix_scen_*.txt`). The single-page hostile file is unchanged by this fix (it never reported a page, so it never had grace); that scenario was not re-run. A first series run with the page-count line matched only at the very start of the output (the library can print a notice before it) gave the honest file no grace at all (8 s to 33 s at 8 addresses); the match was fixed and the series repeated; only the repeated series is recorded.
 
 Limit: a file that is projected to finish just inside the 8 s box still gets up to 4 s of grace per turn.
+
+## Fix batch 3: pacing the progress grace (T-R4-6, T-R4-7)
+
+The R4 retest showed that the projected-finish rule of batch 2 measured the page rate from the FIRST page, so a file that starts with cheap pages and then slows down (3 cheap pages, then 3 x 1.7 s) was projected to finish and kept the lane. New rule (`pdf_isolation._Progress.finishes_within`, evaluated at every 0.25 s check): the page count is known and at least 3 pages are done; the last page is not older than half a quantum (a stall drops the grace at once); and the time per page over the LAST 6 pages times the pages still to read, plus the time already spent, fits in the express box. A run that the grace kept in the lane against a waiter is charged `GRACE_WEIGHT` (2) times its time. Not done from the suggestion list: a per-client cap on grace seconds and a ban after one stop (an honest file preempted once under CPU contention would then never finish in that minute).
+
+Same method as before (real uvicorn, 2 workers, Redis on, defaults, R4 `td8.py`, `run_series.sh`, `waitquiet.sh` gate at 35% busy; own database `case_td8`, Redis db 7). Files: `genhostile.py` (bomb), `genpages.py 400 0.5 text` (`many400`), `genseg.py` `v1` = `3x0.001,3x42`, `v3` = `200x0.001,6x20,194x0.001`, `v6` = `4x0.001,7x28`, and the 115,321-byte honest 100-page file. Box load: whole-box CPU busy 0 to 5% at every run start (gate), 1-minute load average 1.2 to 3.3 (other agents' processes between runs).
+
+One-page victim, `201` of attempts, 3 runs of 30 s (`results/r4fix_victim.jsonl`):
+
+| Attacker file | 16 addresses | 32 addresses |
+|---|---|---|
+| one-page bomb | 9/9, 7/7, 7/7 | 4/5, 3/4, 5/6 |
+| `many400` | 10/11, 10/10, 10/10 | 5/5, 2/3, 4/4 |
+| `v1` | 10/11, 10/10, 10/10 (median 0.74 to 0.88 s; R4 before: 5/6, 5/6) | 5/6, 4/4, 5/5 (R4 before: 0/2, 0/2) |
+| `v3` | 10/10, 11/11, 9/9 | 6/6, 6/7, 5/6 |
+| `v6` | 10/11, 10/10, 7/7 | 5/5, 3/4, 3/4 (R4 before: 0/2, 0/2) |
+
+At 32 addresses the success rate is 0.67 to 1.00 per run (below 0.80 in 3 of 15 runs: `many400` 2/3, `v6` 3/4 twice) and the median latency of a served upload is 1 to 11 s, because the queue holds 32 waiters per process; at 16 addresses every run is 0.99 to 1.00. Honest 100-page file, retry every 5 s, time to `201` / tries (`results/r4fix_big.jsonl`, repeat of 32 and 64 in `results/r4fix_big_32_64_repeat.jsonl`, previous code d26a98d on the same box in `results/r4fix_big_32_64_previous_code_ab.jsonl`):
+
+| Flood | Time to `201` |
+|---|---|
+| 3 addresses | 4.5, 3.9, 3.5 s |
+| 8 | 9.4, 9.0, 7.8 s |
+| 16 | 17.5, 17.0, 16.8 s |
+| 32 | 86.9 s (5 tries), 17.1 s, 26.8 s (2 tries); repeat: 20.2+4.3, 20.2+8.9, 18.4 s |
+| 64 | 31.2 s (2 tries), 18.2 s, 19.3 s (2 tries); repeat: 99.4 s (6 tries), 18.0 s, 5.0+12.3 s |
+| 16 addresses flooding `v1` | 18.2, 16.5, 17.7 s (R4 before: 25.8, 24.3 s) |
+| 16 addresses flooding `many400` | 18.1, 16.9, 16.3 s |
+
+All were served inside the 150 s deadline, but at 32 and 64 addresses a first attempt often ends in a `503` after the 15 s queue wait (the file is then served on the retry). The previous code (batch 2) on the same box did the same in 2 of 6 runs (`503` after 15.1 s and 15.2 s, then `201`), and measured 16.5 to 17.0 s in all runs on the earlier day, so this is run-to-run variance at the queue limit, not shown to be caused by the new rule; I did not find its cause. T-R4-7 limits are documented in `docs/ai-ml-pipeline.md` and `docs/known-limitations.md`.
