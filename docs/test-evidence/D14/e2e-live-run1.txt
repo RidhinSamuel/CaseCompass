@@ -1,0 +1,47 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+   ok: found 1 sample PDF(s)
+logs: /tmp/cc-e2e-sto5qa7p
+
+== 1. start (no stub: real LLM endpoint), migrate, start API and worker
+   ok: alembic upgrade head
+   ok: /ready returned 200 and our API process is still alive
+
+== 2. register and log in two users
+   ok: register user-a -> 201 (got 201 {"id":"3cc1c078-9070-4b14-8656-217cccffdb9a","email":"e2e-user-a-64b24b69@example.com","full_name":"user-a","is_active":)
+   ok: login user-a -> 200 (got 200)
+   ok: register user-b -> 201 (got 201 {"id":"f1dc50cd-0120-4359-8ce0-7a2e6cdf6b2b","email":"e2e-user-b-b0161316@example.com","full_name":"user-b","is_active":)
+   ok: login user-b -> 200 (got 200)
+
+== 3. upload samples/*.pdf as user A and wait for ready
+   ok: upload Meera_Raghavan_v_Coastline_Builders.pdf -> 201 (got 201 {"id":"bec0128e-5a04-4371-aed1-92702acbfb2c","user_id":"3cc1c078-9070-4b14-8656-217cccffdb9a","case_id":"E2E-1","title":"Meera_Raghavan_v_Coastline_Builders","s)
+   ok: 1 document(s) reached ready
+   ok: chunk_count 5 > 0
+
+== 5. search as user A: answer and citations
+   ok: search -> 200 (got 200 {"query":"Did the COVID-19 pandemic excuse the whole delay in handing over possession?","answer":"No, the COVID-19 pandemic did not excuse the entire delay [1, )
+   live answer: 'No, the COVID-19 pandemic did not excuse the entire delay [1, 3]. The force majeure clause only protected the builder for the actual lockdown period, and the Court allowed an extension of 6 months (from 25 March 2020 to 25 September 2020) and no more [3].'
+   ok: real answer cites a returned passage, own documents only
+   ok: 5 citation hit(s)
+   ok: every hit is user A's document
+   ok: the HELD paragraph (force majeure, 6 months, no more) is among the hits
+
+== 5b. live: second in-corpus question, out-of-corpus question, cache hit
+   ok: second question -> 200 (got 200 {"query":"What interest rate on the refund did the court order, and from what date?","answer":"I could not find that in your documents.","hits":[{"chunk_id":"54)
+   live answer 2: 'I could not find that in your documents.'
+   ok: second answer is cited and from own documents (or the standard sentence)
+   ok: out-of-corpus question -> 200 (got 200)
+   live answer 3 (out of corpus): 'I could not find that in your documents.'
+   ok: out-of-corpus question gets the standard 'could not find' sentence
+   ok: repeating the first question returns the same answer (query cache, no new LLM call)
+
+== 6. user B cannot see user A's data
+   ok: search as B -> 200
+   ok: B's answer is 'I could not find that in your documents.'
+   ok: B gets no hits
+   ok: B reading A's document -> 404
+   ok: B's document list is empty
+
+== 7. unauthenticated search is refused
+   ok: no login -> 401 (got 401)
+
+E2E OK

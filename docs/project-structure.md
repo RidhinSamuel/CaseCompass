@@ -51,10 +51,10 @@ CaseCompass/
 ├── .github/workflows/ci.yml
 ├── ci/                            # CI helpers: api_smoke.sh (incl. the cache-hit check), nginx_test.sh (incl. /metrics is 404), fake_llm.py, pip_audit_gate.py (`--require` for the eval extra) + pip_audit_waivers.json, eval_smoke_check.py (checks the `eval-smoke` job's result files)
 ├── scripts/
-│   ├── e2e.sh, e2e.py             # Docker-free end-to-end against a stub LLM (CI job e2e-mock)
+│   ├── e2e.sh, e2e.py             # Docker-free end-to-end against a stub LLM (CI job e2e-mock); --live uses the real LLM
 │   ├── make_dev_cert.sh, tls_bootstrap.sh, cert_expiry_check.py   # TLS for docker-compose.prod.yml
 │   └── build_metrics.py           # builds docs/metrics/metrics.json and dashboard.html from a session transcript and the GitHub Actions API
-├── e2e/                           # Playwright browser tests (run in CI against the compose stack)
+├── e2e/                           # Playwright browser tests (run in CI against the compose stack): journey.spec.ts, tls.spec.ts, helpers.ts (logOut), logout-loop.spec.ts (manual diagnostic, needs E2E_LOOP)
 ├── docker-compose.yml             # local dev stack (DEV ONLY ports and credentials)
 ├── docker-compose.ci.yml          # CI overlay: fake LLM, rate limits off
 ├── docker-compose.prod.yml        # production stack with HTTPS (nginx + certbot); prod-ci overlay: docker-compose.prod-ci.yml; template: prod.env.example

@@ -66,3 +66,51 @@ def test_main_refuses_to_start_when_ports_are_taken(tmp_path):
     assert r.returncode == 1
     assert "already listening" in r.stderr
     assert time.time() - t0 < 30
+
+
+# --- live-LLM mode (D14, CC-044) -------------------------------------------------------------
+
+def test_live_env_has_no_stub_base_url_and_only_a_dummy_key(e2e, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "must-not-be-forwarded")
+    monkeypatch.setenv("GEMINI_BASE_URL", "http://stub.invalid/")
+    env = e2e.app_env(live=True)
+    assert "GEMINI_BASE_URL" not in env  # the app's default real endpoint is used
+    assert env["GEMINI_API_KEY"] == e2e.LIVE_DUMMY_KEY != "must-not-be-forwarded"
+    assert env["LLM_MAX_RETRIES"] == "1"  # bounded: every retry is one more real call
+
+
+def test_stub_env_still_points_at_the_stub(e2e):
+    env = e2e.app_env()
+    assert env["GEMINI_BASE_URL"].startswith("http://127.0.0.1:")
+    assert env["LLM_MAX_RETRIES"] == "0"
+
+
+GOOD = {"answer": "No, only 6 months were excused [1].", "hits": [{"document_id": "d1"}, {"document_id": "d1"}]}
+
+
+def test_live_answer_check_accepts_a_cited_answer(e2e):
+    assert e2e.live_answer_problems(GOOD, {"d1"}, must_answer=True) == []
+
+
+@pytest.mark.parametrize("answer, fragment", [
+    ("FAKE-LLM-ANSWER [1]", "stub"),
+    ("No, only 6 months were excused.", "citation"),
+    ("Excused for 6 months [7].", "citation"),
+    ("I could not find that in your documents.", "answered"),
+    ("I could not verify an answer against your documents: the figures", "answered"),
+])
+def test_live_answer_check_rejects(e2e, answer, fragment):
+    problems = e2e.live_answer_problems({**GOOD, "answer": answer}, {"d1"}, must_answer=True)
+    assert any(fragment in p for p in problems), problems
+
+
+def test_live_answer_check_rejects_a_foreign_hit(e2e):
+    body = {**GOOD, "hits": [{"document_id": "other"}]}
+    assert any("document" in p for p in e2e.live_answer_problems(body, {"d1"}, must_answer=True))
+
+
+def test_live_not_found_check_requires_the_standard_sentence_and_no_invention(e2e):
+    ok = {"answer": e2e.NOT_FOUND, "hits": []}
+    assert e2e.live_answer_problems(ok, {"d1"}, must_answer=False) == []
+    bad = {"answer": "The rate is 20% [1].", "hits": [{"document_id": "d1"}]}
+    assert e2e.live_answer_problems(bad, {"d1"}, must_answer=False)
