@@ -1,6 +1,9 @@
 """Fail CI on pip-audit findings that are not waived in ci/pip_audit_waivers.json.
 
 Usage (from backend/):  uv run --with pip-audit python ../ci/pip_audit_gate.py
+  Eval extra:           uv run --extra eval --with pip-audit python ../ci/pip_audit_gate.py \\
+                            --require fastapi onnxruntime ragas
+`--require` replaces the default list of packages that must appear in the report.
 
 Each waiver needs `id` (the advisory id pip-audit prints), `package`, `reason` and `expires`
 (YYYY-MM-DD). A waiver whose date has passed is ignored, so the finding fails the build again
@@ -18,7 +21,14 @@ from pathlib import Path
 WAIVERS = Path(__file__).with_name("pip_audit_waivers.json")
 # Direct dependencies that must appear (audited, not skipped) in the report. Guards against a
 # vacuous pass when pip-audit audits the wrong environment (e.g. only its own tool env).
-REQUIRED = ("fastapi", "fastembed")
+REQUIRED = ("fastapi", "onnxruntime")
+
+
+def parse_required(argv: list[str]) -> tuple[str, ...]:
+    """Packages that must be audited: the names after `--require`, or REQUIRED."""
+    if "--require" in argv:
+        return tuple(a.lower() for a in argv[argv.index("--require") + 1 :])
+    return REQUIRED
 
 
 def load_waivers(path: Path = WAIVERS) -> list[dict]:
@@ -67,7 +77,7 @@ def missing_required(audit: dict, required: tuple[str, ...] = REQUIRED) -> list[
     return [r for r in required if r not in audited]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     proc = subprocess.run(
         ["pip-audit", "--format", "json", "--progress-spinner", "off"],
         capture_output=True,
@@ -78,7 +88,7 @@ def main() -> int:
     except json.JSONDecodeError:
         print("pip-audit produced no JSON:", proc.stderr, file=sys.stderr)
         return 2
-    missing = missing_required(audit)
+    missing = missing_required(audit, parse_required(sys.argv[1:] if argv is None else argv))
     if missing:
         print(f"pip-audit did not audit {missing}: wrong environment?", file=sys.stderr)
         return 2

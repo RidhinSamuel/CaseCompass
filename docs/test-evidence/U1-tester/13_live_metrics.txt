@@ -1,0 +1,57 @@
+== API /metrics
+casecompass_http_requests_total{method="GET",route="/api/documents",status="200"} 2
+casecompass_http_requests_total{method="GET",route="/api/documents",status="401"} 1
+casecompass_http_requests_total{method="GET",route="/health",status="200"} 10
+casecompass_http_requests_total{method="GET",route="/ready",status="200"} 1
+casecompass_http_requests_total{method="GET",route="unmatched",status="404"} 1
+casecompass_http_requests_total{method="OPTIONS",route="unmatched",status="200"} 1
+casecompass_http_requests_total{method="POST",route="/api/auth/login",status="200"} 1
+casecompass_http_requests_total{method="POST",route="/api/auth/login",status="422"} 1
+casecompass_http_requests_total{method="POST",route="/api/auth/register",status="201"} 1
+casecompass_http_requests_total{method="POST",route="/api/documents",status="201"} 1
+casecompass_http_requests_total{method="POST",route="/api/documents/upload",status="201"} 1
+casecompass_http_requests_total{method="POST",route="/api/documents/upload",status="422"} 1
+casecompass_http_requests_total{method="POST",route="/api/search",status="200"} 2
+casecompass_http_requests_total{method="POST",route="/health",status="405"} 1
+casecompass_http_request_duration_seconds_sum{method="GET",route="/api/documents"} 0.021656
+casecompass_http_request_duration_seconds_count{method="GET",route="/api/documents"} 3
+casecompass_http_request_duration_seconds_sum{method="GET",route="/health"} 0.041074
+casecompass_http_request_duration_seconds_count{method="GET",route="/health"} 10
+casecompass_http_request_duration_seconds_sum{method="GET",route="/ready"} 0.033232
+casecompass_http_request_duration_seconds_count{method="GET",route="/ready"} 1
+casecompass_http_request_duration_seconds_sum{method="GET",route="unmatched"} 0.018112
+casecompass_http_request_duration_seconds_count{method="GET",route="unmatched"} 1
+casecompass_http_request_duration_seconds_sum{method="OPTIONS",route="unmatched"} 0.000187
+casecompass_http_request_duration_seconds_count{method="OPTIONS",route="unmatched"} 1
+casecompass_http_request_duration_seconds_sum{method="POST",route="/api/auth/login"} 0.335502
+casecompass_http_request_duration_seconds_count{method="POST",route="/api/auth/login"} 2
+casecompass_http_request_duration_seconds_sum{method="POST",route="/api/auth/register"} 0.373801
+casecompass_http_request_duration_seconds_count{method="POST",route="/api/auth/register"} 1
+casecompass_http_request_duration_seconds_sum{method="POST",route="/api/documents"} 0.030794
+casecompass_http_request_duration_seconds_count{method="POST",route="/api/documents"} 1
+casecompass_http_request_duration_seconds_sum{method="POST",route="/api/documents/upload"} 0.306433
+casecompass_http_request_duration_seconds_count{method="POST",route="/api/documents/upload"} 2
+casecompass_http_request_duration_seconds_sum{method="POST",route="/api/search"} 3.133251
+casecompass_http_request_duration_seconds_count{method="POST",route="/api/search"} 2
+casecompass_http_request_duration_seconds_sum{method="POST",route="/health"} 0.000429
+casecompass_http_request_duration_seconds_count{method="POST",route="/health"} 1
+casecompass_queue_published_total 2
+casecompass_ingest_failures_total 0
+casecompass_ingest_job_duration_seconds_sum 0.000000
+casecompass_ingest_job_duration_seconds_count 0
+== worker /metrics
+casecompass_queue_published_total 0
+casecompass_ingest_jobs_total{outcome="ingested"} 2
+casecompass_ingest_failures_total 0
+casecompass_ingest_job_duration_seconds_sum 1.000516
+casecompass_ingest_job_duration_seconds_count 2
+casecompass_rerank_duration_seconds_sum 0.000000
+casecompass_rerank_duration_seconds_count 0
+casecompass_rerank_failures_total 0
+casecompass_llm_request_duration_seconds_sum 0.000000
+casecompass_llm_request_duration_seconds_count 0
+== worker 404 path
+404
+== unmatched cardinality: 3000 random paths
+[600 x 404 body omitted]32
+22391

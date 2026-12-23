@@ -1,0 +1,42 @@
+## docker ps
+wt-d9-frontend-1	Up 7 minutes (healthy)	0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp
+wt-d9-backend-1	Up 8 minutes (healthy)	8000/tcp
+wt-d9-worker-1	Up 8 minutes (healthy)	8000/tcp
+wt-d9-redis-1	Up 8 minutes (healthy)	6379/tcp
+wt-d9-fake-llm-1	Up 8 minutes (healthy)	
+wt-d9-rabbitmq-1	Up 8 minutes (healthy)	4369/tcp, 5671-5672/tcp, 15691-15692/tcp, 25672/tcp
+wt-d9-postgres-1	Up 8 minutes (healthy)	5432/tcp
+
+## ci/prod_tls_check.sh
+HTTP/2 200 
+server: nginx
+content-type: text/html
+content-length: 837
+cache-control: no-cache
+x-content-type-options: nosniff
+x-frame-options: DENY
+referrer-policy: strict-origin-when-cross-origin
+strict-transport-security: max-age=31536000; includeSubDomains
+accept-ranges: bytes
+
+PROD TLS CHECKS OK
+
+## ci/api_smoke.sh over HTTPS
+curl: (22) The requested URL returned error: 401
+register
+login (cookie)
+upload pasted text
+wait for ingestion of e480e8c1-a6c5-45b1-8297-97dd91b6ad81
+upload PDF (read by the pdf_worker child process inside the backend image)
+PDF stored: 91d4214b-6958-4674-8c81-ccce708b1f5a
+wait until every document of this user is ingested (a pending document keeps answers out of the cache)
+Redis is part of the stack and /ready reports it
+search
+hits: 2 top score: 1.0
+search again: the second identical search is a cache hit with the same answer
+cache hit: same answer and sources
+cache counters (login required)
+cache counters: {'hits': 1, 'semantic_hits': 0, 'misses': 1, 'stored': 1}
+logout
+curl: (22) The requested URL returned error: 401
+SMOKE OK

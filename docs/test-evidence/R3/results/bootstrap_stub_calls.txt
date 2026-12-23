@@ -1,0 +1,2 @@
+docker compose -f docker-compose.prod.yml --env-file /dev/null up -d frontend
+docker compose -f docker-compose.prod.yml --env-file /dev/null run --rm --no-deps --entrypoint certbot certbot certonly --webroot -w /var/www/certbot -d example.test --email a@example.test --agree-tos --no-eff-email --non-interactive

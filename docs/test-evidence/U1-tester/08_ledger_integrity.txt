@@ -1,0 +1,5 @@
+manifest keys ['note', 'n_dev', 'n_test', 'dev', 'test_sha256']
+trials 32 ids True names unique(ci) True
+splits {'dev'} n_answerable {46}
+dict ['cap_03-q02', 'cap_03-q03']
+problems 0 decisions ['baseline', 'candidate', 'reject']

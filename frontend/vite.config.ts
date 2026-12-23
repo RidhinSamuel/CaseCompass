@@ -32,5 +32,13 @@ export default defineConfig({
     environment: 'happy-dom',
     include: ['tests/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/setup.ts'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      reporter: ['text', 'text-summary', 'html', 'lcov'],
+      reportsDirectory: 'coverage',
+      // Floors about 5 points under the measured values (97.1 / 89.6 / 90.3 %), so a drop fails the job.
+      thresholds: { lines: 92, statements: 92, branches: 84, functions: 85 },
+    },
   },
 });

@@ -1,0 +1,29 @@
+# after redis=redis://127.0.0.1:6398/7
+{"series":"after","scenario":"big0","run":1,"result":{"label": "big0", "n": 0, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {}, "readers_after": [0, 0], "readers_peak": [0, 0], "elapsed_s": 6.3, "big": [[201, 3.3, 0.0]], "big_time_to_success_s": 3.3, "big_attempts": 1}
+}
+{"series":"after","scenario":"big0","run":2,"result":{"label": "big0", "n": 0, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {}, "readers_after": [0, 0], "readers_peak": [0, 0], "elapsed_s": 6.2, "big": [[201, 3.2, 0.0]], "big_time_to_success_s": 3.2, "big_attempts": 1}
+}
+{"series":"after","scenario":"big3","run":1,"result":{"label": "big3", "n": 3, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 8, "503": 9, "201": 2}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 15.8, "big": [[201, 3.4, 0.0]], "big_time_to_success_s": 3.4, "big_attempts": 1}
+}
+{"series":"after","scenario":"big3","run":2,"result":{"label": "big3", "n": 3, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 12, "503": 10, "201": 2}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 15.8, "big": [[201, 3.5, 0.0]], "big_time_to_success_s": 3.5, "big_attempts": 1}
+}
+{"series":"after","scenario":"big8","run":1,"result":{"label": "big8", "n": 8, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 29, "503": 29, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 26.3, "big": [[201, 9.2, 0.0]], "big_time_to_success_s": 9.2, "big_attempts": 1}
+}
+{"series":"after","scenario":"big8","run":2,"result":{"label": "big8", "n": 8, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 12, "503": 29, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 26.4, "big": [[201, 9.7, 0.0]], "big_time_to_success_s": 9.7, "big_attempts": 1}
+}
+{"series":"after","scenario":"big16","run":1,"result":{"label": "big16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 76, "503": 63, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 39.5, "big": [[201, 16.4, 0.0]], "big_time_to_success_s": 16.4, "big_attempts": 1}
+}
+{"series":"after","scenario":"big16","run":2,"result":{"label": "big16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 65, "503": 63, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 38.5, "big": [[201, 16.5, 0.0]], "big_time_to_success_s": 16.5, "big_attempts": 1}
+}
+{"series":"after","scenario":"bigchurn16","run":1,"result":{"label": "bigchurn16", "n": 16, "kind": "hostile", "rotate": 6, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 76, "503": 62, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 39.3, "big": [[201, 16.5, 0.0]], "big_time_to_success_s": 16.5, "big_attempts": 1}
+}
+{"series":"after","scenario":"bigchurn16","run":2,"result":{"label": "bigchurn16", "n": 16, "kind": "hostile", "rotate": 6, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 61, "503": 61, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 39.3, "big": [[201, 16.5, 0.0]], "big_time_to_success_s": 16.5, "big_attempts": 1}
+}
+{"series":"after","scenario":"big32","run":1,"result":{"label": "big32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 183, "503": 169, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 52.9, "big": [[503, 15.0, 0.0], [201, 7.8, 20.0]], "big_time_to_success_s": 27.8, "big_attempts": 2}
+}
+{"series":"after","scenario":"big32","run":2,"result":{"label": "big32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 143, "503": 132, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 43.6, "big": [[201, 18.3, 0.0]], "big_time_to_success_s": 18.3, "big_attempts": 1}
+}
+{"series":"after","scenario":"big64","run":1,"result":{"label": "big64", "n": 64, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"503": 184, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 42.0, "big": [[201, 17.4, 0.0]], "big_time_to_success_s": 17.4, "big_attempts": 1}
+}
+{"series":"after","scenario":"big64","run":2,"result":{"label": "big64", "n": 64, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"503": 151, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 42.7, "big": [[201, 17.3, 0.0]], "big_time_to_success_s": 17.3, "big_attempts": 1}
+}

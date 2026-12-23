@@ -1,0 +1,21 @@
+parent 14002 kids [14006, 14255, 16476]
+inflight before kill {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('8', '59932')}
+killed 14255
+burst result {429: 39, 200: 1}
+after burst inflight {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59899')}
+t+0s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59648')}
+t+5s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59613')}
+t+10s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59643')}
+t+15s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59620')}
+t+20s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59644')}
+t+25s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59635')}
+t+30s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59642')}
+t+35s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59608')}
+t+40s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59663')}
+t+45s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59650')}
+t+50s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59656')}
+t+55s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59662')}
+t+60s login -> 200 {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '59647')}
+t+65s login -> ConnectError('[Errno 111] Conn {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '54608')}
+t+70s login -> ConnectError('[Errno 111] Conn {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '49573')}
+t+75s login -> ConnectError('[Errno 111] Conn {'cc:d4r:inflight:login-ip:12ca17b49af2289436f303e0166030a2': ('7', '44532')}

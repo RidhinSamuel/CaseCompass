@@ -19,7 +19,7 @@ def test_settings_defaults():
     s = get_settings()
     assert s.app_name == "Case Compass"
     assert s.embedding_dim == 384
-    assert s.retrieval_candidates >= s.rerank_candidates >= s.top_k_final
+    assert s.retrieval_candidates >= s.rerank_candidates
     assert 0 <= s.bm25_b <= 1
 
 

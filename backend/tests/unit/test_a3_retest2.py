@@ -31,10 +31,11 @@ def test_two_accounts_cannot_lock_everyone_else_out_of_the_pdf_reader(monkeypatc
     the assertion."""
     monkeypatch.setattr(settings, "pdf_extract_max_parallel", 2)
     monkeypatch.setattr(settings, "pdf_extract_max_per_user", 1)
-    monkeypatch.setattr(settings, "pdf_extract_queue_wait_seconds", 0.1)
+    monkeypatch.setattr(settings, "pdf_extract_queue_wait_seconds", 1.0)  # a turn, not a refusal (D8)
+    monkeypatch.setattr(settings, "pdf_extract_quantum_seconds", 0.2)
     monkeypatch.setattr(settings, "pdf_extract_timeout_seconds", 10)
-    # T-A3-11 fix: the express lane stops a parse after this many seconds and is closed to a user
-    # who used that much reader time in the last minute (default 8 s; scaled to this test).
+    # T-A3-11 fix: the express lane stops a parse after this many seconds (default 8 s, scaled to this
+    # test); D8: a waiter that used less reader time takes the lane over after the quantum.
     monkeypatch.setattr(settings, "pdf_extract_express_seconds", 1.0)
     answer = json.dumps({"text": "ok", "report": {"page_count": 1, "text_page_count": 1}})
     slow = [sys.executable, "-c", f"import time; time.sleep(3); print({answer!r})"]
@@ -95,6 +96,8 @@ def _trusted_proxy_and_peer() -> tuple[str, str]:
     """
     dockerfile = (REPO / "backend" / "Dockerfile").read_text()
     compose = (REPO / "docker-compose.yml").read_text()
+    # Compose variables with a default (CC_PROXY_IP, CC_NETWORK_SUBNET) are read at their default.
+    compose = re.sub(r"\$\{CC_[A-Z_]+:-([^}]+)\}", r"\1", compose)
     assert '--forwarded-allow-ips=\\"$FORWARDED_ALLOW_IPS\\"' in dockerfile  # not a literal '*'
     trusted = re.search(r"FORWARDED_ALLOW_IPS=(\S+)", dockerfile).group(1)
     override = re.search(r"^\s+FORWARDED_ALLOW_IPS:\s*\$\{FORWARDED_ALLOW_IPS:-([^}]+)\}", compose, re.M)

@@ -55,7 +55,22 @@ def test_committed_waiver_file_is_complete_and_dated():
 
 def test_report_missing_the_app_dependencies_is_flagged():
     """T-A8-2: an empty report, or one of the wrong env, must not pass as 'no findings'."""
-    assert gate.missing_required({"dependencies": []}) == ["fastapi", "fastembed"]
-    skipped = {"dependencies": [{"name": "FastAPI", "skip_reason": "x"}, {"name": "fastembed"}]}
+    assert gate.missing_required({"dependencies": []}) == ["fastapi", "onnxruntime"]
+    skipped = {"dependencies": [{"name": "FastAPI", "skip_reason": "x"}, {"name": "onnxruntime"}]}
     assert gate.missing_required(skipped) == ["fastapi"]
-    assert gate.missing_required({"dependencies": [{"name": "FastAPI"}, {"name": "fastembed"}]}) == []
+    assert gate.missing_required({"dependencies": [{"name": "FastAPI"}, {"name": "onnxruntime"}]}) == []
+
+
+def test_required_packages_can_be_overridden_for_the_eval_extra():
+    audit = {"dependencies": [{"name": "fastapi", "version": "1", "vulns": []}]}
+    assert gate.missing_required(audit, ("fastapi", "ragas")) == ["ragas"]
+    assert gate.parse_required(["--require", "fastapi", "ragas"]) == ("fastapi", "ragas")
+    assert gate.parse_required([]) == gate.REQUIRED
+
+
+def test_eval_extra_finding_is_waived_with_reason_and_expiry():
+    waivers = gate.load_waivers()
+    dc = [w for w in waivers if w["package"].lower() == "diskcache"]
+    assert dc, "T-A8-1: the diskcache finding from the eval extra needs a triaged waiver"
+    for w in dc:
+        assert w["reason"].strip() and dt.date.fromisoformat(w["expires"]) > dt.date(2026, 12, 22)

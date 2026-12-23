@@ -1,0 +1,10 @@
+{
+ "source": "run 2026-12-23 on main-9v676o (smoke, unit, security without a database, frontend); the Functional row is the last local database-backed run (batch D7, 2026-12-22): CI runs it on every push but the local run was not repeated",
+ "suites": [
+  {"name": "Smoke", "passed": 9, "expected_failures": 0},
+  {"name": "Unit", "passed": 1175, "expected_failures": 0, "coverage_percent": 92},
+  {"name": "Security (no database; 191 more need Postgres)", "passed": 69, "expected_failures": 0},
+  {"name": "Functional + Security with Postgres, Redis (last local run, batch D7)", "passed": 460, "expected_failures": 0},
+  {"name": "Frontend", "passed": 140, "expected_failures": 0}
+ ]
+}

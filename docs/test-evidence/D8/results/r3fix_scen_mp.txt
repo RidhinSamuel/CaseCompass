@@ -1,0 +1,2 @@
+mp16|--n 16 --loops 2 --attack-file mp_400_0.5_text.pdf --dur 30
+mp32|--n 32 --loops 2 --attack-file mp_400_0.5_text.pdf --dur 30

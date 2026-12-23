@@ -1,0 +1,7 @@
+idle latency, single user, one-page PDF (642 bytes), 40 sequential uploads, alternating servers, quiet machine, Redis on
+before run1 {"scenario": "single user, one-page PDF, 40 sequential uploads", "p50_s": 0.443, "p95_s": 0.543, "max_s": 0.657}
+after run1 {"scenario": "single user, one-page PDF, 40 sequential uploads", "p50_s": 0.358, "p95_s": 0.465, "max_s": 0.527}
+before run2 {"scenario": "single user, one-page PDF, 40 sequential uploads", "p50_s": 0.327, "p95_s": 0.389, "max_s": 0.526}
+after run2 {"scenario": "single user, one-page PDF, 40 sequential uploads", "p50_s": 0.29, "p95_s": 0.341, "max_s": 0.369}
+before run3 {"scenario": "single user, one-page PDF, 40 sequential uploads", "p50_s": 0.212, "p95_s": 0.247, "max_s": 0.258}
+after run3 {"scenario": "single user, one-page PDF, 40 sequential uploads", "p50_s": 0.216, "p95_s": 0.254, "max_s": 0.318}

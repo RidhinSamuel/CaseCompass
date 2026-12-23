@@ -1,0 +1,14 @@
+u1_dev_baseline.json vs dev_baseline.json: n=50/50 same_ids=True metric/retrieved diffs=50 splits={'dev'} summary_equal=True
+  e.g. [('cap_03-q02', 'retrieved'), ('cap_03-q03', 'retrieved'), ('cap_03-q05', 'retrieved')]
+u1_v0_dev.json vs v0_dev.json: n=50/50 same_ids=True metric/retrieved diffs=50 splits={'dev'} summary_equal=True
+  e.g. [('cap_03-q02', 'retrieved'), ('cap_03-q03', 'retrieved'), ('cap_03-q05', 'retrieved')]
+u1_v1_dev.json vs v1_dev.json: n=50/50 same_ids=True metric/retrieved diffs=50 splits={'dev'} summary_equal=True
+  e.g. [('cap_03-q02', 'retrieved'), ('cap_03-q03', 'retrieved'), ('cap_03-q05', 'retrieved')]
+u1_v2_dev.json vs v2_dev.json: n=50/50 same_ids=True metric/retrieved diffs=50 splits={'dev'} summary_equal=True
+  e.g. [('cap_03-q02', 'retrieved'), ('cap_03-q03', 'retrieved'), ('cap_03-q05', 'retrieved')]
+u1_v3_dev.json vs v3_dev.json: n=50/50 same_ids=True metric/retrieved diffs=50 splits={'dev'} summary_equal=True
+  e.g. [('cap_03-q02', 'retrieved'), ('cap_03-q03', 'retrieved'), ('cap_03-q05', 'retrieved')]
+u1_v4_dev.json vs dev_baseline.json: n=50/50 same_ids=True metric/retrieved diffs=50 splits={'dev'} summary_equal=True
+  e.g. [('cap_03-q02', 'retrieved'), ('cap_03-q03', 'retrieved'), ('cap_03-q05', 'retrieved')]
+u1_v5_dev.json vs v5_dev.json: n=50/50 same_ids=True metric/retrieved diffs=50 splits={'dev'} summary_equal=True
+  e.g. [('cap_03-q02', 'retrieved'), ('cap_03-q03', 'retrieved'), ('cap_03-q05', 'retrieved')]

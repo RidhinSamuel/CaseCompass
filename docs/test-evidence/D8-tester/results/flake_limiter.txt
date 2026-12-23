@@ -1,0 +1,6 @@
+direct redis (no added latency), 200 rounds:
+allowed-per-round histogram (limit 6): {6: 200} rounds 200
+delay 100 +- 95 ms per direction (port 16393), 60 rounds:
+allowed-per-round histogram (limit 6): {6: 14, 7: 22, 8: 14, 9: 6, 10: 2, 11: 2} rounds 60
+delay 60 +- 30 ms per direction (port 16391), 40 rounds:
+allowed-per-round histogram (limit 6): {6: 40} rounds 40

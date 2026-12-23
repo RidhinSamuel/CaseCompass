@@ -1,0 +1,4 @@
+{"ts": "2026-12-22T10:03:12.552Z", "level": "INFO", "logger": "__main__", "message": "Starting Case Compass ingest worker", "request_id": "-"}
+{"ts": "2026-12-22T10:03:12.596Z", "level": "INFO", "logger": "app.queue.rabbitmq", "message": "Worker listening on queue case_compass.ingest (prefetch=4)", "request_id": "-"}
+{"ts": "2026-12-22T10:05:04.906Z", "level": "INFO", "logger": "__main__", "message": "Ingested document b45f8c4b-a224-42e1-8268-6962aae16084: 1 chunks (attempt 1)", "request_id": "-"}
+{"ts": "2026-12-22T10:05:05.248Z", "level": "INFO", "logger": "__main__", "message": "Ingested document 6b264562-acaa-4b95-9600-5bb1394c180c: 5 chunks (attempt 1)", "request_id": "-"}

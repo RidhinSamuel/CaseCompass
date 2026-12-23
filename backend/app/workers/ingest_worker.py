@@ -3,9 +3,10 @@
 Runs as its own process (or as many replicas as you want). Consumes
 ingestion events from RabbitMQ, chunks + embeds the document, and writes
 chunks to Postgres with the owner's user_id/case_id so retrieval is
-user-scoped by construction.
+user-scoped by construction. Every chunk also gets the document's `permissions`, `tags` and
+`source` (CC-034); a re-run replaces the chunks and writes the same values again.
 
-Reliability rules (all enforced here, see README "Ingestion reliability"):
+Reliability rules (all enforced here, see docs/architecture.md "Ingestion reliability"):
 - Idempotent: only `pending`/`processing` documents are worked on; the chunk
   write deletes the document's old chunks and inserts the new set in one
   transaction under a row lock, and `(document_id, chunk_index)` is unique.
@@ -15,6 +16,8 @@ Reliability rules (all enforced here, see README "Ingestion reliability"):
   consumer retries with backoff; after `MAX_INGEST_ATTEMPTS` the document is
   `failed` with a stored reason. Other errors fail the document at once.
 - Graceful shutdown: SIGTERM/SIGINT let the in-flight job finish, then exit.
+- Logs and metrics: every log line of a job carries `job=<document id>` (the id is the job id);
+  job count/duration/failures are served on `WORKER_METRICS_PORT` (`app.workers.metrics_server`).
 - A sweeper (`app.workers.requeue`) re-publishes stuck documents; it runs
   inside this process every `INGEST_SWEEP_INTERVAL_SECONDS` unless set to 0.
 
@@ -22,6 +25,7 @@ Start locally:
     uv run python -m app.workers.ingest_worker
 """
 import asyncio
+import contextvars
 import logging
 import signal
 import threading
@@ -38,13 +42,16 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.core.config import settings
 from app.core.logging import setup_logging
+from app.core.observability import job_id_var, metrics
 from app.db.session import SessionLocal
 from app.models.chunk import DocumentChunk
 from app.models.document import Document
 from app.queue.rabbitmq import TransientError, rabbitmq
+from app.schemas.document import is_blank_case_id
 from app.services.chunker import chunk_text
 from app.services.docs_version import bump_docs_version
 from app.services.embeddings import embed_texts
+from app.workers.heartbeat import heartbeat_forever
 from app.workers.ingest_meta import (
     failure_state,
     ingest_state,
@@ -155,7 +162,11 @@ class _HeartbeatTimer:
         self._document_id = document_id
         self._stop = threading.Event()
         self.started = time.monotonic()
-        self._thread = threading.Thread(target=self._run, name="ingest-heartbeat", daemon=True)
+        # A thread does not inherit context variables: run it in a copy so its log lines carry the job id.
+        ctx = contextvars.copy_context()
+        self._thread = threading.Thread(
+            target=ctx.run, args=(self._run,), name="ingest-heartbeat", daemon=True
+        )
 
     def _run(self) -> None:
         interval = max(1.0, settings.processing_timeout_seconds / 3)
@@ -259,6 +270,11 @@ def _write_chunks(db: Any, document_id: uuid.UUID, claim: _Claim, chunks: list[s
                     "case_id": doc.case_id,
                     "source_filename": doc.source_filename,
                 },
+                # CC-034: the document's access label, tags and origin go on every chunk
+                # (a fresh list per chunk, so no two rows share one mutable object).
+                permissions=doc.permissions,
+                tags=list(doc.tags or []),
+                source=doc.source,
             )
             for i, (text, vec) in enumerate(zip(chunks, vectors, strict=True))
         ]
@@ -288,7 +304,27 @@ def process_document(
     """Chunk + embed one document. Returns "ingested", "skipped", "not_found" or "failed".
 
     Raises `TransientError` when the failure is worth retrying and attempts remain.
+    The document id is the job id: it is put in `job_id_var` so every log line of this job
+    carries it, and the job's outcome and duration go to the worker metrics (CC-104).
     """
+    token = job_id_var.set(str(document_id))
+    start = time.perf_counter()
+    outcome = "failed"
+    try:
+        try:
+            outcome = _process_document(document_id, session_factory)
+        except TransientError:
+            outcome = "retry"
+            raise
+        return outcome
+    finally:
+        metrics.observe_ingest_job(outcome, time.perf_counter() - start)
+        job_id_var.reset(token)
+
+
+def _process_document(
+    document_id: uuid.UUID, session_factory: Callable[[], Any]
+) -> str:
     try:
         with session_factory() as db:
             claim = _claim(db, document_id)
@@ -308,6 +344,10 @@ def process_document(
 
     try:
         chunks = chunk_text(claim.raw_text)
+        if not chunks or is_blank_case_id(claim.raw_text):
+            # Nothing searchable (blank or invisible-only text stored before the API rejected it, T-R3-3): fail with a
+            # reason rather than ending `ready` with 0 chunks (T-U1-6).
+            raise ValueError("document has no text to index")
         vectors = _embed_with_heartbeat(session_factory, document_id, chunks)  # slow, no lock held
         with session_factory() as db:
             try:
@@ -364,14 +404,25 @@ async def _sweep_forever(stop: asyncio.Event) -> None:
 
 
 async def main() -> None:
-    setup_logging()
+    setup_logging(settings.log_level, settings.log_format)
     log.info("Starting Case Compass ingest worker")
+    metrics_server = None
+    if settings.worker_metrics_port > 0:
+        from app.workers.metrics_server import start_metrics_server
+
+        try:
+            metrics_server = start_metrics_server(
+                settings.worker_metrics_host, settings.worker_metrics_port
+            )
+        except (OSError, OverflowError) as exc:  # busy or invalid port/host: ingest matters more
+            log.warning("Worker metrics listener not started (%s); running without metrics", exc)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         with suppress(NotImplementedError):  # not available on Windows event loops
             loop.add_signal_handler(sig, stop.set)
 
+    beat = asyncio.create_task(heartbeat_forever(stop))
     sweeper = None
     if settings.ingest_sweep_interval_seconds > 0:
         sweeper = asyncio.create_task(_sweep_forever(stop))
@@ -379,9 +430,13 @@ async def main() -> None:
         await rabbitmq.consume(handle_message, prefetch=4, stop_event=stop)
     finally:
         stop.set()
+        await beat
         if sweeper:
             await sweeper
         await rabbitmq.close()
+        if metrics_server is not None:
+            metrics_server.shutdown()
+            metrics_server.server_close()
     log.info("Ingest worker stopped")
 
 

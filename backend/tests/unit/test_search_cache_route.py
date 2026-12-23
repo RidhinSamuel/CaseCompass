@@ -158,7 +158,7 @@ def test_rephrased_question_is_a_semantic_hit_and_embeds_once(api):
     api.pipe.vec = axis()
     _post(api)
     api.pipe.vec = unit_vec(0.97)
-    asked = "What is the rate of compensation that applies?"  # only stop words differ
+    asked = "what rate of the compensation applies"  # only case, punctuation and an article differ
     r = _post(api, {**BODY, "query": asked})
     assert r.headers["X-Cache"] == "semantic-hit"
     assert r.json()["answer"] == "Nine percent [1]."

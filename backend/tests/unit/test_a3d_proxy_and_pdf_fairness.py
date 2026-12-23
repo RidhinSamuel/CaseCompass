@@ -61,9 +61,11 @@ def test_backend_image_does_not_trust_every_peer_by_default():
     assert "'*'" not in code and '"*"' not in code
     assert re.search(r"FORWARDED_ALLOW_IPS=127\.0\.0\.1\b", dockerfile)
     compose = (REPO / "docker-compose.yml").read_text()
-    assert re.search(r"FORWARDED_ALLOW_IPS:\s*\$\{FORWARDED_ALLOW_IPS:-172\.29\.250\.10\}", compose)
-    assert re.search(r"ipv4_address:\s*172\.29\.250\.10\b", compose)
-    assert "subnet: 172.29.250.0/24" in compose
+    # The defaults are the same as before; the subnet and the proxy address can be overridden
+    # together (CC_NETWORK_SUBNET, CC_PROXY_IP) when 172.29.250.0/24 overlaps a host network.
+    assert "FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-${CC_PROXY_IP:-172.29.250.10}}" in compose
+    assert "ipv4_address: ${CC_PROXY_IP:-172.29.250.10}" in compose
+    assert "subnet: ${CC_NETWORK_SUBNET:-172.29.250.0/24}" in compose
 
 
 def test_forged_header_from_an_untrusted_peer_is_ignored():
@@ -105,6 +107,8 @@ def test_env_example_documents_forwarded_allow_ips():
 @pytest.fixture(autouse=True)
 def _fresh_reader_state():
     pdf_isolation._recent.clear()
+    pdf_isolation._recent_ip.clear()
+    pdf_isolation._shared_seen.clear()
     pdf_isolation._per_user.clear()
     pdf_isolation._per_ip.clear()
     yield
@@ -113,7 +117,8 @@ def _fresh_reader_state():
 def _settings(monkeypatch, **values):
     base = dict(pdf_extract_max_parallel=2, pdf_extract_max_per_user=1, pdf_extract_max_per_ip=1,
                 pdf_extract_reserved_slots=1, pdf_extract_express_seconds=1.0,
-                pdf_extract_queue_wait_seconds=0.1, pdf_extract_timeout_seconds=10)
+                pdf_extract_queue_wait_seconds=0.1, pdf_extract_timeout_seconds=10,
+                pdf_extract_quantum_seconds=0.2)
     base.update(values)
     for key, value in base.items():
         monkeypatch.setattr(settings, key, value)
@@ -156,13 +161,13 @@ def _attack(monkeypatch, attackers: list[tuple[str, str | None]]) -> list:
 
 
 def test_two_attacker_accounts_from_different_addresses_do_not_starve_a_third_user(monkeypatch):
-    _settings(monkeypatch)
+    _settings(monkeypatch, pdf_extract_queue_wait_seconds=1.0)  # waits for its turn (T-A3-14)
     got = _attack(monkeypatch, [("a", "198.51.100.1"), ("b", "198.51.100.2")])
     assert got.count("ok") * 2 >= len(got), got
 
 
 def test_four_attacker_accounts_behind_one_address_do_not_starve_a_third_user(monkeypatch):
-    _settings(monkeypatch)
+    _settings(monkeypatch, pdf_extract_queue_wait_seconds=1.0)
     got = _attack(monkeypatch, [(f"acc{i}", "198.51.100.1") for i in range(4)])
     assert got.count("ok") * 2 >= len(got), got
 
@@ -200,7 +205,7 @@ def test_express_lane_stops_a_slow_parse_and_asks_the_user_to_retry(monkeypatch)
         with pytest.raises(pdf_isolation.PdfReaderBusyError) as busy:  # takes the express lane
             await pdf_isolation.extract_pdf_text_isolated(b"x", user_id="b")
         took = time.monotonic() - started
-        # b used its express time; a second slow parse of b cannot take the express lane again.
+        # Nobody else waits, so the lane is free again (D8: work-conserving); the box applies again.
         with pytest.raises(pdf_isolation.PdfReaderBusyError) as again:
             await pdf_isolation.extract_pdf_text_isolated(b"x", user_id="b")
         holder.cancel()
@@ -209,7 +214,7 @@ def test_express_lane_stops_a_slow_parse_and_asks_the_user_to_retry(monkeypatch)
 
     busy, took, again = asyncio.run(scenario())
     assert busy.status_code == 503 and 0.4 < took < 1.5
-    assert again.status_code == 503 and "busy right now" in again.message  # waited, no lane
+    assert again.status_code == 503 and "quick read" in again.message
 
 
 def test_free_slots_go_to_the_user_served_least_recently(monkeypatch):
@@ -271,13 +276,13 @@ def test_memory_budget_has_a_real_margin_and_names_the_supervisor():
                          * fields["pdf_extract_memory_mb"].default) + UVICORN_SUPERVISOR_MB)
     assert UVICORN_SUPERVISOR_MB == 28 + 16
     assert budget <= limit
-    readme = (REPO / "README.md").read_text()
-    assert f"{budget} MB" in readme, "README section 12 must state the same worst case"
-    assert f"{limit - budget} MB" in readme, "README must state the real margin"
+    readme = (REPO / "docs" / "deployment.md").read_text()
+    assert f"{budget} MB" in readme, "docs/deployment.md section 12 must state the same worst case"
+    assert f"{limit - budget} MB" in readme, "docs/deployment.md must state the real margin"
 
 
 def test_four_attackers_on_four_addresses_still_leave_the_victim_some_turns(monkeypatch):
     """Residual risk, measured: fresh accounts on different addresses each get one express turn."""
-    _settings(monkeypatch)
+    _settings(monkeypatch, pdf_extract_queue_wait_seconds=1.0)
     got = _attack(monkeypatch, [(f"acc{i}", f"198.51.100.{i}") for i in range(4)])
     assert got.count("ok") >= 1, got

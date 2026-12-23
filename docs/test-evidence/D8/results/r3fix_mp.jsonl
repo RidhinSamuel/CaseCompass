@@ -1,0 +1,13 @@
+# mp redis=redis://localhost:6379/7
+{"series":"mp","scenario":"mp16","run":1,"result":{"label": "mp16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 12, "total": 12, "rate": 1.0, "codes": {"201": 12}, "lat_201_median": 0.685, "lat_201_max": 14.68, "lat_all_max": 14.68}, "slow_open": 0, "attacker_codes": {"429": 172, "503": 91, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 53.9}
+}
+{"series":"mp","scenario":"mp16","run":2,"result":{"label": "mp16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 13, "total": 13, "rate": 1.0, "codes": {"201": 13}, "lat_201_median": 0.67, "lat_201_max": 13.84, "lat_all_max": 13.84}, "slow_open": 0, "attacker_codes": {"429": 97, "503": 94, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 53.4}
+}
+{"series":"mp","scenario":"mp16","run":3,"result":{"label": "mp16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 12, "total": 12, "rate": 1.0, "codes": {"201": 12}, "lat_201_median": 0.77, "lat_201_max": 13.98, "lat_all_max": 13.98}, "slow_open": 0, "attacker_codes": {"429": 124, "503": 91, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 53.6}
+}
+{"series":"mp","scenario":"mp32","run":1,"result":{"label": "mp32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 7, "total": 8, "rate": 0.875, "codes": {"503": 1, "201": 7}, "lat_201_median": 0.68, "lat_201_max": 11.13, "lat_all_max": 15.08}, "slow_open": 0, "attacker_codes": {"429": 191, "503": 212, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 60.8}
+}
+{"series":"mp","scenario":"mp32","run":2,"result":{"label": "mp32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 5, "total": 6, "rate": 0.833, "codes": {"503": 1, "201": 5}, "lat_201_median": 0.93, "lat_201_max": 7.74, "lat_all_max": 15.14}, "slow_open": 0, "attacker_codes": {"429": 129, "503": 168, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 57.3}
+}
+{"series":"mp","scenario":"mp32","run":3,"result":{"label": "mp32", "n": 32, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 7, "total": 8, "rate": 0.875, "codes": {"503": 1, "201": 7}, "lat_201_median": 0.92, "lat_201_max": 11.1, "lat_all_max": 15.02}, "slow_open": 0, "attacker_codes": {"429": 258, "503": 222, "201": 8}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 63.4}
+}

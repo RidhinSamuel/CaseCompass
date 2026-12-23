@@ -9,13 +9,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.routes import auth, cases, documents, health, search, system
 from app.core.config import settings
 from app.core.logging import setup_logging
+from app.core.observability import RequestContextMiddleware, metrics
 from app.queue.rabbitmq import rabbitmq
 
 log = logging.getLogger(__name__)
@@ -75,7 +76,7 @@ class SecurityHeadersMiddleware:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """App lifespan: init logging + open RabbitMQ connection on startup."""
-    setup_logging(settings.log_level)
+    setup_logging(settings.log_level, settings.log_format)
     try:
         # Warm the RabbitMQ connection so first publish is fast.
         await rabbitmq.connect()
@@ -105,10 +106,14 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
     )
 
-    app.add_middleware(SecurityHeadersMiddleware)  # outermost of the user middleware
+    app.add_middleware(SecurityHeadersMiddleware)
+    # Outermost of the user middleware: it times the whole request and puts the request id on
+    # every response, including the ones CORS and the security headers answer themselves.
+    app.add_middleware(RequestContextMiddleware)
 
     @app.exception_handler(RequestValidationError)
     async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -125,7 +130,19 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=500,
             content={"detail": "Internal server error"},
-            headers=security_headers(request.scope),
+            headers={
+                **security_headers(request.scope),
+                "X-Request-ID": request.scope.get("state", {}).get("request_id", "-"),
+            },
+        )
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics_endpoint() -> PlainTextResponse:
+        """Prometheus text metrics for this process (CC-104). No user data. Not proxied by nginx."""
+        if not settings.metrics_enabled:
+            return PlainTextResponse("not found", status_code=404)
+        return PlainTextResponse(
+            metrics.render(), media_type="text/plain; version=0.0.4; charset=utf-8"
         )
 
     app.include_router(health.router)

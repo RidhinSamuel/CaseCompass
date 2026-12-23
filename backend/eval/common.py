@@ -55,16 +55,52 @@ def load_corpus() -> list[dict]:
     return json.loads((DATASET / "corpus.json").read_text())
 
 
-def load_questions() -> list[Question]:
+_QID_RE = re.compile(r'"qid"\s*:\s*"((?:[^"\\]|\\.)*)"')
+
+
+def _raw_qid(line: str) -> str:
+    """The question id of one raw JSONL line, without decoding the line.
+
+    A JSON-escaped id is unescaped before it is hashed. Exactly one `"qid"` key must
+    be present: none (including a key spelled with escapes) or a duplicate is an error,
+    because a duplicate key would make the split filter and the decoded question
+    disagree (T-D5-5).
+    """
+    found = _QID_RE.findall(line)
+    if len(found) != 1:
+        raise ValueError(f"expected exactly one \"qid\" key per questions line, found "
+                         f"{len(found)}: {line[:60]!r}")
+    return json.loads(f'"{found[0]}"')
+
+
+def load_questions(split: str | None = None, docs: list[str] | None = None) -> list[Question]:
+    """All questions, optionally only one split ("dev"/"test") or some documents.
+
+    The split is a hash of the question id (`split_of`), so it is decided from the
+    raw line before anything is parsed: a line of another split is skipped without
+    being JSON-decoded or turned into a `Question`. Loading "dev" therefore never
+    parses a test-split question (T-A6-4). The ids of those lines are still read
+    from the file text, which is unavoidable, but no question or answer text of the
+    test split is decoded. After decoding, the id and split are checked again and a
+    mismatch raises (fail closed).
+    """
     out = []
     for f in sorted((DATASET / "questions").glob("*.jsonl")):
+        if docs is not None and f.stem not in docs:
+            continue
         for line in f.read_text().splitlines():
-            if line.strip():
-                d = json.loads(line)
-                q = Question(**{k: d[k] for k in (
-                    "qid", "doc_id", "question", "reference_answer", "evidence", "type")})
-                q.split = split_of(q.qid)
-                out.append(q)
+            if not line.strip():
+                continue
+            qid = _raw_qid(line)
+            if split not in (None, "all") and split_of(qid) != split:
+                continue
+            d = json.loads(line)
+            q = Question(**{k: d[k] for k in (
+                "qid", "doc_id", "question", "reference_answer", "evidence", "type")})
+            q.split = split_of(q.qid)
+            if q.qid != qid or (split not in (None, "all") and q.split != split):
+                raise ValueError(f"question id mismatch after decoding: {qid!r} vs {q.qid!r}")
+            out.append(q)
     return out
 
 

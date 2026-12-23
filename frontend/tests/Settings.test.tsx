@@ -36,21 +36,22 @@ describe('Settings and theme (CC-075)', () => {
     const { store } = renderPage(<Settings />, { authed: true });
     const light = screen.getByRole('radio', { name: /light/i });
     const dark = screen.getByRole('radio', { name: /dark/i });
-    expect(dark.getAttribute('aria-checked')).toBe('true');
-    await userEvent.click(light);
-    expect(store.getState().theme.mode).toBe('light');
+    // white (light) is the default theme
     expect(light.getAttribute('aria-checked')).toBe('true');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
     await userEvent.click(dark);
+    expect(store.getState().theme.mode).toBe('dark');
+    expect(dark.getAttribute('aria-checked')).toBe('true');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    await userEvent.click(light);
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
   });
 
   it('navbar button switches the theme and labels the next state', async () => {
     mockApi({});
     const { store } = renderPage(<Navbar />, { route: '/dashboard', authed: true });
-    await userEvent.click(screen.getByRole('button', { name: /switch to light theme/i }));
-    expect(store.getState().theme.mode).toBe('light');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
-    expect(screen.getByRole('button', { name: /switch to dark theme/i })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /switch to dark theme/i }));
+    expect(store.getState().theme.mode).toBe('dark');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    expect(screen.getByRole('button', { name: /switch to light theme/i })).toBeTruthy();
   });
 });

@@ -17,8 +17,12 @@ curl -fsS http://localhost:8081/healthz >/dev/null || { docker logs "$NAME"; exi
 fail=0
 check() { if ! "$@"; then echo "FAIL: $*"; fail=1; fi; }
 
-# The three security headers, checked on every response below.
+# The security headers, checked on every response below: the three static ones, the CSP
+# (CC-053 criterion 4) and no HSTS (this nginx serves plain HTTP).
 sec_headers() {
+  check grep -qi "^Content-Security-Policy: default-src 'self'" <<<"$1"
+  check grep -qi "frame-ancestors 'none'" <<<"$1"
+  check test -z "$(grep -i '^Strict-Transport-Security' <<<"$1" || true)"
   check grep -qi '^X-Content-Type-Options: nosniff' <<<"$1"
   check grep -qi '^X-Frame-Options: DENY' <<<"$1"
   check grep -qi '^Referrer-Policy: strict-origin-when-cross-origin' <<<"$1"
@@ -37,6 +41,32 @@ check test -n "$ASSET"
 sec_headers "$AH"
 check grep -qi '^Cache-Control: public, immutable' <<<"$AH"
 
+# HSTS only when a TLS-terminating proxy says the request came in over HTTPS, on every block.
+for path in / /some/unknown/route "$ASSET"; do
+  H=$(curl -sI -H 'X-Forwarded-Proto: https' "http://localhost:8081$path")
+  check grep -qi '^Strict-Transport-Security: max-age=31536000; includeSubDomains' <<<"$H"
+  H=$(curl -sI -H 'X-Forwarded-Proto: http' "http://localhost:8081$path")
+  check test -z "$(grep -i '^Strict-Transport-Security' <<<"$H" || true)"
+done
+
+# T-D3-3: the API sends its own security headers; nginx hides them on /api/ so the client gets
+# exactly one of each (nginx's own), and the API's Cache-Control: no-store still reaches it.
+for _ in $(seq 1 20); do curl -fsS http://localhost:8000/ >/dev/null 2>&1 && break; sleep 0.5; done
+AP=$(curl -si -H 'X-Test-Backend-Headers: 1' http://localhost:8081/api/auth/me | tr -d '\r')
+for h in Content-Security-Policy Referrer-Policy X-Frame-Options X-Content-Type-Options; do
+  check test "$(grep -ci "^$h:" <<<"$AP")" = 1
+done
+check test "$(grep -ci '^Strict-Transport-Security:' <<<"$AP")" = 0
+check grep -qi "^Content-Security-Policy: default-src 'self'" <<<"$AP"
+check grep -qi '^Referrer-Policy: strict-origin-when-cross-origin' <<<"$AP"
+check grep -qi '^Cache-Control: no-store' <<<"$AP"
+
+# T-D3-5: a redirect keeps no scheme or host (behind a TLS proxy it must not downgrade to http://).
+LOC=$(curl -sI http://localhost:8081/assets | tr -d '\r' | grep -i '^Location:' || true)
+echo "GET /assets -> $LOC"
+check test -n "$LOC"
+check test -z "$(grep -i 'location: *http' <<<"$LOC" || true)"
+
 # Unknown path returns the SPA shell with 200.
 CODE=$(curl -s -o /tmp/spa.html -w '%{http_code}' http://localhost:8081/some/unknown/route)
 check test "$CODE" = 200
@@ -48,6 +78,15 @@ head -c 11534336 /dev/zero > /tmp/big.bin
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST --data-binary @/tmp/big.bin http://localhost:8081/api/documents/upload)
 echo "11 MB upload -> $CODE"
 check test "$CODE" = 413
+
+# CC-104: the backend's /metrics is never reachable through nginx (explicit 404, not the SPA
+# page), also under /api/ where requests would be proxied to the backend.
+CODE=$(curl -s -o /tmp/metrics.out -w '%{http_code}' http://localhost:8081/metrics)
+check test "$CODE" = 404
+check test -z "$(grep -i 'casecompass_' /tmp/metrics.out || true)"
+check test -z "$(grep -i '<div id="root"' /tmp/metrics.out || true)"
+SEEN=$(curl -s http://localhost:8081/api/metrics)   # the header-echo stub answers; the point is
+check test -z "$(grep -i 'casecompass_http' <<<"$SEEN" || true)"   # that no metrics text leaks
 
 # T-A3-12: nginx must replace the client's own X-Forwarded-For, not append to it, so the API
 # (which trusts only this proxy) can never take a client-written address as the client IP.

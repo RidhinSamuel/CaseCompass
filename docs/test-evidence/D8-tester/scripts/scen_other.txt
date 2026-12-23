@@ -1,0 +1,8 @@
+churn8|--n 8 --loops 2 --rotate 8 --dur 30
+churn24|--n 24 --loops 2 --rotate 6 --dur 30
+tiny16|--n 16 --loops 2 --kind tiny --dur 30
+tiny32|--n 32 --loops 2 --kind tiny --dur 30
+cancel16|--n 16 --loops 2 --cancel 2 --dur 30
+xff8|--n 8 --loops 2 --xff --dur 30
+two8|--n 8 --loops 2 --victim two --dur 30
+slow8|--n 8 --loops 2 --slow 100 --monitor --dur 30

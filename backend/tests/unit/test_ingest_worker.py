@@ -70,6 +70,7 @@ def _doc(text="alpha beta", status="pending", meta=None):
     return SimpleNamespace(
         id=uuid.uuid4(), user_id=USER, case_id=CASE, source_filename="a.pdf",
         raw_text=text, status=status, chunk_count=0, doc_metadata=meta or {},
+        permissions="private", tags=[], source="upload",
     )
 
 
@@ -107,11 +108,30 @@ def test_happy_path_sets_ready_and_propagates_ownership(env):
     assert len(store.bumps) == 1  # the owner's documents version, in the same transaction
 
 
-def test_empty_text_becomes_ready_with_zero_chunks(env):
+def test_blank_text_that_reaches_the_worker_fails_with_a_reason(env):
+    """T-U1-6: the API rejects blank text (422), but a row stored earlier must not end `ready`
+    with 0 chunks and count as `ingested`."""
     doc = _doc("   ")
     store = Store(doc)
-    assert env.run(store, doc) == "ingested"
-    assert doc.status == "ready" and doc.chunk_count == 0 and store.chunks == []
+    assert env.run(store, doc) == "failed"
+    assert doc.status == "failed" and store.chunks == []
+    assert "no text to index" in doc.doc_metadata["ingest"]["error"]
+
+
+def test_invisible_only_text_that_reaches_the_worker_fails(env):
+    """T-R3-3: zero-width characters chunk into one chunk, but nothing can match it."""
+    doc = _doc("\u200b\ufeff")
+    store = Store(doc)
+    assert env.run(store, doc) == "failed"
+    assert doc.status == "failed" and store.chunks == []
+
+
+def test_control_character_only_text_that_reaches_the_worker_fails(env):
+    """T-R4-1: \x01\x02 and \x7f draw nothing; the stored document must not end `ready`."""
+    doc = _doc("\x01\x02\x7f")
+    store = Store(doc)
+    assert env.run(store, doc) == "failed"
+    assert doc.status == "failed" and store.chunks == []
 
 
 def test_unknown_document_is_skipped_without_raising(env):

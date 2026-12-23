@@ -5,10 +5,11 @@ Ingestion status is tracked here so the UI can show progress:
 """
 import uuid
 
-from sqlalchemy import ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, Text, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.chunk_meta import PERMISSION_PRIVATE, PERMISSIONS, SOURCE_PASTE, SOURCES
 from app.db.base import Base, TimestampMixin
 from app.workers.ingest_meta import meta_dict, public_failure_reason, valid_extraction
 
@@ -34,6 +35,28 @@ class Document(Base, TimestampMixin):
     )
     chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     doc_metadata: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    # CC-034: the worker copies these three onto every chunk of the document.
+    # `permissions`: `private` is the only value (see core/chunk_meta.py); `tags`: free labels
+    # normalised by `core/text_safety.clean_tags`; `source`: `upload` (PDF) or `paste` (text).
+    permissions: Mapped[str] = mapped_column(
+        String(16), default=PERMISSION_PRIVATE, server_default=PERMISSION_PRIVATE, nullable=False
+    )
+    tags: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=text("'{}'"), nullable=False
+    )
+    source: Mapped[str] = mapped_column(
+        String(16), default=SOURCE_PASTE, server_default=SOURCE_PASTE, nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "permissions IN (" + ", ".join(f"'{p}'" for p in PERMISSIONS) + ")",
+            name="ck_documents_permissions",
+        ),
+        CheckConstraint(
+            "source IN (" + ", ".join(f"'{v}'" for v in SOURCES) + ")", name="ck_documents_source"
+        ),
+    )
 
     owner = relationship("User", back_populates="documents")
 

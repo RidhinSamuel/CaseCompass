@@ -1,0 +1,17 @@
+## res_ips.jsonl
+| scenario | victim 201 of attempts per run | rate median (range) | median 201 latency s | slowest answer s |
+|---|---|---|---|---|
+| ips3 | 23/23, 25/25, 25/25 | 1.00 (1.00 to 1.00) | 0.66 | 1.7 |
+| ips16 | 12/12, 13/13, 13/13 | 1.00 (1.00 to 1.00) | 0.68 | 14.2 |
+| ips32 | 5/6, 5/5, 7/8 | 0.88 (0.83 to 1.00) | 1.09 | 15.2 |
+
+## res_qips.jsonl
+| scenario | victim 201 of attempts per run | rate median (range) | median 201 latency s | slowest answer s |
+|---|---|---|---|---|
+| ips16 | 11/11, 12/12, 12/12 | 1.00 (1.00 to 1.00) | 0.81 | 14.3 |
+| mp16 | 1/2, 0/2, 0/2 | 0.00 (0.00 to 0.50) | 14.94 | 15.1 |
+
+## res_mp.jsonl
+| scenario | victim 201 of attempts per run | rate median (range) | median 201 latency s | slowest answer s |
+|---|---|---|---|---|
+| mp16 | 0/2, 2/2 | 0.50 (0.00 to 1.00) | 15.02 | 15.1 |

@@ -1,0 +1,29 @@
+# CI / local-test overlay for docker-compose.prod.yml (CC-103): adds the fake OpenAI-compatible
+# LLM (ci/fake_llm.py) so the production stack can be exercised over HTTPS with no API key, and
+# lifts the per-IP rate limits that a scripted test from one address would hit. Never use for
+# real work.
+#   docker compose -f docker-compose.prod.yml -f docker-compose.prod-ci.yml ...
+services:
+  fake-llm:
+    image: python:3.11-slim
+    command: ["python", "/app/fake_llm.py"]
+    volumes:
+      - ./ci/fake_llm.py:/app/fake_llm.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/')"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    environment:
+      GEMINI_API_KEY: ci-fake-key
+      GEMINI_BASE_URL: http://fake-llm:8080/v1/
+      LLM_MAX_RETRIES: "0"
+      LOGIN_RATE_LIMIT_PER_MINUTE: "0"
+      REGISTER_RATE_LIMIT_PER_MINUTE: "0"
+      SEARCH_RATE_LIMIT_PER_MINUTE: "0"
+      LLM_REQUESTS_PER_MINUTE: "0"
+    depends_on:
+      fake-llm:
+        condition: service_healthy

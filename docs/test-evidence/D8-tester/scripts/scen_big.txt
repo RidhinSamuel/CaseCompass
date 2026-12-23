@@ -1,0 +1,5 @@
+big0|--n 0 --victim big --deadline 60
+big16|--n 16 --loops 2 --victim big --deadline 150
+big32|--n 32 --loops 2 --victim big --deadline 150
+bigchurn16|--n 16 --loops 2 --rotate 6 --victim big --deadline 150
+big64|--n 64 --loops 1 --victim big --deadline 150

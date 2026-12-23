@@ -1,0 +1,10 @@
+All checks passed!
+tests/smoke/test_health.py ....                                          [100%]
+
+====================== 9 passed, 917 deselected in 2.92s =======================
+app/workers/ingest_worker.py       225     37    84%
+app/workers/requeue.py              85      9    89%
+----------------------------------------------------
+TOTAL                             2563    181    93%
+Required test coverage of 89% reached. Total coverage: 92.94%
+=== 724 passed, 185 deselected, 17 xfailed, 54 warnings in 101.88s (0:01:41) ===

@@ -1,0 +1,15 @@
+big3 run 1: busy=0 load1=2.66 waited=4
+big3 run 2: busy=0 load1=2.12 waited=4
+big3 run 3: busy=3 load1=2.09 waited=4
+big8 run 1: busy=0 load1=1.79 waited=4
+big8 run 2: busy=0 load1=1.68 waited=4
+big8 run 3: busy=0 load1=1.89 waited=4
+big16 run 1: busy=1 load1=1.96 waited=4
+big16 run 2: busy=0 load1=2.27 waited=4
+big16 run 3: busy=0 load1=2.19 waited=4
+big32 run 1: busy=2 load1=2.15 waited=4
+big32 run 2: busy=0 load1=2.03 waited=4
+big32 run 3: busy=4 load1=2.24 waited=4
+big64 run 1: busy=0 load1=2.25 waited=4
+big64 run 2: busy=0 load1=2.34 waited=4
+big64 run 3: busy=0 load1=2.47 waited=4

@@ -1,0 +1,4 @@
+[A: no wait, delay 0, 4 CPU burners] RESULT loops=120 delay=0 waitResponse=false failures=0
+[B: wait for logout response, delay 0, 4 CPU burners] RESULT loops=120 delay=0 waitResponse=true failures=0
+[C: wait for logout response, delay 300 ms, 4 CPU burners] RESULT loops=40 delay=300 waitResponse=true failures=0
+DONE

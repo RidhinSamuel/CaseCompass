@@ -1,0 +1,9 @@
+# bigr3 redis=redis://localhost:16394/5
+{"series":"bigr3","scenario":"big8","run":1,"result":{"label": "big8", "n": 8, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 20, "503": 32, "201": 2}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 28.4, "big": [[201, 10.9, 0.0]], "big_time_to_success_s": 10.9, "big_attempts": 1}
+}
+{"series":"bigr3","scenario":"big8","run":2,"result":{"label": "big8", "n": 8, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 94, "503": 100, "201": 6}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 79.3, "big": [[503, 10.5, 0.0], [503, 14.0, 15.6], [201, 12.3, 34.6]], "big_time_to_success_s": 46.900000000000006, "big_attempts": 3}
+}
+{"series":"bigr3","scenario":"big16","run":1,"result":{"label": "big16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 453, "503": 449, "201": 14}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 182.5, "big": [[503, 19.1, 0.0], [503, 15.0, 24.1], [503, 9.6, 44.2], [503, 15.0, 58.8], [503, 15.1, 78.8], [503, 6.2, 99.0], [503, 5.8, 110.2], [503, 15.0, 121.0], [503, 15.0, 141.0]], "big_time_to_success_s": null, "big_attempts": 9}
+}
+{"series":"bigr3","scenario":"big16","run":2,"result":{"label": "big16", "n": 16, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 53, "503": 71, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 54.7, "big": [[201, 19.2, 0.0]], "big_time_to_success_s": 19.2, "big_attempts": 1}
+}

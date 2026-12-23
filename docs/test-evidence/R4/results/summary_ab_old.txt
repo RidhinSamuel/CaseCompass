@@ -1,0 +1,7 @@
+## res_ab_old.jsonl
+big8     run 1: honest100 time to 201 10.7 s, tries 1  codes [201]
+big16    run 1: honest100 time to 201 17.3 s, tries 1  codes [201]
+big8     run 1: honest100 time to 201 10.9 s, tries 1  codes [201]
+big16    run 1: honest100 time to 201 19.0 s, tries 1  codes [201]
+big8     run 1: honest100 time to 201 41.5 s, tries 3  codes [503, 503, 201]
+big16    run 1: honest100 time to 201 None s, tries 9  codes [503, 503, 503, 503, 503, 503, 503, 503, 503]

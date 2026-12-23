@@ -1,0 +1,205 @@
+# PRODUCTION compose stack with TLS terminated by the existing nginx (CC-103, owner decision P15,
+# changed from Caddy to nginx + certbot: one proxy, the existing config and headers are kept).
+#
+#   cp prod.env.example .env.prod      # fill in DOMAIN, ACME_EMAIL and the three secrets
+#   scripts/tls_bootstrap.sh            # first certificate from Let's Encrypt (real domain)
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod --profile letsencrypt up -d --build
+#
+# Local or CI test with a self-signed certificate instead of certbot:
+#   scripts/make_dev_cert.sh localhost ./certs
+#   DOMAIN=localhost ... docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#
+# Differences from docker-compose.yml (dev/CI, unchanged): only nginx publishes ports (80 and
+# 443); the database, Redis, RabbitMQ, the API (:8000, including /metrics) and the worker metrics
+# are on the internal network only; APP_ENV=production (the API refuses weak secrets, sets Secure
+# cookies); secrets come from the environment and compose refuses to start without them; no
+# default dev credentials; no RabbitMQ management UI.
+
+x-backend-build: &backend-build
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+  image: case-compass-backend:local
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app-env: &app-env
+  APP_ENV: production
+  DEBUG: "false"
+  LOG_FORMAT: json
+  DATABASE_URL: postgresql+psycopg://case_compass:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/case_compass
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
+  RABBITMQ_URL: amqp://case_compass:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}@rabbitmq:5672/
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY}
+  EMBEDDING_CACHE_DIR: /app/models
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: case_compass
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: case_compass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U case_compass"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: case_compass
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 15s
+
+  migrate:
+    <<: *backend-build
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    <<: *backend-build
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 2g
+    # No `ports`: the API (and its unauthenticated /metrics) is reachable only from nginx and
+    # other containers on the compose network.
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      <<: *app-env
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # PUBLIC_ORIGIN only when HTTPS_PORT is not 443 (e.g. https://example.org:8443).
+      CORS_ORIGINS: '["${PUBLIC_ORIGIN:-https://${DOMAIN:?set DOMAIN}}"]'
+      # Only nginx (fixed address below) may set the client IP and scheme.
+      FORWARDED_ALLOW_IPS: ${CC_PROXY_IP:-172.29.251.10}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *backend-build
+    restart: unless-stopped   # also after a Docker daemon or host restart (T-D9-2); the worker retries the broker itself
+    logging: *default-logging
+    mem_limit: 1g
+    command: ["python", "-m", "app.workers.ingest_worker"]
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      <<: *app-env
+      WORKER_METRICS_PORT: "9101"
+      WORKER_METRICS_HOST: 0.0.0.0
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.workers.heartbeat", "--max-age", "90"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # nginx: static app, /api proxy and TLS. The image is the same one dev uses; the TLS server
+  # config is mounted as a template (envsubst fills in DOMAIN) and replaces the plain-HTTP one.
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 128m
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+      PUBLIC_HTTPS_PORT: ${HTTPS_PORT:-443}
+      TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-127.0.0.1}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./frontend/nginx.tls.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${CERTS_DIR:-./certs}:/etc/letsencrypt:ro
+      - acme_webroot:/var/www/certbot:ro
+      # Reloads nginx every 12 h so a certificate renewed by certbot is picked up.
+      - ./frontend/nginx-reload-loop.sh:/docker-entrypoint.d/90-reload-loop.sh:ro
+    networks:
+      default:
+        ipv4_address: ${CC_PROXY_IP:-172.29.251.10}
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Certificate renewal (docker compose --profile letsencrypt up -d). First issue with
+  # scripts/tls_bootstrap.sh. Not started in a local test with a self-signed certificate.
+  certbot:
+    image: certbot/certbot:v3.0.1
+    profiles: ["letsencrypt"]
+    restart: unless-stopped
+    entrypoint: ["sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
+    volumes:
+      - ${CERTS_DIR:-./certs}:/etc/letsencrypt
+      - acme_webroot:/var/www/certbot
+      - ./scripts/cert_expiry_check.py:/cert_expiry_check.py:ro
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+    # Unhealthy when the certificate nginx serves on 443 expires within 14 days, i.e. when renewal
+    # or the nginx reload is not working (T-D9-9). `docker compose ps` shows it.
+    healthcheck:
+      test: ["CMD", "python", "/cert_expiry_check.py", "frontend", "443", "14"]
+      interval: 6h
+      timeout: 20s
+      retries: 1
+      start_period: 1m
+
+networks:
+  default:
+    ipam:
+      config:
+        # The dynamic allocator (scaled workers, one-off `run` containers) only hands out
+        # addresses from ip_range, so nginx's fixed address stays free (T-D9-4).
+        - subnet: ${CC_NETWORK_SUBNET:-172.29.251.0/24}
+          ip_range: ${CC_DYNAMIC_RANGE:-172.29.251.128/25}
+
+volumes:
+  postgres_data:
+  acme_webroot:

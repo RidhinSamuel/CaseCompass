@@ -1,0 +1,12 @@
+ips16 run 1: busy=1 load1=0.62 waited=4
+ips16 run 2: busy=2 load1=2.22 waited=4
+ips16 run 3: busy=0 load1=2.22 waited=4
+ips32 run 1: busy=0 load1=2.26 waited=4
+ips32 run 2: busy=0 load1=2.41 waited=4
+ips32 run 3: busy=0 load1=2.48 waited=4
+mp16 run 1: busy=0 load1=2.50 waited=4
+mp16 run 2: busy=1 load1=2.35 waited=4
+mp16 run 3: busy=0 load1=2.17 waited=4
+mp32 run 1: busy=0 load1=2.50 waited=4
+mp32 run 2: busy=0 load1=2.80 waited=4
+mp32 run 3: busy=0 load1=2.38 waited=4

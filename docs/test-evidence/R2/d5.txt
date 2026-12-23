@@ -1,0 +1,53 @@
+D5-1 legacy v0 check: ok
+D5-1 legacy v4 check(must refuse): REFUSED: final_run.lock.json: the final test-split run of v4 was already done ({'split': 'test', 'at': '2026-01-01T00:0
+D5-1 write v0: ok
+D5-1 then check v1: ok
+D5-1 then check v4 (must refuse): REFUSED: final_run.lock.json: the final test-split run of v4 was already done ({'split': 'test', 'at': '2026-01-01T00:0
+D5-1 then check v0 (must refuse): REFUSED: final_run.lock.json: the final test-split run of v0 was already done ({'split': 'test', 'at': '2026-12-22T17:0
+D5-1 write v1 after: ok
+D5-1 legacy with {} entry write v1: ok
+   check v2: ok
+   check v4 refused?: REFUSED: final_run.lock.json: the final test-split run of v4 was already done ({'chain': '1adae970a4d97a134345cfe9ec5fe
+D5-1 legacy non-dict entry: check v4: REFUSED: final_run.lock.json: the final test-split run of v4 was already done (oops). A second run is refused.
+D5-1 legacy non-dict entry: write v1: ok
+   then check v4: REFUSED: final_run.lock.json: the final test-split run of v4 was already done ({'chain': '1adae970a4d97a134345cfe9ec5fe
+D5-1x strip chain keys, head kept: check v1: REFUSED: final_run.lock.json does not match final_run.lock.json.head: an entry was edited or the lock was tampered with
+D5-1x strip chain keys, head kept: check v4: REFUSED: final_run.lock.json does not match final_run.lock.json.head: an entry was edited or the lock was tampered with
+D5-1x strip chain AND delete head (marker kept): check v4: REFUSED: final_run.lock.json has no chained entries and final_run.lock.json.head is missing, but a run was recorded bef
+D5-1x strip chain, delete head+marker: check v4 (documented undetected): REFUSED: final_run.lock.json: the final test-split run of v4 was already done ({'split': 'test', 'at': '2026-12-22T17:0
+D5-2 delete head+empty lock: check v4: REFUSED: final_run.lock.json has no chained entries and final_run.lock.json.head is missing, but a run was recorded bef
+D5-2 delete head only: check v4: REFUSED: final_run.lock.json has hash-chained entries but final_run.lock.json.head is missing. Restore it from version 
+D5-2 delete head only: check v0: REFUSED: final_run.lock.json has hash-chained entries but final_run.lock.json.head is missing. Restore it from version 
+D5-2 delete head only: write v0: REFUSED: final_run.lock.json has hash-chained entries but final_run.lock.json.head is missing. Restore it from version 
+D5-2 delete head and lock (marker kept): check v4: REFUSED: final_run.lock.json was deleted (its final_run.lock.json.head file still exists). Restore it from version cont
+D5-2 empty the lock only: check v4: REFUSED: final_run.lock.json does not match final_run.lock.json.head: an entry was removed or added.
+D5-2 delete head, empty lock, BLANK marker (needs 3 edits): check v4: ok
+D5-2 fresh clone (no marker) check v0: ok
+   check v4: REFUSED: final_run.lock.json: the final test-split run of v4 was already done ({'split': 'test', 'at': '2026-12-22T17:0
+   write v0: ok
+   check v0 after: REFUSED: final_run.lock.json: the final test-split run of v0 was already done ({'split': 'test', 'at': '2026-12-22T17:0
+D5-3 8 threads write v4: {'ok': 1, 'refused': 7}
+   lock entries: ['v4'] check chain: ok
+D5-3 8 PROCESSES write v4: {'ok': 1, 'refused': 7}
+   entries: ['v4'] ok
+D5-3 8 processes write 8 DIFFERENT variants: {'ok': 8, 'other': []}
+   entries: ['v0', 'v1', 'v4', 'v3', 'v5', 'v7', 'v2', 'v6'] ok
+D5-3 check passes twice: ('ok', 'ok')
+   first write: ok
+   second write: REFUSED: final_run.lock.json: the final test-split run of v4 is already recorded. A second run is refused.
+D5-4 head write fails (existing head): EXC OSError('disk full (injected)')
+   then check v1: ok
+   then check v0 (recorded; must refuse as already done): REFUSED: final_run.lock.json: the final test-split run of v0 was already done ({'split': 'test', 'at': '2026-12-22T17:0
+   then write v1 repairs: ok
+   after repair check v2: ok
+   head: {"head": "c21cb8890477b24a8edc97d029afc8a48c80a629682cdf282565a481f746dc0e", "co
+D5-4b FIRST write, head fails: EXC OSError('disk full (injected)')
+   files: ['final_run.lock.json', 'final_run.lock.json.flock', 'final_run.lock.json.head.tmp']
+   then check v0: REFUSED: final_run.lock.json has hash-chained entries but final_run.lock.json.head is missing. Restore it from version 
+   then check v4: REFUSED: final_run.lock.json has hash-chained entries but final_run.lock.json.head is missing. Restore it from version 
+   then write v0: REFUSED: final_run.lock.json has hash-chained entries but final_run.lock.json.head is missing. Restore it from version 
+D5-4c lock replace fails: EXC OSError('injected lock fail')
+   then check v0 (should be allowed, nothing recorded): ok
+D5-4d head TWO behind (tamper): REFUSED: final_run.lock.json does not match final_run.lock.json.head: an entry was removed or added.
+D5-4e head one behind (old head replay) check v9: ok
+   check v1 (recorded -> must refuse): REFUSED: final_run.lock.json: the final test-split run of v1 was already done ({'split': 'test', 'at': '2026-12-22T17:0

@@ -1,0 +1,12 @@
+cap_03-q02 hit rank1 relevant chunks 1 
+  mine   {'prec': 0.2, 'rec': 1.0, 'hit': 1.0, 'mrr': 1.0, 'ndcg': 1.0} 
+  theirs {'prec': 0.2, 'rec': 1.0, 'hit': 1.0, 'mrr': 1.0, 'ndcg': 1.0} 
+  MATCH True
+cap_03-q05 late hit relevant chunks 1 
+  mine   {'prec': 0.2, 'rec': 1.0, 'hit': 1.0, 'mrr': 0.25, 'ndcg': 0.4307} 
+  theirs {'prec': 0.2, 'rec': 1.0, 'hit': 1.0, 'mrr': 0.25, 'ndcg': 0.43067655807339306} 
+  MATCH True
+cap_04-q08 miss relevant chunks 1 
+  mine   {'prec': 0.0, 'rec': 0.0, 'hit': 0.0, 'mrr': 0.1667, 'ndcg': 0.3562} 
+  theirs {'prec': 0.0, 'rec': 0.0, 'hit': 0.0, 'mrr': 0.16666666666666666, 'ndcg': 0.3562071871080222} 
+  MATCH True

@@ -1,0 +1,23 @@
+T-A3-14 re-measurement (D4). Same method as docs/test-evidence/A3d (scripts/fair.py, genpdf.py): real uvicorn,
+2 workers, defaults for every PDF setting, Postgres 16 + pgvector, the 610,929-byte hostile file (bombA200.pdf),
+a victim on its own IP uploading a one-page PDF every 0.5 s, each client bound to its own 127.0.x.y address.
+Differences from the earlier rounds: 30 s per scenario (the earlier churn row used 45 s), a 4-core sandbox, one run
+each (not repeated), no nginx in front. Labels: base = commit bc57b96 (before D4), new-noredis = D4 without REDIS_URL,
+new-redis = D4 with a local Redis (shared reader-time counters). One line = one scenario (JSON from fair.py).
+
+base {"scenario": "8 accounts x 2 loops, 8 IPs, bombA200.pdf", "victim_201": 1, "victim_total": 18, "victim_codes": {"503": 17, "201": 1}, "victim_201_latency_s": [1.28, 1.28], "attacker_codes": {"429": 236, "503": 290, "201": 4}, "max_readers_alive": 4, "max_zombies": 0, "readers_after": [0, 0]}
+base {"scenario": "6 accounts x 2 loops, 6 IPs, bombA200.pdf", "victim_201": 1, "victim_total": 18, "victim_codes": {"503": 17, "201": 1}, "victim_201_latency_s": [1.06, 1.06], "attacker_codes": {"429": 162, "503": 192, "201": 3, "422": 1}, "max_readers_alive": 4, "max_zombies": 0, "readers_after": [0, 0]}
+base {"scenario": "churn: 3 IPs x 2 loops, fresh account per reader turn, bombA200.pdf", "victim_201": 2, "victim_total": 19, "victim_codes": {"503": 17, "201": 2}, "victim_201_latency_s": [0.75, 1.02], "attacker_codes": {"429": 29, "503": 58, "201": 4}, "max_readers_alive": 4, "max_zombies": 0, "readers_after": [0, 0]}
+new-noredis {"scenario": "8 accounts x 2 loops, 8 IPs, bombA200.pdf", "victim_201": 0, "victim_total": 18, "victim_codes": {"503": 18}, "victim_201_latency_s": null, "attacker_codes": {"429": 278, "503": 288, "201": 4}, "max_readers_alive": 5, "max_zombies": 0, "readers_after": [0, 0]}
+new-noredis {"scenario": "6 accounts x 2 loops, 6 IPs, bombA200.pdf", "victim_201": 2, "victim_total": 18, "victim_codes": {"503": 16, "201": 2}, "victim_201_latency_s": [0.89, 1.06], "attacker_codes": {"429": 163, "503": 187, "422": 2, "201": 2}, "max_readers_alive": 5, "max_zombies": 0, "readers_after": [0, 0]}
+new-noredis {"scenario": "churn: 3 IPs x 2 loops, fresh account per reader turn, bombA200.pdf", "victim_201": 13, "victim_total": 22, "victim_codes": {"503": 9, "201": 13}, "victim_201_latency_s": [0.38, 1.5], "attacker_codes": {"429": 64, "503": 72, "422": 2, "201": 2}, "max_readers_alive": 5, "max_zombies": 0, "readers_after": [0, 0]}
+new-redis {"scenario": "8 accounts x 2 loops, 8 IPs, bombA200.pdf", "victim_201": 0, "victim_total": 17, "victim_codes": {"503": 17}, "victim_201_latency_s": null, "attacker_codes": {"429": 193, "503": 253, "422": 2, "201": 1}, "max_readers_alive": 4, "max_zombies": 0, "readers_after": [0, 0]}
+new-redis {"scenario": "6 accounts x 2 loops, 6 IPs, bombA200.pdf", "victim_201": 4, "victim_total": 17, "victim_codes": {"503": 13, "201": 4}, "victim_201_latency_s": [0.97, 1.54], "attacker_codes": {"429": 154, "503": 184, "422": 2, "201": 2}, "max_readers_alive": 4, "max_zombies": 0, "readers_after": [0, 0]}
+new-redis {"scenario": "churn: 3 IPs x 2 loops, fresh account per reader turn, bombA200.pdf", "victim_201": 13, "victim_total": 22, "victim_codes": {"503": 9, "201": 13}, "victim_201_latency_s": [0.25, 1.26], "attacker_codes": {"429": 77, "503": 69, "422": 2, "201": 2}, "max_readers_alive": 4, "max_zombies": 0, "readers_after": [0, 0]}
+
+Summary (victim 201 of total; same scenario names as docs/REQUIREMENTS.md T-A3-11 / T-A3-14):
+  8 accounts on 8 IPs        before 1/18   D4 no Redis 0/18   D4 Redis 0/17
+  6 accounts on 6 IPs        before 1/18   D4 no Redis 2/18   D4 Redis 4/17
+  churn, 3 IPs, fresh account per turn   before 2/19   D4 no Redis 13/22   D4 Redis 13/22
+Reading: the fresh-account case on a few addresses is fixed (the allowance is charged to the address); many
+distinct addresses (6 to 8) still keep the express lane busy, so that part of T-A3-14 stays open.

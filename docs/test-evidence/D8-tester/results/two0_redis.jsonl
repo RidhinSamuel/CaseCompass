@@ -1,0 +1,5 @@
+# two0-redis redis=redis://localhost:6379/7
+{"series":"two0-redis","scenario":"two0","run":1,"result":{"label": "two0", "n": 0, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 28, "total": 28, "rate": 1.0, "codes": {"201": 28}, "lat_201_median": 0.17, "lat_201_max": 0.28, "lat_all_max": 0.28}, "slow_open": 0, "attacker_codes": {}, "readers_after": [0, 0], "readers_peak": [0, 0], "elapsed_s": 21.1, "victim2": {"201": 28, "total": 28, "rate": 1.0, "codes": {"201": 28}, "lat_201_median": 0.17, "lat_201_max": 0.2, "lat_all_max": 0.2}}
+}
+{"series":"two0-redis","scenario":"two0","run":2,"result":{"label": "two0", "n": 0, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": {"201": 28, "total": 28, "rate": 1.0, "codes": {"201": 28}, "lat_201_median": 0.17, "lat_201_max": 0.2, "lat_all_max": 0.2}, "slow_open": 0, "attacker_codes": {}, "readers_after": [0, 0], "readers_peak": [0, 0], "elapsed_s": 21.0, "victim2": {"201": 28, "total": 28, "rate": 1.0, "codes": {"201": 28}, "lat_201_median": 0.17, "lat_201_max": 0.18, "lat_all_max": 0.18}}
+}

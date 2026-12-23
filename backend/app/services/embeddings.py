@@ -1,9 +1,10 @@
 """Embedding service for `sentence-transformers/all-MiniLM-L6-v2` (384 dims).
 
 Two interchangeable backends, chosen with `EMBEDDING_BACKEND`:
-- "local" (default): runs the model on this machine with fastembed (ONNX
-  Runtime, no torch, no API credits). Set `EMBEDDING_DEVICE=cuda` to use an
-  NVIDIA GPU (requires the `fastembed-gpu` package instead of `fastembed`).
+- "local" (default): runs the model on this machine with ONNX Runtime and the
+  `tokenizers` package (app/services/onnx_models.py; no torch, no API credits).
+  Set `EMBEDDING_DEVICE=cuda` to use an NVIDIA GPU (requires the `onnxruntime-gpu`
+  package instead of `onnxruntime`).
 - "hf": calls the Hugging Face Inference API via LangChain. Requires `HF_TOKEN`.
 
 Both produce the same vectors, so stored chunks stay compatible when switching.
@@ -24,10 +25,10 @@ class _Embedder(Protocol):
 
 
 class _LocalEmbedder:
-    """fastembed wrapper exposing the same interface as the LangChain client."""
+    """ONNX Runtime embedder exposing the same interface as the LangChain client."""
 
     def __init__(self) -> None:
-        from fastembed import TextEmbedding  # local import: loads ONNX Runtime
+        from app.services.onnx_models import OnnxSentenceEmbedder  # loads ONNX Runtime
 
         providers = (
             ["CUDAExecutionProvider", "CPUExecutionProvider"]
@@ -39,7 +40,7 @@ class _LocalEmbedder:
             settings.hf_embedding_model,
             settings.embedding_device,
         )
-        self._model = TextEmbedding(
+        self._model = OnnxSentenceEmbedder(
             model_name=settings.hf_embedding_model,
             cache_dir=settings.embedding_cache_dir,
             providers=providers,
@@ -49,7 +50,7 @@ class _LocalEmbedder:
         return [vec.tolist() for vec in self._model.embed(texts, batch_size=32)]
 
     def embed_query(self, text: str) -> list[float]:
-        return next(iter(self._model.query_embed(text))).tolist()
+        return self._model.embed([text])[0].tolist()
 
 
 def _hf_embedder() -> _Embedder:

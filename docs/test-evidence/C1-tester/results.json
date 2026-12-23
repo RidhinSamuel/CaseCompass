@@ -1,0 +1,137 @@
+[
+ {
+  "name": "A is registered and logged in, Documents page opens",
+  "ok": true,
+  "extra": ""
+ },
+ {
+  "name": "Enter adds a tag; duplicates (case/space) collapse to one chip; Enter did not submit the form",
+  "ok": true,
+  "extra": "[\"lease\"]"
+ },
+ {
+  "name": "11th tag is refused with an alert, 10 chips stay",
+  "ok": true,
+  "extra": "10 chips, alert=1"
+ },
+ {
+  "name": "Backspace in the empty field removes the last chip",
+  "ok": true,
+  "extra": "9"
+ },
+ {
+  "name": "SQL-looking text becomes an ordinary chip",
+  "ok": true,
+  "extra": "'; drop table documents; --"
+ },
+ {
+  "name": "x buttons remove chips",
+  "ok": true,
+  "extra": "[\"lease\",\"t2\"]"
+ },
+ {
+  "name": "A Documents: badges PDF upload x1, Pasted text x2 (B document absent)",
+  "ok": true,
+  "extra": "[\"Pasted text\",\"PDF upload\",\"Pasted text\"]"
+ },
+ {
+  "name": "A Documents: tag lists shown for the two tagged documents",
+  "ok": true,
+  "extra": "[\"appeal\\ncourt\",\"lease\\nroof repair\"]"
+ },
+ {
+  "name": "Case detail shows 3 source badges and the tag input",
+  "ok": true,
+  "extra": ""
+ },
+ {
+  "name": "Case search hits show badges and no B text",
+  "ok": true,
+  "extra": ""
+ },
+ {
+  "name": "no filter: A sees exactly its 3 documents, never B",
+  "ok": true,
+  "extra": "[\"Appeal judgment\",\"Lease dispute note\",\"Untagged memo\"]"
+ },
+ {
+  "name": "tag LEASE (B also has \"lease\", stronger match) returns only A lease note",
+  "ok": true,
+  "extra": "[\"Lease dispute note\"]"
+ },
+ {
+  "name": "any-of [court, nothing] -> only the PDF",
+  "ok": true,
+  "extra": "[\"Appeal judgment\"]"
+ },
+ {
+  "name": "unknown tag -> no hits",
+  "ok": true,
+  "extra": ""
+ },
+ {
+  "name": "source=upload -> only the PDF",
+  "ok": true,
+  "extra": "[\"Appeal judgment\"]"
+ },
+ {
+  "name": "source=paste + tag lease -> only A lease note",
+  "ok": true,
+  "extra": "[\"Lease dispute note\"]"
+ },
+ {
+  "name": "SQL-looking tag filter is harmless (200, zero hits)",
+  "ok": true,
+  "extra": "200"
+ },
+ {
+  "name": "41-char tag, 11 tags, NUL tag filters are 422",
+  "ok": true,
+  "extra": "422/422/422"
+ },
+ {
+  "name": "RTL-override tag is 422, so a filter set holding one is refused; plain unicode alone is accepted",
+  "ok": true,
+  "extra": "422"
+ },
+ {
+  "name": "hits expose source and tags",
+  "ok": true,
+  "extra": ""
+ },
+ {
+  "name": "repeat unfiltered query still returns 3 documents (filtered answers did not poison it)",
+  "ok": true,
+  "extra": ""
+ },
+ {
+  "name": "Search page hits show badges",
+  "ok": true,
+  "extra": ""
+ },
+ {
+  "name": "B Documents shows only B documents",
+  "ok": true,
+  "extra": ""
+ },
+ {
+  "name": "B filtering by A tags only ever gets B documents",
+  "ok": true,
+  "extra": "[\"B secret roof repair lease\"]"
+ },
+ {
+  "name": "no horizontal scroll at 390 px on /documents",
+  "ok": true,
+  "extra": ""
+ },
+ {
+  "name": "no horizontal scroll at 390 px on /cases/C1T-CASE",
+  "ok": true,
+  "extra": ""
+ },
+ {
+  "name": "no horizontal scroll at 390 px with the tag error shown",
+  "ok": true,
+  "extra": ""
+ }
+]

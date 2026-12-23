@@ -41,7 +41,7 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
   <table class="meta">
     <tr><td>Author</td><td>Ridhin Samuel (solo project)</td></tr>
     <tr><td>Source code</td><td><b>https://github.com/RidhinSamuel/CaseCompass</b></td></tr>
-    <tr><td>Stack</td><td>Python · FastAPI · PostgreSQL + pgvector · RabbitMQ · fastembed (MiniLM-L6-v2, MiniLM cross-encoder) · BM25 in SQL · RAGAS · LangChain text splitter · Google Gemini · React + Redux Toolkit · Docker · GitHub Actions</td></tr>
+    <tr><td>Stack</td><td>Python · FastAPI · PostgreSQL + pgvector · RabbitMQ · onnxruntime + tokenizers (MiniLM-L6-v2, MiniLM cross-encoder) · BM25 in SQL · RAGAS · LangChain text splitter · Google Gemini · React + Redux Toolkit · Docker · GitHub Actions</td></tr>
     <tr><td>Video</td><td>Narrated 2:49 walkthrough: <b>docs/CaseCompass_Walkthrough.mp4</b> in the repository</td></tr>
     <tr><td>Date</td><td>December 2026</td></tr>
   </table>
@@ -72,7 +72,7 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
 <tr><td>No made-up answers</td><td>The prompt restricts the LLM to the retrieved passages and makes it reply "I could not find that in your documents" otherwise. If nothing is retrieved the LLM is not called at all. Passages are returned to the UI as citations.</td></tr>
 <tr><td>Strict privacy between users</td><td>The owner's <code>user_id</code> is copied onto every chunk; every retrieval query filters <code>WHERE user_id = :current_user</code> in SQL.</td></tr>
 <tr><td>Fast uploads under load</td><td>The API stores the document and publishes a job to <b>RabbitMQ</b>; separate <b>worker</b> processes do the heavy chunk + embed work and scale horizontally.</td></tr>
-<tr><td>No paid embedding API</td><td>Embeddings run locally with <b>fastembed</b> (ONNX Runtime, CPU or GPU). The model is baked into the Docker image.</td></tr>
+<tr><td>No paid embedding API</td><td>Embeddings run locally with <b>onnxruntime</b> (ONNX Runtime, CPU or GPU). The model is baked into the Docker image.</td></tr>
 <tr><td>Real-world inputs</td><td>PDF upload with PyMuPDF: magic-byte check, 10 MB cap, a per-page report that flags scanned pages instead of silently dropping them, clear errors for fully scanned or encrypted PDFs.</td></tr>
 </table>
 <p>Why these choices: Postgres + pgvector keeps documents, users and vectors in one transactional database (no separate vector DB to keep in sync, and the isolation filter is a plain SQL <code>WHERE</code>). MiniLM is small enough to embed on a CPU in milliseconds per chunk. Gemini is called through its OpenAI-compatible API, so switching LLM provider is a configuration change.</p>
@@ -102,9 +102,9 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
 <tr><th style="width:20%">Stage</th><th>What happens</th></tr>
 <tr><td><b>Extraction</b></td><td>PyMuPDF reads pages in reading order; NUL bytes stripped; rejects non-PDFs and encrypted files. Each page is classified as text, scanned (image-covered with little text) or blank, and the report ("text read from 30 of 60 pages; pages 31–60 look scanned") is stored and shown in the UI. A file with no readable page is rejected.</td></tr>
 <tr><td><b>Chunking</b></td><td>LangChain <code>RecursiveCharacterTextSplitter</code>, 800 characters, 120 overlap, splitting on paragraph → line → sentence → word boundaries. The 1-page sample judgment becomes 5 chunks.</td></tr>
-<tr><td><b>Embedding</b></td><td><code>sentence-transformers/all-MiniLM-L6-v2</code> → 384-d vectors, via fastembed (ONNX) in batches of 32. Alternative backend: Hugging Face Inference API; both give identical vectors so stored data stays compatible.</td></tr>
+<tr><td><b>Embedding</b></td><td><code>sentence-transformers/all-MiniLM-L6-v2</code> → 384-d vectors, via ONNX Runtime + tokenizers (ONNX) in batches of 32. Alternative backend: Hugging Face Inference API; both give identical vectors so stored data stays compatible.</td></tr>
 <tr><td><b>Retrieval</b></td><td>One SQL query, two branches, both filtered by <code>user_id</code> (and optional <code>case_id</code>): the top 50 by pgvector cosine distance (HNSW index) and the top 50 by <b>Okapi BM25</b>. BM25 is computed in SQL over Postgres <code>english</code> lexemes stored in a generated, GIN-indexed <code>tsvector</code> column; any query term can match; N, average length and document frequencies are computed per user at query time, so other users never affect the scores. <b>Reciprocal Rank Fusion</b> (k = 60) merges the two lists by rank, keeping chunks found by only one branch.</td></tr>
-<tr><td><b>Re-ranking</b></td><td>The top 30 fused chunks are scored by the cross-encoder <code>ms-marco-MiniLM-L-6-v2</code> (fastembed, ONNX), which reads question and chunk together; the best 5 go to the LLM. Measured cost: about +170 MB memory per API process and ~0.7 s per search on 4 CPU cores. It can be switched off; if it fails, the fused order is used.</td></tr>
+<tr><td><b>Re-ranking</b></td><td>The top 30 fused chunks are scored by the cross-encoder <code>ms-marco-MiniLM-L-6-v2</code> (ONNX Runtime + tokenizers), which reads question and chunk together; the best 5 go to the LLM. Measured cost: about +170 MB memory per API process and ~0.7 s per search on 4 CPU cores. It can be switched off; if it fails, the fused order is used.</td></tr>
 <tr><td><b>Generation</b></td><td>Passages numbered [1]…[k] in a system prompt that limits the model to them; Gemini via the OpenAI SDK, with a 30 s timeout, retries with backoff on 429/5xx/timeouts (honouring Retry-After), per-user search limits and a per-process cap on LLM calls; failures return a clear 503 instead of a crash. Response = answer + every passage with document title, chunk index, score and its rank in each branch.</td></tr>
 </table>
 </section>
@@ -112,12 +112,12 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
 <section class="page">
 <h2>5. Product walkthrough</h2>
 <p class="small">Captured from a real, fully local run: FastAPI, ingest worker, PostgreSQL + pgvector, RabbitMQ and the Vite dev server, with MiniLM embeddings and the open-source <b>Qwen2.5-3B-Instruct</b> model served by llama.cpp through the same OpenAI-compatible interface used for Gemini. No code changes, only configuration.</p>
-<figure><img src="file:///home/user/CaseCompass/docs/screenshots/03-documents.jpg"><figcaption><b>Documents.</b> The sample judgment uploaded as a PDF with a case ID. It was queued, picked up by a worker, split into 5 chunks, embedded, and marked <code>READY</code> within seconds. Failed documents get a Retry button; any document can be deleted.</figcaption></figure>
-<figure><img src="file:///home/user/CaseCompass/docs/screenshots/04-dashboard.jpg"><figcaption><b>Dashboard.</b> Document count, embedded chunks, the ingestion queue, and recent uploads with their status.</figcaption></figure>
+<figure><img src="../screenshots/03-documents.jpg"><figcaption><b>Documents.</b> The sample judgment uploaded as a PDF with a case ID. It was queued, picked up by a worker, split into 5 chunks, embedded, and marked <code>READY</code> within seconds. Failed documents get a Retry button; any document can be deleted.</figcaption></figure>
+<figure><img src="../screenshots/04-dashboard.jpg"><figcaption><b>Dashboard.</b> Document count, embedded chunks, the ingestion queue, and recent uploads with their status.</figcaption></figure>
 </section>
 <section class="page">
-<figure><img src="file:///home/user/CaseCompass/docs/screenshots/05-search-answer.jpg"><figcaption><b>AI Search.</b> Question: <i>"Did the COVID-19 pandemic excuse the whole delay in handing over possession?"</i> The answer, generated locally, is correct: only the 6-month lockdown period was excused. Below it are the retrieved passages with their scores. The judgment's ISSUES and HELD paragraphs were ranked 1st and 3rd. (Screenshot taken with the earlier retrieval version.)</figcaption></figure>
-<figure><img src="file:///home/user/CaseCompass/docs/screenshots/07-isolation.jpg"><figcaption><b>Privacy check.</b> A second account asks the same question. Retrieval is filtered by <code>user_id</code> in SQL, so 0 passages come back and the assistant says "I could not find that in your documents".</figcaption></figure>
+<figure><img src="../screenshots/05-search-answer.jpg"><figcaption><b>AI Search.</b> Question: <i>"Did the COVID-19 pandemic excuse the whole delay in handing over possession?"</i> The answer, generated locally, is correct: only the 6-month lockdown period was excused. Below it are the retrieved passages with their scores. The judgment's ISSUES and HELD paragraphs were ranked 1st and 3rd. (Screenshot taken with the earlier retrieval version.)</figcaption></figure>
+<figure><img src="../screenshots/07-isolation.jpg"><figcaption><b>Privacy check.</b> A second account asks the same question. Retrieval is filtered by <code>user_id</code> in SQL, so 0 passages come back and the assistant says "I could not find that in your documents".</figcaption></figure>
 </section>
 
 <section class="page">
@@ -126,12 +126,12 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
 <table>
 <tr><th style="width:14%">Tier</th><th>What it checks</th><th style="width:8%">Tests</th><th style="width:11%">Result</th></tr>
 <tr><td>Smoke</td><td>App boots; <code>/health</code>; <code>/ready</code> returns 200 with the DB up and 503 with it down; OpenAPI schema served.</td><td>4</td><td class="ok">pass</td></tr>
-<tr><td>Unit</td><td>Chunker; configuration validation; bcrypt + JWT; password redaction in logs; embedding backend selection; PDF extraction and per-page report (text, scanned, blank and mixed pages); upload route; delete/retry ownership rules; rate limiter; LLM error handling and retries; search-route limits; RRF fusion, re-rank ordering and re-ranker failure fallback; cookie auth with rotating refresh tokens and CSRF check; worker retry, sweeper and heartbeat; safe handling of undecodable rows; CI audit gate.</td><td>354 (+4 known open defects)</td><td class="ok">pass</td></tr>
+<tr><td>Unit</td><td>Chunker; configuration validation; bcrypt + JWT; password redaction in logs; embedding backend selection; PDF extraction and per-page report (text, scanned, blank and mixed pages); upload route; delete/retry ownership rules; rate limiter; LLM error handling and retries; search-route limits; RRF fusion, re-rank ordering and re-ranker failure fallback; cookie auth with rotating refresh tokens and CSRF check; worker retry, sweeper and heartbeat; safe handling of undecodable rows; CI audit gate.</td><td>1175 (3 skipped)</td><td class="ok">pass</td></tr>
 <tr><td>Functional</td><td>Against real PostgreSQL + pgvector after the Alembic migrations: register → login → <code>/me</code>; SQL BM25 ranking equals an independent Python BM25; another user's chunks change neither results nor statistics; long questions match on any term; keyword-only hits survive fusion; case scoping; worker reliability and corrupt-row handling against real rows.</td><td>77 (+2 known open defects)</td><td class="ok">pass</td></tr>
-<tr><td>Security</td><td>JWT claims, size cap and algorithm pinning; prompt-injection suite with a recording mock LLM (six hostile documents).</td><td>43</td><td class="ok">pass</td></tr>
-<tr><td>Frontend</td><td>App renders; auth state; page-range formatting; Login and Register with cookie auth; Documents error state and failure reason.</td><td>39</td><td class="ok">pass</td></tr>
+<tr><td>Security</td><td>JWT claims, size cap and algorithm pinning; prompt-injection suite with a recording mock LLM (six hostile documents).</td><td>69 without a database (191 more run in CI with Postgres)</td><td class="ok">pass</td></tr>
+<tr><td>Frontend</td><td>App renders; auth state; page-range formatting; Login and Register with cookie auth; Documents error state and failure reason.</td><td>140</td><td class="ok">pass</td></tr>
 </table>
-<p>Backend unit-test line coverage: <b>91%</b>. The least-covered modules are the ingestion worker and the RabbitMQ client, which need live services. CI also runs <code>ruff</code> linting, a TypeScript type-check and a production frontend build. <span class="small">(Results from a full local run in December 2026.)</span></p>
+<p>Backend unit-test line coverage: <b>92%</b>. The least-covered modules are the ingestion worker and the RabbitMQ client, which need live services. CI also runs <code>ruff</code> linting, a TypeScript type-check and a production frontend build. <span class="small">(Results from local runs on 2026-12-23; the database-backed functional suite runs in CI.)</span></p>
 
 <h3>End-to-end checks with a known document</h3>
 <p>I wrote a fictional judgment, <i>Meera Raghavan v. Coastline Builders</i> (a flat-delivery delay case with a force majeure defence, a compensation rate and a disputed parking charge), so I know exactly which paragraph answers each question. Checks:</p>
@@ -171,7 +171,7 @@ figcaption { font-size:8.8pt; color:#475569; margin-top:4px; text-align:left; }
 </ul>
 <h3>3 · Performance and robustness</h3>
 <ul>
-  <li>Harden the optional Redis (password and TLS outside the dev stack; the query cache and shared rate-limit counters are built, see the README Redis section).</li>
+  <li>Harden the optional Redis (password and TLS outside the dev stack; the query cache and shared rate-limit counters are built, see docs/architecture.md, Redis section).</li>
   <li>Query-cache fixes retested (defects T-B1-1 to T-B1-9): the documents version now lives in Postgres, and no delete, upload, retry or finished ingestion was lost to a down, paused, full or flushed Redis or to a search already running (verified). Semantic matching stays off by default: its wording guard still let 25 of 54 new question pairs that need different answers ("must" / "may", "by" / "to the bank") reuse each other's answer at 0.95 (open T-B1-10). Still to fix: a Redis 30 to 75 ms slower than healthy slows every search because the rate-limit calls are outside the cache's time budget (T-B1-6 reopened), and the budget's breaker switches shared rate limits to per-process counting (T-B1-11).</li>
   <li>Make the worker idempotent so a redelivered job cannot duplicate chunks.</li>
   <li>Re-queue documents left <code>pending</code> during a broker outage.</li>

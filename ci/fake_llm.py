@@ -2,9 +2,10 @@
 
 The backend talks to its LLM with the OpenAI SDK, with `GEMINI_BASE_URL` pointing here, so
 search can be exercised end to end without a provider key. It answers every request with a
-fixed sentence that names the number of passages it was sent.
+fixed sentence with a `[1]` citation marker (the answer post-check keeps an answer only if it cites a passage, and it contains no other numbers).
 """
 import json
+import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
@@ -12,7 +13,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         length = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(length) or b"{}")
-        user = next((m["content"] for m in body.get("messages", []) if m["role"] == "user"), "")
         payload = {
             "id": "fake-1",
             "object": "chat.completion",
@@ -24,7 +24,7 @@ class Handler(BaseHTTPRequestHandler):
                     "finish_reason": "stop",
                     "message": {
                         "role": "assistant",
-                        "content": f"FAKE-LLM-ANSWER (prompt length {len(user)} chars)",
+                        "content": "FAKE-LLM-ANSWER [1]",
                     },
                 }
             ],
@@ -44,4 +44,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+    # FAKE_LLM_HOST / FAKE_LLM_PORT let scripts/e2e.sh run it on a free local port (default 0.0.0.0:8080).
+    HTTPServer(
+        (os.environ.get("FAKE_LLM_HOST", "0.0.0.0"), int(os.environ.get("FAKE_LLM_PORT", "8080"))),
+        Handler,
+    ).serve_forever()

@@ -2,7 +2,7 @@
 
 Covers CC-024 (durable publish, idempotent connect, prefetch) and CC-023
 (retry with backoff, dead-letter queue, poison messages, graceful shutdown).
-Real broker redelivery is NOT covered here; see the README for what was verified.
+Real broker redelivery is NOT covered here; see docs/architecture.md ("Ingestion reliability") for what was verified.
 """
 import asyncio
 import json
@@ -86,11 +86,18 @@ class FakeChannel:
         return False
 
 
+class _Callbacks:
+    def add(self, fn, weak=False):
+        pass
+
+
 class FakeConnection:
     is_closed = False
 
     def __init__(self, channel):
         self._channel = channel
+        self.close_callbacks = _Callbacks()
+        self.reconnect_callbacks = _Callbacks()
 
     def channel(self):
         return self._channel

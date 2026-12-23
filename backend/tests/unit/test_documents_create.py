@@ -31,6 +31,9 @@ class FakeDb:
     def add(self, obj):
         self.added.append(obj)
 
+    def rollback(self):
+        pass
+
     def commit(self):
         if self.commit_delay:
             time.sleep(self.commit_delay)
@@ -96,7 +99,8 @@ def test_create_broker_outage_still_201(api):
     assert len(api.db.added) == 1
 
 
-@pytest.mark.parametrize("bad", [{"title": ""}, {"raw_text": ""}, {"title": None}])
+@pytest.mark.parametrize("bad", [{"title": ""}, {"raw_text": ""}, {"title": None},
+                                 {"raw_text": "   \n \t "}])  # blank text: T-U1-6
 def test_create_empty_title_or_text_is_422(api, bad):
     r = api.client.post("/api/documents", json=_body(**bad))
     assert r.status_code == 422
@@ -287,7 +291,7 @@ def test_retry_does_not_block_event_loop(app, api):
     doc = SimpleNamespace(id=uuid.uuid4(), user_id=api.user.id, status="failed",
                           case_id=None, title="t", source_filename=None, chunk_count=0,
                           created_at=datetime.now(UTC), extraction=None, failure_reason=None)
-    api.db.get = lambda _m, _i: doc
+    api.db.get = lambda _m, _i, **_k: doc
     health, latency, slow = asyncio.run(
         _health_latency_during(app, lambda ac: ac.post(f"/api/documents/{doc.id}/retry"))
     )

@@ -8,6 +8,8 @@ import {
   type ExtractionReport,
 } from '../api/apiSlice';
 import { Upload, FileText, Plus, RefreshCw, Trash2, RotateCcw, AlertTriangle } from 'lucide-react';
+import { TagInput } from '../components/TagInput';
+import { SourceBadge, TagChips } from '../components/DocMeta';
 import { errorDetail } from '../utils/errors';
 import { describeSkippedPages, formatPageList } from '../utils/extraction';
 
@@ -67,6 +69,7 @@ export const Documents: React.FC = () => {
   const [title, setTitle] = useState('');
   const [caseId, setCaseId] = useState('');
   const [rawText, setRawText] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -88,6 +91,7 @@ export const Documents: React.FC = () => {
         const formData = new FormData();
         formData.append('title', title);
         if (caseId) formData.append('case_id', caseId);
+        tags.forEach((t) => formData.append('tags', t));
         formData.append('file', file);
         report = (await uploadDocument(formData).unwrap()).extraction;
         setFile(null);
@@ -99,11 +103,13 @@ export const Documents: React.FC = () => {
           title,
           case_id: caseId || undefined,
           raw_text: rawText,
+          tags: tags.length > 0 ? tags : undefined,
         }).unwrap();
         setRawText('');
       }
       setTitle('');
       setCaseId('');
+      setTags([]);
       const skipped = report ? describeSkippedPages(report) : null;
       if (report && skipped) {
         setWarningMsg(
@@ -124,31 +130,35 @@ export const Documents: React.FC = () => {
 
   return (
     <div className="page-wrap" style={{ maxWidth: '1200px' }}>
+      <header className="page-title">
+        <p className="eyebrow">Library</p>
+        <h1>Documents</h1>
+      </header>
       <div className="docs-grid">
         {/* Upload Form */}
         <div>
-          <div className="glass-panel" style={{ padding: '2rem' }}>
+          <div className="card section-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
-              <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.15)' }}>
-                <Upload size={20} color="#60a5fa" />
+              <div className="icon-tile">
+                <Upload size={20} />
               </div>
               <h2 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Upload Case File</h2>
             </div>
 
             {errorMsg && (
-              <div role="alert" style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: 'var(--danger-text)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+              <div role="alert" className="alert-error" style={{ fontSize: '0.85rem', marginBottom: '1.5rem' }}>
                 {errorMsg}
               </div>
             )}
 
             {successMsg && (
-              <div style={{ background: 'rgba(34, 197, 94, 0.15)', border: '1px solid rgba(34, 197, 94, 0.3)', borderRadius: '8px', padding: '0.75rem 1rem', color: 'var(--success-text)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+              <div className="alert-success" style={{ fontSize: '0.85rem', marginBottom: '1.5rem' }}>
                 {successMsg}
               </div>
             )}
 
             {warningMsg && (
-              <div role="alert" style={{ display: 'flex', gap: '0.6rem', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', borderRadius: '8px', padding: '0.75rem 1rem', color: 'var(--warn-text)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+              <div role="alert" className="alert-warn" style={{ display: 'flex', gap: '0.6rem', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
                 <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
                 <span>{warningMsg}</span>
               </div>
@@ -156,7 +166,7 @@ export const Documents: React.FC = () => {
 
             <form onSubmit={handleUpload} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               <div>
-                <label htmlFor="doc-title" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Document Title *</label>
+                <label htmlFor="doc-title" className="field-label">Document Title *</label>
                 <input
                   id="doc-title"
                   type="text"
@@ -169,7 +179,7 @@ export const Documents: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="doc-case" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Case ID / Reference (Optional)</label>
+                <label htmlFor="doc-case" className="field-label">Case ID / Reference (Optional)</label>
                 <input
                   id="doc-case"
                   type="text"
@@ -179,6 +189,8 @@ export const Documents: React.FC = () => {
                   onChange={(e) => setCaseId(e.target.value)}
                 />
               </div>
+
+              <TagInput id="doc-tags" tags={tags} onChange={setTags} />
 
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <button
@@ -201,7 +213,7 @@ export const Documents: React.FC = () => {
 
               {mode === 'pdf' ? (
                 <div>
-                  <label htmlFor="doc-file" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>PDF File * (max 10 MB)</label>
+                  <label htmlFor="doc-file" className="field-label">PDF File * (max 10 MB)</label>
                   <input
                     id="doc-file"
                     type="file"
@@ -229,7 +241,7 @@ export const Documents: React.FC = () => {
                 </div>
               ) : (
                 <div>
-                  <label htmlFor="doc-text" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, marginBottom: '0.5rem', color: 'var(--text-muted)' }}>Case Text Content *</label>
+                  <label htmlFor="doc-text" className="field-label">Case Text Content *</label>
                   <textarea
                     id="doc-text"
                     required
@@ -252,10 +264,10 @@ export const Documents: React.FC = () => {
 
         {/* Documents List */}
         <div>
-          <div className="glass-panel" style={{ padding: '2rem' }}>
+          <div className="card section-card">
             <div className="docs-list-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <FileText size={20} color="#c084fc" />
+                <FileText size={20} />
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Your Documents ({documents.length})</h2>
               </div>
               <button onClick={() => refetch()} className="btn-secondary" style={{ padding: '0.4rem 0.75rem', fontSize: '0.8rem' }}>
@@ -278,15 +290,15 @@ export const Documents: React.FC = () => {
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 {documents.map((doc) => (
-                  <div key={doc.id} className="glass-panel" style={{ padding: '1.25rem', borderRadius: '10px' }}>
+                  <div key={doc.id} className="card" style={{ padding: '1.25rem', borderRadius: '10px' }}>
                     <div className="doc-card-head">
                       <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        <h4 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.25rem' }}>{doc.title}</h4>
+                        <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.25rem' }}>{doc.title}</h3>
                         {doc.source_filename && (
                           <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.4rem' }}>{doc.source_filename}</p>
                         )}
                         {doc.case_id && (
-                          <span style={{ fontSize: '0.8rem', color: 'var(--link)', background: 'rgba(59, 130, 246, 0.15)', padding: '0.1rem 0.5rem', borderRadius: '4px', display: 'inline-block', marginBottom: '0.5rem' }}>
+                          <span className="case-chip">
                             Case: {doc.case_id}
                           </span>
                         )}
@@ -295,6 +307,12 @@ export const Documents: React.FC = () => {
                         {doc.status}
                       </span>
                     </div>
+                    {(doc.source || (doc.tags && doc.tags.length > 0)) && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
+                        <SourceBadge source={doc.source} />
+                        <TagChips tags={doc.tags} />
+                      </div>
+                    )}
 
                     {doc.status === 'failed' && doc.failure_reason && (
                       <p data-testid="failure-reason" style={{ display: 'flex', gap: '0.4rem', marginTop: '0.6rem', fontSize: '0.8rem', color: 'var(--danger-text)' }}>

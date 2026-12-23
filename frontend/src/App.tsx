@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from './app/hooks';
 import { useGetMeQuery } from './api/apiSlice';
 import { setCredentials, logout } from './features/authSlice';
+import { UNREACHABLE_MESSAGE } from './utils/errors';
 import { Navbar } from './components/Navbar';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
@@ -12,11 +13,20 @@ import { Search } from './pages/Search';
 import { Settings } from './pages/Settings';
 import { CaseDetail } from './pages/CaseDetail';
 
-const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+// Shown instead of "Loading..." when the first GET /auth/me could not reach the server (network
+// error or 5xx): the stored session is kept, nothing is signed out, and the user can retry.
+const Unreachable: React.FC<{ onRetry: () => void }> = ({ onRetry }) => (
+  <div role="alert" className="alert-error loading-note">
+    <p>{UNREACHABLE_MESSAGE}</p>
+    <button type="button" className="btn-secondary" onClick={onRetry}>Retry</button>
+  </div>
+);
+
+const ProtectedRoute: React.FC<{ children: React.ReactNode; unreachable?: boolean; onRetry?: () => void }> = ({ children, unreachable, onRetry }) => {
   const { isAuthenticated, checked } = useAppSelector((state) => state.auth);
   // Until the server has said whether our cookies are valid, show nothing rather
   // than bounce a signed-in user to /login on every page load.
-  if (!checked) return <p role="status" style={{ padding: '2rem', textAlign: 'center' }}>Loading...</p>;
+  if (!checked) return unreachable && onRetry ? <Unreachable onRetry={onRetry} /> : <p role="status" className="muted loading-note">Loading...</p>;
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />;
 };
 
@@ -25,7 +35,10 @@ export const App: React.FC = () => {
   const { isAuthenticated, checked } = useAppSelector((state) => state.auth);
   // Asks the server who we are: succeeds when the session cookies are valid
   // (refreshing them if needed, see baseQueryWithAuth), fails with 401 otherwise.
-  const { data: user, isError } = useGetMeQuery();
+  const { data: user, isError, error, refetch } = useGetMeQuery();
+  // Only a real 401 means "signed out". A network error or 5xx says nothing about the session.
+  const isUnauthorized = isError && (error as { status?: unknown } | undefined)?.status === 401;
+  const unreachable = isError && !isUnauthorized;
 
   // Apply the chosen theme to <html>; the CSS variables do the rest.
   const themeMode = useAppSelector((state) => state.theme.mode);
@@ -40,23 +53,24 @@ export const App: React.FC = () => {
   }, [user, dispatch]);
 
   useEffect(() => {
-    if (isError) {
+    if (isUnauthorized) {
       dispatch(logout());
     }
-  }, [isError, dispatch]);
+  }, [isUnauthorized, dispatch]);
 
   return (
     <BrowserRouter>
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <div className="app-shell">
+        <a href="#main" className="skip-link">Skip to content</a>
         <Navbar />
-        <main style={{ flex: 1 }}>
+        <main id="main" className="app-main" tabIndex={-1}>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route
               path="/dashboard"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute unreachable={unreachable} onRetry={refetch}>
                   <Dashboard />
                 </ProtectedRoute>
               }
@@ -64,7 +78,7 @@ export const App: React.FC = () => {
             <Route
               path="/documents"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute unreachable={unreachable} onRetry={refetch}>
                   <Documents />
                 </ProtectedRoute>
               }
@@ -72,7 +86,7 @@ export const App: React.FC = () => {
             <Route
               path="/cases/:caseId"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute unreachable={unreachable} onRetry={refetch}>
                   <CaseDetail />
                 </ProtectedRoute>
               }
@@ -80,7 +94,7 @@ export const App: React.FC = () => {
             <Route
               path="/search"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute unreachable={unreachable} onRetry={refetch}>
                   <Search />
                 </ProtectedRoute>
               }
@@ -88,7 +102,7 @@ export const App: React.FC = () => {
             <Route
               path="/settings"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute unreachable={unreachable} onRetry={refetch}>
                   <Settings />
                 </ProtectedRoute>
               }
@@ -98,8 +112,10 @@ export const App: React.FC = () => {
               element={
                 checked ? (
                   <Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />
+                ) : unreachable ? (
+                  <Unreachable onRetry={refetch} />
                 ) : (
-                  <p role="status" style={{ padding: '2rem', textAlign: 'center' }}>Loading...</p>
+                  <p role="status" className="muted loading-note">Loading...</p>
                 )
               }
             />

@@ -1,0 +1,19 @@
+## res_variants.jsonl
+v1_16    run 1: victim 201 5/6 codes {'503': 1, '201': 5} median201 2.12 max 15.08  attackers {'429': 59, '503': 80, '201': 8}
+v1_16    run 2: victim 201 5/6 codes {'503': 1, '201': 5} median201 2.24 max 15.08  attackers {'429': 92, '503': 76, '201': 7}
+v1_32    run 1: victim 201 0/2 codes {'503': 2} median201 None max 15.15  attackers {'429': 202, '503': 165, '201': 7}
+v1_32    run 2: victim 201 0/2 codes {'503': 2} median201 None max 15.34  attackers {'429': 162, '503': 172, '201': 6}
+v2_16    run 1: victim 201 6/6 codes {'201': 6} median201 2.06 max 15.28  attackers {'429': 107, '503': 84, '201': 9}
+v2_16    run 2: victim 201 4/5 codes {'503': 1, '201': 4} median201 1.8649999999999998 max 15.09  attackers {'429': 115, '503': 80, '201': 10}
+v1b_16   run 1: victim 201 6/6 codes {'201': 6} median201 2.045 max 15.3  attackers {'429': 102, '503': 89, '201': 5}
+v1b_16   run 2: victim 201 6/7 codes {'503': 1, '201': 6} median201 1.535 max 15.02  attackers {'429': 59, '503': 79, '201': 4}
+v3_16    run 1: victim 201 2/2 codes {'201': 2} median201 14.8 max 14.83  attackers {'429': 81, '503': 83, '201': 6}
+v3_16    run 2: victim 201 2/2 codes {'201': 2} median201 14.55 max 15.19  attackers {'429': 67, '503': 78, '201': 6}
+v3_32    run 1: victim 201 1/2 codes {'201': 1, '503': 1} median201 15.23 max 15.23  attackers {'429': 175, '503': 151, '201': 7}
+v3_32    run 2: victim 201 0/2 codes {'503': 2} median201 None max 15.3  attackers {'429': 111, '503': 165, '201': 8}
+v4_16    run 1: victim 201 4/4 codes {'201': 4} median201 4.74 max 15.31  attackers {'429': 68, '503': 79, '201': 6}
+v4_16    run 2: victim 201 3/4 codes {'503': 1, '201': 3} median201 2.08 max 15.04  attackers {'429': 100, '503': 87, '201': 6}
+v6_16    run 1: victim 201 3/4 codes {'503': 1, '201': 3} median201 2.03 max 15.03  attackers {'429': 78, '503': 84, '201': 4}
+v6_16    run 2: victim 201 3/4 codes {'503': 1, '201': 3} median201 2.06 max 15.11  attackers {'429': 82, '503': 82, '201': 4}
+v6_32    run 1: victim 201 0/2 codes {'503': 2} median201 None max 15.46  attackers {'429': 172, '503': 161, '201': 4}
+v6_32    run 2: victim 201 0/2 codes {'503': 2} median201 None max 15.29  attackers {'429': 187, '503': 165, '201': 5}

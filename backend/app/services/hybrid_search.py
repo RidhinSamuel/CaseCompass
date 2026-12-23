@@ -4,7 +4,12 @@ Reciprocal Rank Fusion, then re-ranked by a cross-encoder.
 Isolation contract:
     Every query MUST include `user_id`. Both branches filter on it in SQL, so no
     result - and no BM25 corpus statistic - ever comes from another user's
-    documents.
+    documents. They also require `permissions = 'private'` (CC-034): a chunk with
+    any other permission value is never returned, never ranked and never counted
+    in N, df or the average length. Today every chunk is private and owned by its
+    user, so this changes nothing; it is the hook for a later sharing model.
+    The optional `tags` (any-of) and `source` filters sit in the same clause, so
+    they too apply inside both branches and to the BM25 statistics (like `case_id`).
 
 Pipeline (one SQL round trip for both branches):
     1. Dense: top RETRIEVAL_CANDIDATES chunks by pgvector cosine distance
@@ -32,7 +37,7 @@ re-ranker ran, otherwise the RRF score divided by its maximum possible value
 import logging
 import math
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -58,9 +63,17 @@ class RetrievedChunk:
     vector_rank: int | None = None
     bm25_rank: int | None = None
     rerank_score: float | None = None
+    # CC-034: the chunk's origin (`upload` / `paste`) and tags.
+    source: str | None = None
+    tags: list[str] = field(default_factory=list)
 
 
-_SCOPE = "c.user_id = :user_id AND (CAST(:case_id AS TEXT) IS NULL OR c.case_id = CAST(:case_id AS TEXT))"
+_SCOPE = (
+    "c.user_id = :user_id AND c.permissions = 'private'"
+    " AND (CAST(:case_id AS TEXT) IS NULL OR c.case_id = CAST(:case_id AS TEXT))"
+    " AND (CAST(:source AS TEXT) IS NULL OR c.source = CAST(:source AS TEXT))"
+    " AND (CAST(:tags AS TEXT[]) IS NULL OR c.tags && CAST(:tags AS TEXT[]))"
+)
 
 _CANDIDATES_SQL = text(
     f"""
@@ -119,7 +132,7 @@ _CANDIDATES_SQL = text(
         LIMIT :n
     )
     SELECT c.id AS chunk_id, c.document_id, d.title AS document_title, c.content,
-           c.case_id, c.chunk_index, vec.vec_rank, bm.bm25_rank
+           c.case_id, c.chunk_index, c.source, c.tags, vec.vec_rank, bm.bm25_rank
     FROM (SELECT id FROM vec UNION SELECT id FROM bm) ids
     JOIN document_chunks c ON c.id = ids.id
     JOIN documents d ON d.id = c.document_id
@@ -137,10 +150,13 @@ def retrieve_candidates(
     query_embedding: list[float],
     case_id: str | None = None,
     candidates: int | None = None,
+    tags: list[str] | None = None,
+    source: str | None = None,
 ) -> list[RetrievedChunk]:
     """Both branches' candidates (union), each tagged with its branch ranks.
 
-    The order of the returned list is unspecified; use the rank fields.
+    `tags` (any-of, already normalised) and `source` are optional filters; an empty `tags`
+    list means no filter. The order of the returned list is unspecified; use the rank fields.
     """
     n = candidates or settings.retrieval_candidates
     # Transaction-local: widen the HNSW search so the post-scan user filter
@@ -157,6 +173,8 @@ def retrieve_candidates(
             "qtext": query_text,
             "user_id": user_id,
             "case_id": case_id,
+            "tags": list(tags) if tags else None,
+            "source": source,
             "n": n,
             "k1": settings.bm25_k1,
             "b": settings.bm25_b,
@@ -173,6 +191,8 @@ def retrieve_candidates(
             chunk_index=r["chunk_index"],
             vector_rank=r["vec_rank"],
             bm25_rank=r["bm25_rank"],
+            source=r["source"],
+            tags=list(r["tags"] or []),
         )
         for r in rows
     ]
@@ -222,11 +242,13 @@ def hybrid_search(
     query_embedding: list[float],
     case_id: str | None = None,
     top_k: int = 5,
+    tags: list[str] | None = None,
+    source: str | None = None,
 ) -> list[RetrievedChunk]:
     """Run hybrid retrieval scoped to a single user; returns the best `top_k`."""
     candidates = retrieve_candidates(
         db, user_id=user_id, query_text=query_text,
-        query_embedding=query_embedding, case_id=case_id,
+        query_embedding=query_embedding, case_id=case_id, tags=tags, source=source,
     )
     ranked = fuse(candidates)
     if settings.rerank_enabled:

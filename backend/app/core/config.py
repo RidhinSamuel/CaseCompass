@@ -19,7 +19,7 @@ _INSECURE_SECRETS = {
 }
 
 
-# Measured resident size of one API process with the embedding model loaded (README section 12).
+# Measured resident size of one API process with the embedding model loaded (docs/deployment.md section 12).
 API_PROCESS_FOOTPRINT_MB = 580
 # Measured on uvicorn with `--workers 2`: the supervisor process (28 MB) plus the multiprocessing
 # resource tracker (16 MB) that run besides the API workers (T-A3-13).
@@ -30,10 +30,23 @@ class Settings(BaseSettings):
     """Central settings object. Values are read from env vars and `.env`."""
 
     # --- App ---
-    app_name: str = "Case Compass"
+    app_name: str = Field(default="Case Compass", alias="APP_NAME")
     app_env: str = Field(default="development", alias="APP_ENV")
     debug: bool = Field(default=False, alias="DEBUG")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+    # `text` (one compact line) or `json` (one object per line) on stdout (CC-104).
+    log_format: str = Field(default="text", alias="LOG_FORMAT")
+    # File the ingest worker touches every 15 s; the container healthcheck reads its age.
+    worker_heartbeat_file: str = Field(
+        default="/tmp/worker.heartbeat", alias="WORKER_HEARTBEAT_FILE"
+    )
+    # GET /metrics (Prometheus text). Not proxied by the shipped nginx; see docs/deployment.md section 12.
+    metrics_enabled: bool = Field(default=True, alias="METRICS_ENABLED")
+    # The ingest worker is a separate process, so the API's /metrics cannot see its counters. When
+    # this is > 0 the worker serves its own `/metrics` on this port (0 = off, the default).
+    worker_metrics_port: int = Field(default=0, ge=0, le=65535, alias="WORKER_METRICS_PORT")
+    # Bind address of that listener. Use 0.0.0.0 inside a container; never publish the port.
+    worker_metrics_host: str = Field(default="127.0.0.1", alias="WORKER_METRICS_HOST")
 
     # --- Database (Postgres + pgvector) ---
     database_url: str = Field(
@@ -45,7 +58,7 @@ class Settings(BaseSettings):
     # Serverless Postgres (e.g. Neon) can take a few seconds to wake from idle.
     db_connect_timeout: int = Field(default=15, gt=0, alias="DB_CONNECT_TIMEOUT")
 
-    # --- Redis (optional: query cache + shared rate-limit counters; see README "Redis") ---
+    # --- Redis (optional: query cache + shared rate-limit counters; see docs/architecture.md "Redis") ---
     # Empty = Redis is not used at all. A password goes in the URL: redis://:password@host:6379/0
     # (rediss:// for TLS). Redis is always optional: if it is unreachable the app keeps working
     # (no cache, in-process rate limits).
@@ -67,7 +80,7 @@ class Settings(BaseSettings):
     # swapped parties, other numbers) and even 0.99 reused 2 of 40; in a legal-answer app a wrong
     # reused answer is worse than a slow one. Below 1.0 a lexical guard (same numbers, negations,
     # names and content-word sequence) is also applied, but it is NOT reliable: the retester
-    # still got wrong reuse on 25 of 54 adversarial pairs (T-B1-10). See README "Redis".
+    # still got wrong reuse on 25 of 54 adversarial pairs (T-B1-10). See docs/architecture.md "Redis".
     query_cache_semantic_threshold: float = Field(
         default=1.0, ge=0, le=1, alias="QUERY_CACHE_SEMANTIC_THRESHOLD"
     )
@@ -123,14 +136,14 @@ class Settings(BaseSettings):
     hf_embedding_model: str = Field(
         default="sentence-transformers/all-MiniLM-L6-v2", alias="HF_EMBEDDING_MODEL"
     )
-    # "local" runs the model on this machine with fastembed (ONNX, no credits);
+    # "local" runs the model on this machine with ONNX Runtime (no credits);
     # "hf" calls the Hugging Face Inference API (needs HF_TOKEN and credits).
     embedding_backend: Literal["local", "hf"] = Field(
         default="local", alias="EMBEDDING_BACKEND"
     )
-    # "cuda" requires the `fastembed-gpu` package instead of `fastembed`.
+    # "cuda" requires the `onnxruntime-gpu` package instead of `onnxruntime`.
     embedding_device: Literal["cpu", "cuda"] = Field(default="cpu", alias="EMBEDDING_DEVICE")
-    # Where fastembed stores downloaded model files (None = fastembed default).
+    # Where downloaded model files are stored (None = the Hugging Face cache, HF_HOME).
     embedding_cache_dir: str | None = Field(default=None, alias="EMBEDDING_CACHE_DIR")
     gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
@@ -154,7 +167,6 @@ class Settings(BaseSettings):
     # Each branch (dense vector search, BM25 keyword search) returns this many
     # candidates; their union is fused with Reciprocal Rank Fusion.
     retrieval_candidates: int = Field(default=50, ge=1, le=500, alias="RETRIEVAL_CANDIDATES")
-    top_k_final: int = Field(default=5, alias="TOP_K_FINAL")
     rrf_k: int = Field(
         default=60, ge=1, alias="RRF_K",
         description="RRF constant: fused score = sum over branches of 1 / (RRF_K + rank)",
@@ -200,6 +212,12 @@ class Settings(BaseSettings):
     login_rate_limit_per_minute: int = Field(
         default=5, ge=0, alias="LOGIN_RATE_LIMIT_PER_MINUTE"
     )
+    # Failed-login slack per client IP while attempts are running (T-R1-2): an attempt is refused
+    # at once when the failures counted so far plus the other attempts of that IP running right
+    # now already reach LOGIN_RATE_LIMIT_PER_MINUTE plus this margin. Failures are only known
+    # after the password check, so without it a parallel spray at many accounts is not cut off.
+    # A margin that is too small refuses simultaneous correct sign-ins from one address (an office).
+    login_ip_inflight_margin: int = Field(default=3, ge=0, alias="LOGIN_IP_INFLIGHT_MARGIN")
     # Registrations allowed per minute per client IP. 0 = off.
     register_rate_limit_per_minute: int = Field(
         default=5, ge=0, alias="REGISTER_RATE_LIMIT_PER_MINUTE"
@@ -222,7 +240,7 @@ class Settings(BaseSettings):
     # WEB_CONCURRENCY x (API_PROCESS_FOOTPRINT_MB + MAX_PARALLEL x MEMORY_MB) + UVICORN_SUPERVISOR_MB
     # must stay inside the container's memory limit; the defaults
     # (2 x (580 + 2 x 200) + 44 = 2004 MB) fit the 2 GB `mem_limit` of the backend in
-    # docker-compose.yml with 44 MB to spare (README section 12, checked by a test; T-A3-13).
+    # docker-compose.yml with 44 MB to spare (docs/deployment.md section 12, checked by a test; T-A3-13).
     pdf_extract_memory_mb: int = Field(default=200, ge=0, alias="PDF_EXTRACT_MEMORY_MB")
     pdf_extract_max_parallel: int = Field(default=2, ge=1, alias="PDF_EXTRACT_MAX_PARALLEL")
     # Fair sharing of those slots per API process (T-A3-7): one user may hold (run or wait for)
@@ -230,19 +248,31 @@ class Settings(BaseSettings):
     # for a free slot (then 503 with Retry-After). 0 = do not wait at all.
     pdf_extract_max_per_user: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_USER")
     pdf_extract_queue_wait_seconds: float = Field(
-        default=1.0, ge=0, alias="PDF_EXTRACT_QUEUE_WAIT_SECONDS"
+        default=15.0, ge=0, alias="PDF_EXTRACT_QUEUE_WAIT_SECONDS"
     )
     # Fairness between accounts (T-A3-11), per API process. One client IP may run or wait for at
     # most MAX_PER_IP parses (more: 429), however many accounts it uses. The last RESERVED_SLOTS
-    # of the slots are an express lane: a parse there is stopped after EXPRESS_SECONDS, and only
-    # a user who has used less than EXPRESS_SECONDS of reader time in the last minute may take
-    # it. So accounts that keep slow PDFs in the reader cannot keep the express lane busy, and a
-    # user with no recent reader use can always start a quick parse. 0 reserved = no express lane.
+    # of the slots are an express lane: a parse there is stopped after EXPRESS_SECONDS (503,
+    # retry). 0 reserved = no express lane. The reader time is charged to the account and to the
+    # client IP (T-A3-14); with Redis configured the usage is shared between API processes.
     pdf_extract_max_per_ip: int = Field(default=1, ge=1, alias="PDF_EXTRACT_MAX_PER_IP")
     pdf_extract_reserved_slots: int = Field(default=1, ge=0, alias="PDF_EXTRACT_RESERVED_SLOTS")
     pdf_extract_express_seconds: float = Field(
         default=8.0, gt=0, alias="PDF_EXTRACT_EXPRESS_SECONDS"
     )
+    # Global fair share of the express lane (T-A3-14, D8): a free slot goes to the waiter that
+    # used the least reader time in the last minute (account or IP, shared through Redis), and a
+    # parse in the express lane that has run QUANTUM seconds is stopped (503, retry) when a
+    # waiter with less usage is queued. So a client that uses little waits about QUANTUM seconds
+    # for the lane however many addresses flood it. Larger = fewer preemptions of a legitimate
+    # slow PDF, longer wait for the others.
+    pdf_extract_quantum_seconds: float = Field(
+        default=1.0, gt=0, alias="PDF_EXTRACT_QUANTUM_SECONDS"
+    )
+    # At most this many uploads wait for a reader slot per API process (0 = no cap; T-D8-2). When
+    # the queue is full the waiter that used the most reader time gets 503, so a flood cannot
+    # keep out a client that used little. Each waiter holds its request body (up to 10 MB).
+    pdf_extract_max_waiting: int = Field(default=32, ge=0, alias="PDF_EXTRACT_MAX_WAITING")
     # Per-user caps, checked before each new document (409 when full). 0 = no cap.
     max_documents_per_user: int = Field(default=0, ge=0, alias="MAX_DOCUMENTS_PER_USER")
     max_total_chars_per_user: int = Field(default=0, ge=0, alias="MAX_TOTAL_CHARS_PER_USER")

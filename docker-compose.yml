@@ -1,5 +1,6 @@
-# LOCAL / DEV compose stack. Not a production deployment (there is no production compose
-# file or reverse proxy in this repo, owner decision Q6). Everything marked DEV ONLY below
+# LOCAL / DEV compose stack. Not a production deployment: use docker-compose.prod.yml (nginx
+# terminates TLS, no published db/broker/API ports, secrets from the environment, CC-103).
+# Everything marked DEV ONLY below
 # (published ports, guest/postgres credentials, the JWT secret) must not be exposed publicly.
 #
 #   docker compose up --build        # migrations run automatically (migrate service)
@@ -12,6 +13,14 @@ x-backend-build: &backend-build
     dockerfile: Dockerfile
   # One image tag shared by backend, migrate and worker.
   image: case-compass-backend:local
+
+# Container logs are kept on the host by Docker's json-file driver; without a limit they grow
+# without bound. 3 files of 10 MB per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   postgres:
@@ -92,7 +101,8 @@ services:
   backend:
     <<: *backend-build
     container_name: case_compass_backend
-    mem_limit: 2g    # about 580 MB per process; default WEB_CONCURRENCY=2 (README section 12)
+    logging: *default-logging
+    mem_limit: 2g    # about 580 MB per process; default WEB_CONCURRENCY=2 (docs/deployment.md section 12)
     ports:
       - "8000:8000"   # DEV ONLY: API also exposed directly (the web app uses nginx /api)
     # API keys (HF_TOKEN, GEMINI_API_KEY). `environment` below wins on conflicts.
@@ -111,7 +121,7 @@ services:
       # Only the frontend (nginx) container may set the client IP through X-Forwarded-For
       # (T-A3-12); its address is fixed in the `networks` block below. Requests that reach
       # the published dev port 8000 directly are not trusted, so their header is ignored.
-      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.29.250.10}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-${CC_PROXY_IP:-172.29.250.10}}
     depends_on:
       postgres:
         condition: service_healthy
@@ -123,7 +133,8 @@ services:
   worker:
     <<: *backend-build
     container_name: case_compass_worker
-    mem_limit: 1g    # about 580 MB per process (README section 12)
+    logging: *default-logging
+    mem_limit: 1g    # about 580 MB per process (docs/deployment.md section 12)
     command: ["python", "-m", "app.workers.ingest_worker"]
     # The worker retries the broker connection itself (RABBITMQ_CONNECT_TIMEOUT_SECONDS);
     # this restarts it if it still exits on a startup error.
@@ -137,10 +148,15 @@ services:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       JWT_SECRET_KEY: docker-dev-secret-key-change-me   # DEV ONLY
       EMBEDDING_CACHE_DIR: /app/models   # model baked into the image; overrides backend/.env
-    # Process liveness only: PID 1 must be the ingest worker. (The worker has no heartbeat
-    # or broker probe yet, so this does not detect a hung consumer.)
+      # The worker's own Prometheus /metrics (job count/duration/failures). Not published to the
+      # host: scrape it from the compose network (worker:9101/metrics), e.g. `docker compose exec`.
+      WORKER_METRICS_PORT: "9101"
+      WORKER_METRICS_HOST: 0.0.0.0
+    # The worker's event loop touches a heartbeat file every 15 s (app/workers/heartbeat.py);
+    # unhealthy when it is older than 90 s (hung loop or consumer). A broker outage is not
+    # detected here: the robust connection reconnects by itself and the worker logs it.
     healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0 if b'ingest_worker' in open('/proc/1/cmdline','rb').read() else 1)"]
+      test: ["CMD", "python", "-m", "app.workers.heartbeat", "--max-age", "90"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -158,12 +174,13 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: case_compass_frontend
+    logging: *default-logging
     mem_limit: 128m
     ports:
       - "5173:80"   # nginx listens on 80 inside the container
     networks:
       default:
-        ipv4_address: 172.29.250.10   # trusted by the backend as the proxy (FORWARDED_ALLOW_IPS)
+        ipv4_address: ${CC_PROXY_IP:-172.29.250.10}   # trusted by the backend as the proxy (FORWARDED_ALLOW_IPS)
     depends_on:
       backend:
         condition: service_healthy
@@ -172,7 +189,7 @@ networks:
   default:
     ipam:
       config:
-        - subnet: 172.29.250.0/24   # fixed so the proxy's address above is known
+        - subnet: ${CC_NETWORK_SUBNET:-172.29.250.0/24}   # fixed so the proxy's address above is known; override both (CC_NETWORK_SUBNET, CC_PROXY_IP) if it overlaps a network on your host
 
 volumes:
   postgres_data:

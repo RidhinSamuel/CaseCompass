@@ -1,7 +1,31 @@
 import React, { useState } from 'react';
 import { useSearchCasesMutation, useGetDocumentsQuery } from '../api/apiSlice';
 import { errorDetail } from '../utils/errors';
+import { SourceBadge, TagChips } from '../components/DocMeta';
 import { Search as SearchIcon, Bot, BookOpen, Filter, Sparkles } from 'lucide-react';
+
+/** Option label: a long id keeps its start and its end (first 20, ellipsis, last 17), so two ids with
+ *  the same first 40 characters stay distinguishable; the full id is in `value` and `title` (T-R2-5). */
+function caseLabel(id: string): string {
+  return id.length > 40 ? `${id.slice(0, 20)}…${id.slice(-17)}` : id
+}
+
+/** Labels for the case filter. Ids whose shortened labels are equal (they differ only in the
+ *  middle) are numbered ` #1`, ` #2`, ... in the order of their full ids, so every option is
+ *  unambiguous whatever the ids are (a hash tag could collide; T-R3-4, T-R4-4). */
+function caseLabels(ids: string[]): Map<string, string> {
+  const groups = new Map<string, string[]>()
+  ids.forEach((id) => {
+    const l = caseLabel(id)
+    groups.set(l, [...(groups.get(l) ?? []), id])
+  })
+  const out = new Map<string, string>()
+  groups.forEach((members, l) => {
+    if (members.length === 1) out.set(members[0], l)
+    else [...members].sort().forEach((id, i) => out.set(id, `${l} #${i + 1}`))
+  })
+  return out
+}
 
 export const Search: React.FC = () => {
   const [query, setQuery] = useState('');
@@ -12,6 +36,7 @@ export const Search: React.FC = () => {
   const [searchCases, { data: searchResult, isLoading, error }] = useSearchCasesMutation();
 
   const caseIds = Array.from(new Set(documents.map((d) => d.case_id).filter(Boolean)));
+  const labels = caseLabels(caseIds as string[]);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,21 +51,19 @@ export const Search: React.FC = () => {
   return (
     <div className="page-wrap" style={{ maxWidth: '1100px' }}>
       {/* Header */}
-      <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
-        <div style={{ display: 'inline-flex', padding: '0.75rem', borderRadius: '14px', background: 'linear-gradient(135deg, rgba(59,130,246,0.2), rgba(139,92,246,0.2))', marginBottom: '1rem' }}>
-          <Sparkles size={32} color="#93c5fd" />
-        </div>
-        <h1 className="search-title" style={{ fontWeight: 700 }}>AI Judicial Research Assistant</h1>
-        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem', maxWidth: '600px', margin: '0.5rem auto 0', fontSize: '0.95rem' }}>
+      <header className="page-title">
+        <p className="eyebrow"><Sparkles size={14} aria-hidden="true" /> Search</p>
+        <h1 className="search-title">AI Judicial Research Assistant</h1>
+        <p className="muted lede">
           Perform hybrid vector + keyword search over your user-isolated legal documents and synthesize cited answers.
         </p>
-      </div>
+      </header>
 
       {/* Search Input Box */}
-      <div className="glass-panel" style={{ padding: '2rem', marginBottom: '2.5rem' }}>
+      <div className="card search-card">
         <form onSubmit={handleSearch}>
           <div className="search-row">
-            <div style={{ flex: 1, position: 'relative' }}>
+            <div className="input-icon">
               <input
                 type="text"
                 required
@@ -50,7 +73,7 @@ export const Search: React.FC = () => {
                 onChange={(e) => setQuery(e.target.value)}
                 style={{ paddingLeft: '2.75rem', fontSize: '1.05rem', padding: '0.85rem 1rem 0.85rem 2.75rem' }}
               />
-              <SearchIcon size={20} color="#94a3b8" style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)' }} />
+              <SearchIcon size={20} aria-hidden="true" />
             </div>
             <button type="submit" disabled={isLoading} className="btn-primary" style={{ padding: '0 1.75rem', fontSize: '1rem' }}>
               {isLoading ? 'Searching...' : 'Run Search'}
@@ -59,7 +82,7 @@ export const Search: React.FC = () => {
 
           <div className="search-options">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Filter size={14} color="#60a5fa" />
+              <Filter size={14} />
               <label htmlFor="case-filter">Filter Case ID:</label>
               <select
                 id="case-filter"
@@ -70,7 +93,7 @@ export const Search: React.FC = () => {
               >
                 <option value="">All My Cases</option>
                 {caseIds.map((cid) => (
-                  <option key={cid} value={cid!}>{cid}</option>
+                  <option key={cid} value={cid!} title={cid!}>{labels.get(cid!)}</option>
                 ))}
               </select>
             </div>
@@ -95,7 +118,7 @@ export const Search: React.FC = () => {
 
       {/* Error state */}
       {error && (
-        <div role="alert" className="glass-panel" style={{ padding: '1.5rem', borderColor: 'rgba(239, 68, 68, 0.4)', color: 'var(--danger-text)', marginBottom: '2rem' }}>
+        <div role="alert" className="alert-error" style={{ marginBottom: '2rem' }}>
           {errorDetail(error, 'Failed to connect to backend RAG pipeline')}
         </div>
       )}
@@ -104,12 +127,12 @@ export const Search: React.FC = () => {
       {searchResult && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
           {/* Generated Answer Card */}
-          <div className="glass-panel" style={{ padding: '2rem', borderLeft: '4px solid #3b82f6' }}>
+          <div className="card answer-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
-              <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.2)' }}>
-                <Bot size={22} color="#60a5fa" />
+              <div className="icon-tile">
+                <Bot size={22} />
               </div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 600 }}>Synthesized RAG Answer</h2>
+              <h2 className="eyebrow" style={{ margin: 0 }}>Synthesized RAG Answer</h2>
             </div>
             <p style={{ lineHeight: 1.7, fontSize: '1.05rem', color: 'var(--text-main)', whiteSpace: 'pre-line' }}>
               {searchResult.answer}
@@ -117,15 +140,15 @@ export const Search: React.FC = () => {
           </div>
 
           {/* Retrieved Chunks Card */}
-          <div className="glass-panel" style={{ padding: '2rem' }}>
+          <div className="card" style={{ padding: '2rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
-              <BookOpen size={20} color="#c084fc" />
+              <BookOpen size={20} />
               <h3 style={{ fontSize: '1.15rem', fontWeight: 600 }}>Retrieved Context Chunks ({searchResult.hits.length})</h3>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
               {searchResult.hits.map((hit, idx) => (
-                <div key={hit.chunk_id} className="glass-panel" style={{ padding: '1.25rem', background: 'var(--surface-inset)', borderRadius: '8px' }}>
+                <div key={hit.chunk_id} className="card" style={{ padding: '1.25rem', background: 'var(--surface-inset)', borderRadius: '8px' }}>
                   <div className="hit-header">
                     <span style={{ fontWeight: 600, color: 'var(--link)' }}>
                       [{idx + 1}] {hit.document_title}
@@ -134,9 +157,15 @@ export const Search: React.FC = () => {
                       className="badge badge-blue"
                       title={`Vector rank: ${hit.vector_rank ?? '-'} · BM25 rank: ${hit.bm25_rank ?? '-'}`}
                     >
-                      Relevance: {(hit.score * 100).toFixed(1)}%
+                      Match {idx + 1} of {searchResult.hits.length}
                     </span>
                   </div>
+                  {(hit.source || (hit.tags && hit.tags.length > 0)) && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.6rem' }}>
+                      <SourceBadge source={hit.source} />
+                      <TagChips tags={hit.tags} />
+                    </div>
+                  )}
                   <p style={{ fontSize: '0.92rem', color: 'var(--text-main)', lineHeight: 1.5, background: 'var(--surface-inset)', padding: '0.75rem', borderRadius: '6px' }}>
                     "{hit.content}"
                   </p>
