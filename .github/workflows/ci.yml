@@ -576,6 +576,12 @@ jobs:
       - name: Self-signed certificate
         run: scripts/make_dev_cert.sh localhost ./certs
 
+      - name: Free ports 80 and 443 on the runner (a preinstalled web server sometimes holds them)
+        run: |
+          sudo ss -ltnp 'sport = :80 or sport = :443' || true
+          sudo systemctl stop apache2 nginx 2>/dev/null || true
+          sudo ss -ltnp 'sport = :80 or sport = :443' || true
+
       - name: Build and start the stack
         run: $COMPOSE up -d --build
 
