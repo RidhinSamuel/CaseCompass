@@ -1,0 +1,40 @@
+signed in at http://localhost:5173/dashboard
+zero-width ["Upload failed: Value error, raw_text must contain visible text, not only whitespace or invisible characters"]
+soft-hyphen ["Upload failed: Value error, raw_text must contain visible text, not only whitespace or invisible characters"]
+control-chars []
+normal []
+pdf alerts []
+titles ["R4 honest pdf","R4 normal","R4 control-chars"]
+create 201
+create 201
+create 201
+create 201
+[
+ {
+  "label": "All My Cases",
+  "value": "",
+  "title": ""
+ },
+ {
+  "label": "Writ-Petition-Civil-…nal-Hearing-Notes #3662",
+  "value": "Writ-Petition-Civil-No-12345-of-2020-Delhi-High-Court-Order-dv-Bench-Final-Hearing-Notes",
+  "title": "Writ-Petition-Civil-No-12345-of-2020-Delhi-High-Court-Order-dv-Bench-Final-Hearing-Notes"
+ },
+ {
+  "label": "Writ-Petition-Civil-…nal-Hearing-Notes #3662",
+  "value": "Writ-Petition-Civil-No-12345-of-2020-Delhi-High-Court-Order-av-Bench-Final-Hearing-Notes",
+  "title": "Writ-Petition-Civil-No-12345-of-2020-Delhi-High-Court-Order-av-Bench-Final-Hearing-Notes"
+ },
+ {
+  "label": "Writ-Petition-Civil-…nal-Hearing-Notes #dbc1",
+  "value": "Writ-Petition-Civil-No-12345-of-2020-Delhi-High-Court-Order-2-Bench-Final-Hearing-Notes",
+  "title": "Writ-Petition-Civil-No-12345-of-2020-Delhi-High-Court-Order-2-Bench-Final-Hearing-Notes"
+ },
+ {
+  "label": "Writ-Petition-Civil-…nal-Hearing-Notes #5b81",
+  "value": "Writ-Petition-Civil-No-12345-of-2020-Delhi-High-Court-Order-1-Bench-Final-Hearing-Notes",
+  "title": "Writ-Petition-Civil-No-12345-of-2020-Delhi-High-Court-Order-1-Bench-Final-Hearing-Notes"
+ }
+]
+labels 4 distinct 3
+horizontal overflow px at 320: 0

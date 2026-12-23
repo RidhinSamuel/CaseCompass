@@ -1,0 +1,12 @@
+# big redis=redis://localhost:16394/5
+{"series":"big","scenario":"big3","run":1,"result":{"label": "big3", "n": 3, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 46, "503": 43, "422": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 61.2, "big": [[503, 1.8, 0.0], [503, 5.1, 6.8], [503, 4.2, 17.0], [503, 6.7, 26.2], [201, 8.3, 37.9]], "big_time_to_success_s": 46.2, "big_attempts": 5}
+}
+{"series":"big","scenario":"big3","run":2,"result":{"label": "big3", "n": 3, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 10, "503": 19, "201": 2}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 23.9, "big": [[503, 1.5, 0.0], [201, 4.9, 6.5]], "big_time_to_success_s": 11.4, "big_attempts": 2}
+}
+{"series":"big","scenario":"big3","run":3,"result":{"label": "big3", "n": 3, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"503": 42, "429": 44, "422": 2, "201": 2}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 59.8, "big": [[503, 1.3, 0.0], [503, 5.5, 6.4], [503, 6.6, 16.9], [201, 7.4, 28.5]], "big_time_to_success_s": 35.9, "big_attempts": 4}
+}
+{"series":"big","scenario":"big8","run":1,"result":{"label": "big8", "n": 8, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 224, "503": 249, "422": 10, "201": 1}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 178.8, "big": [[503, 6.8, 0.0], [503, 4.9, 11.9], [503, 11.7, 21.8], [503, 3.9, 38.5], [503, 1.6, 47.5], [503, 2.5, 54.1], [503, 15.1, 61.6], [503, 9.4, 81.8], [503, 2.7, 96.2], [503, 8.4, 104.0], [201, 16.7, 117.5]], "big_time_to_success_s": 134.2, "big_attempts": 11}
+}
+{"series":"big","scenario":"big8","run":2,"result":{"label": "big8", "n": 8, "kind": "hostile", "rotate": 0, "cancel": 0, "xff": false, "victim": "big", "slow_open": 0, "attacker_codes": {"429": 218, "503": 208, "422": 6, "201": 4}, "readers_after": [0, 0], "readers_peak": [4, 0], "elapsed_s": 143.2, "big": [[503, 6.7, 0.0], [503, 1.4, 11.7], [503, 2.6, 18.1], [503, 1.2, 25.7], [503, 1.5, 32.0], [503, 3.0, 38.6], [503, 7.2, 46.6], [503, 15.1, 58.8], [503, 6.9, 78.8], [503, 6.2, 90.8], [503, 2.9, 102.0], [201, 7.2, 109.9]], "big_time_to_success_s": 117.10000000000001, "big_attempts": 12}
+}
+{"series":"big","scenario":"big8","run":3,"result":

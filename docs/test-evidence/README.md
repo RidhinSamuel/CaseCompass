@@ -1215,3 +1215,9 @@ screenshots: the evidence is probes and recorded output against real services (P
 RabbitMQ, uvicorn, the worker, nginx, the real models). The test split was not run.
 
 [Full notes](U1-tester/README.md) · [guard attacks](U1-tester/02_guard_lock_attacks.txt) · [mutation tests](U1-tester/10_mutation_tests.txt) · [live observability runs](U1-tester/13_live_metrics.txt)
+
+## R4
+Independent retest R4 (D13 fixes T-R3-1..5, 7 a to c; D8 fix batch 2, T-R3-6 and T-D8-3), plus a reproduction of the intermittent CI failure of the HTTPS click-through. Real Chromium (Playwright, `--trace off`) against the Vite dev server and a real API (paste whitespace, zero-width and control characters, upload a 100-page PDF, Search at 320 px with long case ids), and a 100-iteration logout loop against the built frontend behind nginx with TLS. New defects T-R4-1 to T-R4-7 (control-character text accepted, two `tls_bootstrap.sh` signal gaps, 16-bit label tag collision, the logout race behind the CI flake, files that start fast then slow down beat the projected-finish rule).
+
+[Notes](R4/README.md) · [zero-width paste rejected](R4/T-R3-3-ui-zero-width-paste-rejected.jpg) · [control characters accepted](R4/T-R4-1-ui-control-chars-paste-accepted.jpg) · [PDF upload](R4/D8-ui-pdf-upload-100-pages.jpg) · [Search at 320 px](R4/T-R3-4-search-320-case-filter.jpg)
+

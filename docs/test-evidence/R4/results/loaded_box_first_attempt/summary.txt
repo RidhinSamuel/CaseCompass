@@ -1,0 +1,6 @@
+## res_big_loaded.jsonl
+big3     run 1: honest100 time to 201 46.2 s, tries 5  codes [503, 503, 503, 503, 201]
+big3     run 2: honest100 time to 201 11.4 s, tries 2  codes [503, 201]
+big3     run 3: honest100 time to 201 35.9 s, tries 4  codes [503, 503, 503, 201]
+big8     run 1: honest100 time to 201 134.2 s, tries 11  codes [503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 201]
+big8     run 2: honest100 time to 201 117.10000000000001 s, tries 12  codes [503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 201]

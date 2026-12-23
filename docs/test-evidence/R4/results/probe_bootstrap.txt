@@ -1,0 +1,6 @@
+SIGINT to the process group (Ctrl-C)                 rc=  130  live/fullchain.pem: placeholder  placeholder-dir left: False
+SIGTERM to the process group                         rc=  143  live/fullchain.pem: placeholder  placeholder-dir left: False
+SIGTERM to the script pid only (kill PID)            rc=  143  live/fullchain.pem: placeholder  placeholder-dir left: False
+SIGHUP to the process group (closed terminal)        rc=   -1  live/fullchain.pem: MISSING  placeholder-dir left: True
+SIGHUP to the script pid only                        rc=   -1  live/fullchain.pem: MISSING  placeholder-dir left: True
+SIGTERM to script only, certbot succeeds at 6 s      rc=  143  live/fullchain.pem: placeholder  placeholder-dir left: False

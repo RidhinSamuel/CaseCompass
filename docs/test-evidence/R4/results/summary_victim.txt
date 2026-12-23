@@ -1,0 +1,13 @@
+## res_victim.jsonl
+ips16    run 1: victim 201 8/8 codes {'201': 8} median201 0.875 max 14.55  attackers {'429': 103, '503': 97, '201': 4}
+ips16    run 2: victim 201 10/11 codes {'503': 1, '201': 10} median201 0.7949999999999999 max 15.02  attackers {'429': 108, '503': 93, '201': 6}
+ips16    run 3: victim 201 11/12 codes {'503': 1, '201': 11} median201 0.75 max 15.01  attackers {'429': 74, '503': 93, '201': 5}
+ips32    run 1: victim 201 3/4 codes {'503': 1, '201': 3} median201 2.94 max 15.41  attackers {'429': 182, '503': 170, '201': 4}
+ips32    run 2: victim 201 2/3 codes {'503': 1, '201': 2} median201 5.5649999999999995 max 15.24  attackers {'429': 165, '503': 167, '201': 6}
+ips32    run 3: victim 201 5/6 codes {'503': 1, '201': 5} median201 0.73 max 15.18  attackers {'429': 137, '503': 170, '201': 6}
+mp16     run 1: victim 201 12/12 codes {'201': 12} median201 0.665 max 14.91  attackers {'429': 106, '503': 94, '201': 6}
+mp16     run 2: victim 201 12/12 codes {'201': 12} median201 0.73 max 8.08  attackers {'429': 137, '503': 94, '201': 5}
+mp16     run 3: victim 201 9/9 codes {'201': 9} median201 0.74 max 15.23  attackers {'429': 153, '503': 98, '201': 4}
+mp32     run 1: victim 201 5/5 codes {'201': 5} median201 9.95 max 13.41  attackers {'429': 214, '503': 234, '201': 6}
+mp32     run 2: victim 201 5/6 codes {'201': 5, '503': 1} median201 0.76 max 15.21  attackers {'429': 217, '503': 225, '201': 6}
+mp32     run 3: victim 201 6/7 codes {'503': 1, '201': 6} median201 0.825 max 15.12  attackers {'429': 246, '503': 241, '201': 6}

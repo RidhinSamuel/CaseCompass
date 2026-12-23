@@ -1,0 +1,6 @@
+big8 run 1: busy=0 load1=0.96 waited=4
+big16 run 1: busy=0 load1=1.60 waited=4
+big8 run 1: busy=0 load1=2.14 waited=4
+big16 run 1: busy=0 load1=2.15 waited=4
+big8 run 1: busy=0 load1=3.03 waited=4
+big16 run 1: busy=0 load1=2.71 waited=4

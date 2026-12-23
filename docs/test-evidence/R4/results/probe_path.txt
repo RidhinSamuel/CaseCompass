@@ -1,0 +1,20 @@
+utf8                         FLAGGED
+utf16le_nobom                FLAGGED
+utf16be_nobom                FLAGGED
+utf16le_nobom_crlf           FLAGGED
+utf16le_cjk_then_path        FLAGGED
+utf16be_cjk_then_path        FLAGGED
+utf32le                      FLAGGED
+utf32be                      FLAGGED
+stray_nul                    FLAGGED
+stray_nul_in_path            FLAGGED
+many_nul_prefix              FLAGGED
+latin1                       FLAGGED
+urlenc                       FLAGGED
+urlenc2f                     FLAGGED
+text_starting_with_pdf_magic not flagged
+home_app_dash                FLAGGED
+home_app_dot                 FLAGGED
+home_app_ok                  not flagged
+home_app2                    FLAGGED
+home_app_underscore          FLAGGED

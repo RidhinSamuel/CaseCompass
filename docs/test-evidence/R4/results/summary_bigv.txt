@@ -1,0 +1,5 @@
+## res_bigv.jsonl
+bigv1_16 run 1: honest100 time to 201 25.8 s, tries 2  codes [503, 201]
+bigv1_16 run 2: honest100 time to 201 24.3 s, tries 2  codes [503, 201]
+bigmp16  run 1: honest100 time to 201 17.1 s, tries 1  codes [201]
+bigmp16  run 2: honest100 time to 201 17.5 s, tries 1  codes [201]
