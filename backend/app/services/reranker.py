@@ -6,7 +6,7 @@ embeddings, but costs one model run per chunk, so it is applied only to the
 top RERANK_CANDIDATES chunks after fusion.
 
 The model (default Xenova/ms-marco-MiniLM-L-6-v2, ~22M parameters, ONNX via
-fastembed) is loaded lazily once per process. If it cannot be loaded or fails,
+onnxruntime, app/services/onnx_models.py) is loaded lazily once per process. If it cannot be loaded or fails,
 `rerank` returns None and the caller keeps the fused order.
 """
 from __future__ import annotations
@@ -23,10 +23,17 @@ log = logging.getLogger(__name__)
 
 @lru_cache(maxsize=1)
 def _model():
-    from fastembed.rerank.cross_encoder import TextCrossEncoder
+    from app.services.onnx_models import OnnxCrossEncoder
 
-    return TextCrossEncoder(
-        model_name=settings.rerank_model, cache_dir=settings.embedding_cache_dir
+    providers = (
+        ["CUDAExecutionProvider", "CPUExecutionProvider"]
+        if settings.embedding_device == "cuda"
+        else None
+    )
+    return OnnxCrossEncoder(
+        model_name=settings.rerank_model,
+        cache_dir=settings.embedding_cache_dir,
+        providers=providers,
     )
 
 

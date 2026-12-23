@@ -31,7 +31,7 @@ Section 6 of the former single-file README (numbering kept).
 
 ### 6.3 Embeddings — `backend/app/services/embeddings.py`
 - Model: `sentence-transformers/all-MiniLM-L6-v2` → **384-dimensional** vectors. Small, fast on CPU, good general-purpose semantic quality.
-- `EMBEDDING_BACKEND=local` (default): `fastembed` on ONNX Runtime — no PyTorch, no API cost; `EMBEDDING_DEVICE=cuda` uses an NVIDIA GPU.
+- `EMBEDDING_BACKEND=local` (default): ONNX Runtime with the `tokenizers` package (`app/services/onnx_models.py`: mean pooling over the attention mask, L2 normalisation; it reproduces the vectors of the fastembed package it replaced to the last bit, see [evaluation](evaluation.md)) — no PyTorch, no API cost; `EMBEDDING_DEVICE=cuda` uses an NVIDIA GPU.
 - `EMBEDDING_BACKEND=hf`: Hugging Face Inference API (needs `HF_TOKEN`).
 - Both produce the same vectors, so you can switch without re-indexing. The model is loaded once per process and cached; the Docker image bakes it in so containers never download it at startup.
 
@@ -57,7 +57,7 @@ question ─┬─► dense: pgvector cosine, top 50 ──┐
    - A chunk found by only one branch is **kept**. The old version dropped keyword-only hits.
    - A chunk ranked well by both rises to the top.
 4. **Cross-encoder re-rank** (`services/reranker.py`):
-   - **What it does:** the top `RERANK_CANDIDATES` (30) fused chunks are scored by `Xenova/ms-marco-MiniLM-L-6-v2` (fastembed, ONNX, ~22M parameters), which reads the question and the chunk together. The best `top_k` (5) are returned.
+   - **What it does:** the top `RERANK_CANDIDATES` (30) fused chunks are scored by `Xenova/ms-marco-MiniLM-L-6-v2` (ONNX Runtime, ~22M parameters, first logit of the model output), which reads the question and the chunk together. The best `top_k` (5) are returned.
    - **Settings:** it can be turned off with `RERANK_ENABLED=false`. If it fails to load or run, the fused order is used.
    - **Measured cost:**
      - about +170 MB of memory per API process with `RERANK_BATCH_SIZE=8` (about +390 MB with batch 64);

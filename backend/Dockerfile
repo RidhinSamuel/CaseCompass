@@ -14,17 +14,20 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
-# Bake the embedding model into the image so containers never download it at startup.
+# Bake the embedding model into the image so containers never download it at startup. The
+# download helper is the same code the app uses (app/services/onnx_models.py, which imports
+# nothing from the app), so the files land in the cache layout the app looks for.
+COPY app/services/onnx_models.py /tmp/onnx_models.py
 ARG EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 # Downloads retry (bounded) so a transient Hugging Face failure does not fail the build.
 RUN for i in 1 2 3 4 5; do \
-      /app/.venv/bin/python -c "from fastembed import TextEmbedding; TextEmbedding('${EMBEDDING_MODEL}', cache_dir='/app/models')" && exit 0; \
+      /app/.venv/bin/python -c "import sys; sys.path.insert(0, '/tmp'); from onnx_models import download_model; download_model('${EMBEDDING_MODEL}', '/app/models')" && exit 0; \
       echo "embedding model download failed (attempt $i/5), retrying" >&2; sleep $((i * 10)); \
     done; exit 1
 # Same for the cross-encoder re-ranker (must match RERANK_MODEL).
 ARG RERANK_MODEL=Xenova/ms-marco-MiniLM-L-6-v2
 RUN for i in 1 2 3 4 5; do \
-      /app/.venv/bin/python -c "from fastembed.rerank.cross_encoder import TextCrossEncoder; TextCrossEncoder('${RERANK_MODEL}', cache_dir='/app/models')" && exit 0; \
+      /app/.venv/bin/python -c "import sys; sys.path.insert(0, '/tmp'); from onnx_models import download_model; download_model('${RERANK_MODEL}', '/app/models')" && exit 0; \
       echo "re-ranker download failed (attempt $i/5), retrying" >&2; sleep $((i * 10)); \
     done; exit 1
 

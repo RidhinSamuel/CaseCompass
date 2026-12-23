@@ -88,7 +88,7 @@ jobs:
         run: uv python install 3.11
 
       - name: pip-audit with the eval extra (ragas must be in the audited set)
-        run: uv run --python 3.11 --extra eval --with pip-audit python ../ci/pip_audit_gate.py --require fastapi fastembed ragas
+        run: uv run --python 3.11 --extra eval --with pip-audit python ../ci/pip_audit_gate.py --require fastapi onnxruntime ragas
 
   # ------------------------------------------------------------------
   # Secret scanning (CC-126): gitleaks over the whole git history and the working tree
@@ -249,7 +249,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .model-cache
-          key: fastembed-all-MiniLM-L6-v2-v1
+          key: onnx-all-MiniLM-L6-v2-v1
 
       - name: Create the eval schema
         env:

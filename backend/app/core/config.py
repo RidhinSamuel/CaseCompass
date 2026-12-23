@@ -136,14 +136,14 @@ class Settings(BaseSettings):
     hf_embedding_model: str = Field(
         default="sentence-transformers/all-MiniLM-L6-v2", alias="HF_EMBEDDING_MODEL"
     )
-    # "local" runs the model on this machine with fastembed (ONNX, no credits);
+    # "local" runs the model on this machine with ONNX Runtime (no credits);
     # "hf" calls the Hugging Face Inference API (needs HF_TOKEN and credits).
     embedding_backend: Literal["local", "hf"] = Field(
         default="local", alias="EMBEDDING_BACKEND"
     )
-    # "cuda" requires the `fastembed-gpu` package instead of `fastembed`.
+    # "cuda" requires the `onnxruntime-gpu` package instead of `onnxruntime`.
     embedding_device: Literal["cpu", "cuda"] = Field(default="cpu", alias="EMBEDDING_DEVICE")
-    # Where fastembed stores downloaded model files (None = fastembed default).
+    # Where downloaded model files are stored (None = the Hugging Face cache, HF_HOME).
     embedding_cache_dir: str | None = Field(default=None, alias="EMBEDDING_CACHE_DIR")
     gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")

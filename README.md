@@ -37,7 +37,7 @@ Build a full-stack Retrieval-Augmented Generation (RAG) app that:
 
 | Concern | What was built (real names) |
 |---|---|
-| Ingestion | The API stores the document as `pending` and publishes a job to **RabbitMQ**; separate **worker** processes chunk (LangChain `RecursiveCharacterTextSplitter`, 800 characters, 120 overlap) and embed with `all-MiniLM-L6-v2` (384-dim, `fastembed` on ONNX Runtime). Retries, dead-letter queue, stuck-document sweeper. PDFs are parsed with PyMuPDF in a separate killable process. |
+| Ingestion | The API stores the document as `pending` and publishes a job to **RabbitMQ**; separate **worker** processes chunk (LangChain `RecursiveCharacterTextSplitter`, 800 characters, 120 overlap) and embed with `all-MiniLM-L6-v2` (384-dim, ONNX Runtime + `tokenizers` through `app/services/onnx_models.py`). Retries, dead-letter queue, stuck-document sweeper. PDFs are parsed with PyMuPDF in a separate killable process. |
 | Retrieval | One SQL statement runs dense search (**pgvector** HNSW, cosine, top 50) and keyword search (**Okapi BM25 computed in plain SQL**, not a Postgres extension, top 50). The two lists are merged with **Reciprocal Rank Fusion (k = 60)**, the top 30 are re-ranked by the **`Xenova/ms-marco-MiniLM-L-6-v2` cross-encoder**, and the best 5 are returned. |
 | Answering | Google **Gemini** through its OpenAI-compatible API (any compatible endpoint works, including a local model). The prompt restricts it to the retrieved passages; retrieved text is fenced and escaped as untrusted data; `check_answer` replaces an answer that cites no real passage or states a figure or date that no cited passage states. |
 | Isolation and security | `user_id` is copied onto every chunk and every retrieval query filters on it in SQL; other users' documents return `404`. bcrypt passwords, PyJWT access tokens in httpOnly cookies, rotating refresh tokens, CSRF origin check, rate limits (optionally shared through **Redis**, which also provides an optional answer cache), security headers, production start-up guard. |
@@ -59,7 +59,7 @@ All four differences have 95% paired-bootstrap intervals that exclude zero. Tuni
 | Suite | Result |
 |---|---|
 | Backend smoke (`pytest -m smoke`) | 9 passed |
-| Backend unit (`pytest -m unit --cov=app`) | 1105 passed, 3 skipped (1101 before the 4 new docs-link tests); line coverage 92% |
+| Backend unit (`pytest -m unit --cov=app`) | 1145 passed, 3 skipped; line coverage 92% |
 | Backend security, without a database (`pytest -m security`) | 80 passed, 191 skipped (the skipped ones need Postgres) |
 | Backend functional and database-backed security tests | not re-run in this environment (no Postgres here); they run in the CI `functional` job |
 | Frontend (`npx vitest run`) | 138 passed in 22 files; line coverage 97.2% |

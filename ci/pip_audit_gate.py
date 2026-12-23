@@ -2,7 +2,7 @@
 
 Usage (from backend/):  uv run --with pip-audit python ../ci/pip_audit_gate.py
   Eval extra:           uv run --extra eval --with pip-audit python ../ci/pip_audit_gate.py \\
-                            --require fastapi fastembed ragas
+                            --require fastapi onnxruntime ragas
 `--require` replaces the default list of packages that must appear in the report.
 
 Each waiver needs `id` (the advisory id pip-audit prints), `package`, `reason` and `expires`
@@ -21,7 +21,7 @@ from pathlib import Path
 WAIVERS = Path(__file__).with_name("pip_audit_waivers.json")
 # Direct dependencies that must appear (audited, not skipped) in the report. Guards against a
 # vacuous pass when pip-audit audits the wrong environment (e.g. only its own tool env).
-REQUIRED = ("fastapi", "fastembed")
+REQUIRED = ("fastapi", "onnxruntime")
 
 
 def parse_required(argv: list[str]) -> tuple[str, ...]:

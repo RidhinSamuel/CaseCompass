@@ -36,9 +36,9 @@ All settings are environment variables (or `backend/.env`), defined in `backend/
 | `QUERY_CACHE_BUDGET_MS` | `150` | Redis time one search may spend in total (search limits, cache, LLM cap); once spent the remaining Redis calls of that search are skipped and the cache alone skips itself for `REDIS_COOLDOWN_SECONDS` |
 | `QUERY_CACHE_MAX_ENTRIES_PER_USER` | `50` | Recent (embedding, answer) entries kept per user for semantic matching; `0` = no semantic matching |
 | `HF_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | |
-| `EMBEDDING_BACKEND` | `local` | `local` (fastembed) or `hf` (Inference API) |
-| `EMBEDDING_DEVICE` | `cpu` | `cuda` needs `fastembed-gpu` |
-| `EMBEDDING_CACHE_DIR` | fastembed default | Where model files are stored |
+| `EMBEDDING_BACKEND` | `local` | `local` (ONNX Runtime) or `hf` (Inference API) |
+| `EMBEDDING_DEVICE` | `cpu` | `cuda` needs `onnxruntime-gpu` instead of `onnxruntime` |
+| `EMBEDDING_CACHE_DIR` | Hugging Face cache (`HF_HOME`) | Where model files are stored |
 | `EMBEDDING_DIM` | `384` | Must match the model and the migration |
 | `HF_TOKEN` | — | Only for `EMBEDDING_BACKEND=hf` |
 | `GEMINI_API_KEY` | — | **Required** for answers |
@@ -54,7 +54,7 @@ All settings are environment variables (or `backend/.env`), defined in `backend/
 | `BM25_K1`, `BM25_B` | `1.2`, `0.75` | BM25 term-frequency saturation and length normalisation |
 | `HNSW_EF_SEARCH` | `200` | pgvector HNSW search breadth for the dense branch |
 | `RERANK_ENABLED` | `true` | Cross-encoder re-ranking on/off |
-| `RERANK_MODEL` | `Xenova/ms-marco-MiniLM-L-6-v2` | Any fastembed `TextCrossEncoder` model; baked into the Docker image |
+| `RERANK_MODEL` | `Xenova/ms-marco-MiniLM-L-6-v2` | A Hugging Face repo with `onnx/model.onnx` and tokenizer files (default is the MiniLM cross-encoder); baked into the Docker image |
 | `RERANK_CANDIDATES` | `30` | Fused chunks sent to the re-ranker |
 | `RERANK_BATCH_SIZE` | `8` | Pairs per ONNX call (lower = less peak memory) |
 | `JWT_SECRET_KEY` | placeholder | **Set a random ≥32-char value in production** |

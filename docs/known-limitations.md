@@ -11,6 +11,10 @@ Section 15 of the former single-file README, plus the open defects.
 - Have a person review all 150 evaluation questions (today only spot-checked), and grow the corpus beyond 376 chunks. One dev question (cap_08-q10) cites the same evidence passage as a test question.
 - Add answer-level metrics (faithfulness, answer relevancy) with an LLM judge from a different model family than the generator, and run the full retrieval evaluation in CI (only a 3-document dev-split smoke runs there today).
 
+**Dependencies**
+- Pillow has an advisory with no fixed release (CVE-2026-137940). The API and worker image do not install it any more (D15 removed `fastembed`, which needed it), but the `eval` extra still gets it through `ragas`, so one waiver stays in `ci/pip_audit_waivers.json` until 2027-03-20. Dropping or replacing `ragas` would remove it.
+- The ONNX embedder and cross-encoder (`app/services/onnx_models.py`) support the two default models and any Hugging Face repo that ships `onnx/model.onnx` with mean pooling (embedder) or one logit (re-ranker); other fastembed model families (prefixes, CLS pooling, sparse or image models) are not supported.
+
 **Retrieval quality** (each would be measured with the harness before adopting)
 - Chunk judgments and statutes by their structure (numbered paragraphs, sections) and store paragraph/page numbers for precise citations.
 - Try a legal-domain or larger embedding model, and a larger or legal-tuned re-ranker.
