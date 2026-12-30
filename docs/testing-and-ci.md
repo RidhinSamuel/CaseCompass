@@ -15,7 +15,7 @@ Re-run on 2026-12-22 for D12 (Python 3.11.15 through `uv run`, Node 22.23.5). "N
 | Frontend (Vitest) | 138 passed in 22 files; line coverage 97.21 %, branches 90.59 %, functions 90.74 % |
 | Lint | `ruff check app tests eval alembic ../ci` clean; ESLint and `tsc --noEmit` clean |
 
-The latest CI run on `main-9v676o` before this change that completed green: run 51135446794 (commit `71933a1`).
+The latest CI run on `develop` (then still named `main-9v676o`) before this change that completed green: run 51135446794 (commit `71933a1`).
 
 ## 11. How I measured whether it works
 

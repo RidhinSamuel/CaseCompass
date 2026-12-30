@@ -1,11 +1,11 @@
 # Session handoff (for the next development session)
 
-Repo: RidhinSamuel/CaseCompass. Working branch: `main-9v676o`. Default branch `main` (merge needs explicit user approval; still pending).
+Repo: RidhinSamuel/CaseCompass. Working branch: `develop`. Default branch `main` (merge needs explicit user approval; still pending).
 
 ## Standing rules (also in CLAUDE.md)
 - Any code change must update README.md and the affected docs/ page, .env.example, docstrings and the overview PDF in the SAME commit (other AI agents read this repo to coach the owner for interviews). Recorded numbers must come from real runs.
 - Run `graphify update .` after code changes.
-- No PRs unless asked. Push only to `main-9v676o`. Never send the user's email to external services. Secrets only via request_credential (user declined the Gemini key request; do not ask again unless raised).
+- No PRs unless asked. Push only to `develop`. Never send the user's email to external services. Secrets only via request_credential (user declined the Gemini key request; do not ask again unless raised).
 - Architecture changes (query rewriting, HyDE, parent-child chunks, semantic chunking, GraphRAG, agentic RAG, LLM judge, metadata boosting) need user approval FIRST.
 
 ## What was built (hybrid retrieval)
@@ -19,7 +19,7 @@ Eval DB: `case_compass_eval` (start Postgres with `service postgresql start`, pa
 ## Open items
 1. Tuning (Batch A6, branch `ticket/A6-eval-tuning`): done on the dev split only, 32 trials in `backend/eval/results/tuning_ledger.md`; no defensible gain, so the production defaults are unchanged and there is nothing to re-run on the test split for tuning. The single final test run (CC-115, `python -m eval.run --variant v4 --split test --final`, once per variant) is still to do after all code batches. Ideas needing owner approval, with their expected effect, are at the end of the ledger.
 2. User must spot-check ~20% (about 30) of the 150 questions (`backend/eval/dataset/questions/*.jsonl`).
-3. Merge `main-9v676o` -> `main`: awaiting approval.
+3. Merge `develop` -> `main`: awaiting approval.
 4. Leftovers: Redis is now used (branch `ticket/B1-redis`: query cache, shared rate limits, optional and fail-open; no Redis sessions, CC-062 is Won't do); the stale root requirements.txt was deleted (dependencies live in backend/pyproject.toml); offered features: OCR for scanned PDFs, page numbers on chunks, Postgres job queue.
 5. Pre-existing test non-idempotence: functional `test_register_login_me` fails with 409 if user `alice` is left in the DB.
 
@@ -42,7 +42,7 @@ Eval DB: `case_compass_eval` (start Postgres with `service postgresql start`, pa
 
 ## Branch workflow (owner approved)
 
-- One branch per ticket, named `ticket/<batch>-<short-name>` (for example `ticket/A3-documents-api`), created from `main-9v676o`, built in its own git worktree by one developer agent. Pushing these branches is approved; pushing any other branch is not.
+- One branch per ticket, named `ticket/<batch>-<short-name>` (for example `ticket/A3-documents-api`), created from `develop`, built in its own git worktree by one developer agent. Pushing these branches is approved; pushing any other branch is not.
 - CI runs on every branch push, so old regression tests are re-run by machine, not by agents.
 - Tester step 1: check every acceptance criterion of the ticket against the code. If any is missing, return the ticket to the developer without further testing. Step 2 (only for complete tickets): test the ticket's changes and what CI cannot do (browser walkthrough with screenshots, pen tests, live model). Do not re-test old code.
-- A passing ticket is merged into `main-9v676o`. Merging `main-9v676o` into `main` happens only through a pull request the owner approves.
+- A passing ticket is merged into `develop`. Merging `develop` into `main` happens only through a pull request the owner approves.

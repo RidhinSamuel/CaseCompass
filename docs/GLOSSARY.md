@@ -25,7 +25,7 @@ How the names in this repository work, and what common phrases mean in precise t
 | "Cache hit" | A search answer served from Redis without running the pipeline |
 | "Stops being logged in" | Access token (15 min) and refresh token (7 days) expiry; refresh tokens are stored hashed in Postgres |
 | "Dashboard" | `docs/metrics/dashboard.html`: token and time use of the AI agents (not part of the app) |
-| "Merge to main" | A pull request from `main-9v676o` into `main`, after CI is green |
+| "Merge to main" | A pull request from `develop` into `main`, after CI is green |
 | "Rework" | Developer fix runs and tester retest runs caused by defects |
 
 ## Decisions recorded in this phase
